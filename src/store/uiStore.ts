@@ -7,8 +7,11 @@ interface UiState {
   view: ViewMode;
   /** 좌측 [가구 / 인테리어 서치] 서랍 펼침 여부 */
   drawerOpen: boolean;
+  /** 모바일 [+ 가구 / 인테리어] 서랍 펼침 여부 (기본 접힘, 저장하지 않음) */
+  mobileDrawerOpen: boolean;
   setView: (view: ViewMode) => void;
   setDrawerOpen: (open: boolean) => void;
+  setMobileDrawerOpen: (open: boolean) => void;
 }
 
 const KEY = 'roomgrid:ui';
@@ -39,6 +42,8 @@ function savePrefs(s: Pick<UiState, 'view' | 'drawerOpen'>) {
 /** 기기별 화면 배치 설정 (레이아웃 데이터와 별개라 클라우드 저장·공유에 포함되지 않음) */
 export const useUiStore = create<UiState>()((set, get) => ({
   ...loadPrefs(),
+  mobileDrawerOpen: false,
+  setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
   setView: (view) => {
     set({ view });
     savePrefs(get());

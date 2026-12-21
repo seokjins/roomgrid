@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { OpeningInspector } from '../editor2d/OpeningInspector';
@@ -46,6 +47,71 @@ const TABS: { id: Tab; label: string; short: string; icon: ReactNode }[] = [
   { id: 'furniture', label: '가구', short: '가구', icon: <SofaIcon /> },
   { id: 'interior', label: '인테리어 서치', short: '인테리어', icon: <SwatchIcon /> },
 ];
+
+/** 모바일: 2D 패널 머리줄의 [+ 가구 / 인테리어] 서랍 열기·닫기 버튼 */
+export function MobileDrawerToggle() {
+  const open = useUiStore((s) => s.mobileDrawerOpen);
+  const setOpen = useUiStore((s) => s.setMobileDrawerOpen);
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen(!open)}
+      aria-expanded={open}
+      aria-controls="mobile-drawer-panel"
+      className={`flex h-11 shrink-0 items-center gap-1 rounded-lg border px-3 text-[13px] font-semibold transition ${
+        open
+          ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+          : 'border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50'
+      }`}
+    >
+      <span aria-hidden className="text-base leading-none">{open ? '−' : '+'}</span>
+      가구 / 인테리어
+    </button>
+  );
+}
+
+/**
+ * 모바일 서랍: 평소에는 접혀 있어 2D 평면을 넓게 쓰고, 펼치면 평면 위에 [가구] / [인테리어 서치].
+ * 가구를 추가하거나 도면에서 가구·문·창문을 고르면 자동으로 접힘.
+ */
+export function MobileDrawer() {
+  const [tab, setTab] = useState<Tab>('furniture');
+  const open = useUiStore((s) => s.mobileDrawerOpen);
+  const setOpen = useUiStore((s) => s.setMobileDrawerOpen);
+  const selectedId = useLayoutStore((s) => s.selectedId);
+
+  useEffect(() => {
+    if (selectedId) setOpen(false);
+  }, [selectedId, setOpen]);
+
+  if (!open) return null;
+
+  return (
+    <div id="mobile-drawer-panel" className="flex max-h-[42dvh] shrink-0 flex-col border-b border-slate-100 bg-slate-50/60">
+      <div role="tablist" aria-label="편집 도구" className="mx-3 mt-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`mtab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="mobile-drawer-tabpanel"
+            onClick={() => setTab(t.id)}
+            className={`min-h-11 rounded-md px-2 text-[13px] font-semibold transition ${
+              tab === t.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="mobile-drawer-tabpanel" aria-labelledby={`mtab-${tab}`} className="min-h-0 flex-1 overflow-y-auto p-3">
+        {tab === 'furniture' ? <Palette gridClass="grid-cols-2 min-[360px]:grid-cols-3 min-[600px]:grid-cols-6" /> : <InteriorSearch />}
+      </div>
+    </div>
+  );
+}
 
 /**
  * 좌측 서랍: [가구] / [인테리어 서치] 탭.

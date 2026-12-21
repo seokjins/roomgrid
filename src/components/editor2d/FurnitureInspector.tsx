@@ -16,7 +16,8 @@ import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
 import { NumberStepper } from './NumberStepper';
 
-type Variant = 'panel' | 'sheet';
+/** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
+type Variant = 'panel' | 'sheet' | 'body';
 
 const presetSize = (p: SizePreset) => `${p.w}×${p.d}${p.h ? `×${p.h}` : ''}`;
 
@@ -68,7 +69,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const isDefault = item.w === def.w && item.d === def.d && item.h === def.h;
   const presets = SIZE_PRESETS[item.type];
   const activeId = activePresetId(item);
-  const sheet = variant === 'sheet';
+  const sheet = variant !== 'panel';
 
   /** 프리셋·초기화: 방에 안 들어가면 줄여서 적용하고 알려 줌 */
   const applySize = (target: Partial<Pick<Furniture, 'w' | 'd' | 'h'>>, label: string) => {
@@ -104,6 +105,25 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     />
   ));
   const resetLabel = `${def.w}×${def.d}×${def.h}`;
+
+  if (variant === 'body') {
+    return (
+      <div className={className}>
+        <div className="grid grid-cols-3 gap-2">{steppers}</div>
+        <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">
+          <button
+            type="button"
+            onClick={() => applySize(def, '기본 크기')}
+            disabled={isDefault}
+            className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+          >
+            ↺ 기본 크기
+          </button>
+          {presetButtons}
+        </div>
+      </div>
+    );
+  }
 
   if (sheet) {
     return (

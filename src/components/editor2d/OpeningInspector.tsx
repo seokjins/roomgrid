@@ -24,7 +24,8 @@ import { useLayoutStore, type OpeningPatch } from '../../store/layoutStore';
 import type { DoorOpening, Opening, Wall } from '../../types/layout';
 import { NumberStepper, stepDownBy, stepUpBy } from './NumberStepper';
 
-type Variant = 'panel' | 'sheet';
+/** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기/위치]로 펼치는 본문(머리줄 없음) */
+type Variant = 'panel' | 'sheet' | 'body';
 
 const WALL_ARROW: Record<Wall, string> = { N: '↑', E: '→', S: '↓', W: '←' };
 const WALL_SHORT: Record<Wall, string> = { N: '위', E: '오른쪽', S: '아래', W: '왼쪽' };
@@ -87,7 +88,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
 
   if (!op) return null;
 
-  const sheet = variant === 'sheet';
+  const sheet = variant !== 'panel';
   const kindLabel = OPENING_LABEL[op.kind];
   const latest = () => useLayoutStore.getState().openings.find((o) => o.id === op.id);
 
@@ -318,6 +319,28 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
       : `${op.width}×${op.height}cm · ${op.swing === 'inward' ? '안' : '밖'}여닫이`;
   const chip =
     op.kind === 'window' ? `${FACING_LABEL[wallFacing(op.wall, facing)]} ${isFloorWindow(op) ? '통창' : '창'}` : WALL_PLAN_LABEL[op.wall];
+
+  if (variant === 'body') {
+    return (
+      <div className={className}>
+        {wallButtons}
+        <div className="mt-2">{positionControl}</div>
+        <div className={`mt-2 grid gap-2 ${steppers.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{steppers}</div>
+        {doorControls && <div className="mt-2">{doorControls}</div>}
+        <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">
+          <button
+            type="button"
+            onClick={() => resetOpening(op.id)}
+            disabled={isDefault}
+            className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+          >
+            ↺ 기본
+          </button>
+          {presetButtons}
+        </div>
+      </div>
+    );
+  }
 
   if (sheet) {
     return (

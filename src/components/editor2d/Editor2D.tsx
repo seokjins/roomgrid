@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
+import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { DOORWAY_DEPTH } from '../../lib/diagnostics';
-import { doorSwing, doorSwingPath, doorwayRect, openingSegment, wallFrame } from '../../lib/geometry';
+import { doorSwing, doorSwingPath, doorwayRect, footprintSize, openingSegment, wallFrame } from '../../lib/geometry';
 import { isFloorWindow, snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { FACING_AZIMUTH } from '../../lib/sun';
@@ -184,6 +185,47 @@ function OpeningShape({ op, room, blocked, selected, dragging, unit, onPointerDo
   );
 }
 
+/**
+ * 선택한 가구 오른쪽 위 모서리의 원형 회전 핸들 (휴대폰·터치 기기).
+ * 화면 기준 지름 28px 아이콘 + 44px 터치 영역. 누르는 순간 이벤트 전파를 막아 드래그·선택 해제와 겹치지 않음.
+ */
+function RotateHandle({ item, unit, onRotate }: { item: Furniture; unit: number; onRotate: () => void }) {
+  const { fw, fd } = footprintSize(item);
+  const cx = item.x + fw / 2 + 4;
+  const cy = item.y - fd / 2 - 4;
+  return (
+    <g
+      transform={`translate(${cx} ${cy})`}
+      role="button"
+      tabIndex={0}
+      aria-label="90° 회전"
+      data-rotate-handle={item.id}
+      style={{ cursor: 'pointer' }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRotate();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onRotate();
+        }
+      }}
+    >
+      <circle r={22 * unit} fill="transparent" pointerEvents="all" />
+      <g transform={`scale(${unit})`} pointerEvents="none">
+        <circle r={14} fill="#4f46e5" stroke="#ffffff" strokeWidth={2} />
+        <path d="M5.2 2.4A5.6 5.6 0 1 1 3.9 -4" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
+        <path d="M5.4 -7.2 L4.4 -3.1 L0.4 -4.4" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </g>
+  );
+}
+
 /** viewBox: 방 + 여백, 바깥으로 열리는 문의 부채꼴이 잘리지 않게 확장 */
 function planBounds(room: Room, openings: Opening[]) {
   let x0 = -PAD;
@@ -215,6 +257,9 @@ export function Editor2D() {
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
   const blockedDoors = new Set(conflicts.filter((c) => c.type === 'door').map((c) => c.id.split(':')[1]));
+
+  const touchEdit = useMediaQuery(TOUCH_EDIT_QUERY);
+  const selectedItem = touchEdit ? furniture.find((f) => f.id === selectedId) ?? null : null;
 
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragState | null>(null);
@@ -382,6 +427,11 @@ export function Editor2D() {
           onDoubleClick={(item) => rotateFurniture(item.id)}
         />
       ))}
+
+      {/* 회전 핸들은 다른 가구에 가리지 않게 맨 위에 (끄는 중에는 숨김) */}
+      {selectedItem && draggingId !== selectedItem.id && (
+        <RotateHandle item={selectedItem} unit={unit} onRotate={() => rotateFurniture(selectedItem.id)} />
+      )}
     </svg>
   );
 }

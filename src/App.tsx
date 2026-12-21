@@ -3,6 +3,7 @@ import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
 import { FurnitureInspector } from './components/editor2d/FurnitureInspector';
 import { HistoryControls } from './components/editor2d/HistoryControls';
+import { MobileSelectionBar } from './components/editor2d/MobileSelectionBar';
 import { OpeningInspector } from './components/editor2d/OpeningInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { InstallButton } from './components/layout/InstallButton';
@@ -10,12 +11,13 @@ import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
 import { ViewToggle } from './components/layout/ViewToggle';
-import { SidePanel } from './components/panels/SidePanel';
+import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
 import { EnvToolbar } from './components/view3d/EnvToolbar';
 import { Scene3D } from './components/view3d/Scene3D';
 import { extractLayoutId } from './lib/snapshot';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { isSupabaseConfigured } from './lib/supabase';
+import { useIsMobile } from './hooks/useMediaQuery';
 import { useCloudStore } from './store/cloudStore';
 import { useLayoutStore } from './store/layoutStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
@@ -26,6 +28,8 @@ const MAIN_GRID: Record<ViewMode, string> = {
   '2d': 'grid-cols-1 grid-rows-[minmax(0,1fr)]',
   '3d': 'grid-cols-1 grid-rows-[minmax(0,1fr)]',
 };
+/** 모바일 분할: 2D·3D 패널이 각각 본문 높이를 꽉 채우고 아래로 이어짐 (2D 평면이 한 화면에 다 보이게) */
+const MOBILE_SPLIT = 'grid-cols-1 auto-rows-[100%]';
 
 /** 주소에 ?id= 가 있으면(공유 링크·새로고침) 해당 레이아웃을 클라우드에서 불러옴 */
 function useInitialCloudLoad() {
@@ -54,51 +58,69 @@ export default function App() {
   const windowFacing = useLayoutStore((s) => mainWindowFacing(s.openings, s.facing));
   const view = useUiStore((s) => s.view);
   const drawerOpen = useUiStore((s) => s.drawerOpen);
+  // 폭 768px 이하: 접히는 [+ 가구 / 인테리어] 서랍 + 1줄 선택 편집 바 (그보다 넓은 화면은 기존 배치 그대로)
+  const mobile = useIsMobile();
   // 서랍을 접으면 태블릿·데스크톱도 선택한 가구·문·창 편집기를 하단 시트로 표시
   const sheetClass = drawerOpen ? 'sm:hidden' : 'sm:mx-auto sm:w-full sm:max-w-2xl sm:rounded-t-xl sm:border-x';
+  const grid = mobile && view === 'split' ? MOBILE_SPLIT : MAIN_GRID[view];
 
   return (
     <div className="flex h-full flex-col bg-slate-50">
       <TopBar />
 
       {/* 휴대폰: 방 크기 · 2D | 분할 | 3D 전환 · 앱 설치 (태블릿 이상은 상단 바 안에 표시) */}
-      <div className="px-safe relative z-20 flex shrink-0 items-center gap-2 pt-2 [--safe-pad:0.75rem] sm:hidden">
+      <div className="px-safe relative z-20 flex shrink-0 items-center gap-2 pt-1.5 [--safe-pad:0.75rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
         <InstallButton />
       </div>
 
       <main
-        className={`px-safe grid min-h-0 flex-1 gap-3 overflow-y-auto py-3 [--safe-pad:0.75rem] sm:gap-4 sm:py-4 sm:[--safe-pad:1rem] ${MAIN_GRID[view]}`}
+        className={`px-safe grid min-h-0 flex-1 gap-3 overflow-y-auto [--safe-pad:0.75rem] sm:gap-4 sm:[--safe-pad:1rem] ${
+          mobile ? 'py-1.5' : 'py-3 sm:py-4'
+        } ${grid}`}
       >
         {/* 좌측: [가구 / 인테리어 서치] 탭 + 2D 평면 에디터 */}
         <section
-          className={`min-h-[640px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm sm:min-h-[500px] ${
-            view === '3d' ? 'hidden' : 'flex'
-          }`}
+          className={`min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm ${
+            mobile ? 'min-h-0' : 'min-h-[640px] sm:min-h-[500px]'
+          } ${view === '3d' ? 'hidden' : 'flex'}`}
         >
-          <div className="border-b border-slate-100 px-4 pt-3">
+          <div className={mobile ? 'border-b border-slate-100 px-3 py-0.5' : 'border-b border-slate-100 px-4 pt-3'}>
             <div className="flex items-center gap-2">
               <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[windowFacing]}`} />
-              <div className="ml-auto">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                {mobile && <MobileDrawerToggle />}
                 <HistoryControls />
               </div>
             </div>
-            <SelectionToolbar />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-            <SidePanel />
-            <div className="min-h-[300px] min-w-0 flex-1 p-2">
-              <Editor2D />
+            {/* 모바일은 선택 정보·회전·삭제를 하단 1줄 바에서 다룸 (단축키 처리를 위해 숨겨 둔 채 유지) */}
+            <div className={mobile ? 'hidden' : undefined}>
+              <SelectionToolbar />
             </div>
           </div>
+          {mobile ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <MobileDrawer />
+              <div className="min-h-[180px] min-w-0 flex-1 p-1">
+                <Editor2D />
+              </div>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+              <SidePanel />
+              <div className="min-h-[300px] min-w-0 flex-1 p-2">
+                <Editor2D />
+              </div>
+            </div>
+          )}
         </section>
 
         {/* 우측: 3D 실시간 투시도 + 방위·시간 시뮬레이션 */}
         <section
-          className={`min-h-[520px] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:min-h-[500px] ${
-            view === '2d' ? 'hidden' : 'flex'
-          }`}
+          className={`min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
+            mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
+          } ${view === '2d' ? 'hidden' : 'flex'}`}
         >
           <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
             <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
@@ -110,9 +132,16 @@ export default function App() {
         </section>
       </main>
 
-      {/* 모바일(또는 서랍을 접은 태블릿): 가구·문·창문을 선택하면 진단 바 위에 편집 시트 (평소 태블릿·데스크톱은 좌측 패널 하단) */}
-      <FurnitureInspector variant="sheet" className={sheetClass} />
-      <OpeningInspector variant="sheet" className={sheetClass} />
+      {mobile ? (
+        // 모바일: 진단 바 바로 위 1줄 미니 바 → [크기]·[크기/위치]를 눌러야 치수 패널이 펼쳐짐
+        <MobileSelectionBar />
+      ) : (
+        // 서랍을 접은 태블릿·데스크톱: 가구·문·창문을 선택하면 진단 바 위에 편집 시트 (평소에는 좌측 패널 하단)
+        <>
+          <FurnitureInspector variant="sheet" className={sheetClass} />
+          <OpeningInspector variant="sheet" className={sheetClass} />
+        </>
+      )}
       <DiagnosticsBar />
       <Toast />
     </div>
