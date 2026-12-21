@@ -13,7 +13,7 @@ export function TopBar() {
   };
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-5">
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 sm:gap-4 sm:px-5">
       <div className="flex shrink-0 items-center gap-2.5">
         <div className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg bg-indigo-600 p-1.5">
           <span className="rounded-[2px] bg-white/90" />
@@ -36,14 +36,17 @@ export function TopBar() {
         </span>
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <CloudControls />
         <button
           type="button"
           onClick={handleReset}
+          aria-label="초기화"
+          title="기본 방으로 초기화"
           className="whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
         >
-          초기화
+          <span className="lg:hidden">↺</span>
+          <span className="hidden lg:inline">초기화</span>
         </button>
       </div>
     </header>

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { copyText } from '../lib/clipboard';
 import { loadLayout, saveLayout, type LayoutSummary } from '../lib/layoutApi';
 import { pushHistory, readHistory } from '../lib/savedHistory';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
@@ -26,23 +27,6 @@ interface CloudState {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // clipboard API가 막힌 환경(권한/비보안 컨텍스트) 대비
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    if (!ok) throw new Error('클립보드 복사 실패');
-  }
-}
 
 export const useCloudStore = create<CloudState>()((set, get) => ({
   status: 'idle',

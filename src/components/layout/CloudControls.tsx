@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { extractLayoutId } from '../../lib/snapshot';
+import { QRShareModal } from './QRShareModal';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -11,6 +12,16 @@ const OPTIONS: OptionName[] = ['A', 'B', 'C'];
 const btn =
   'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50';
 
+/** 작은 QR 모양 아이콘 (인라인 SVG) */
+function QrIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
+      <path d="M1 1h6v6H1V1Zm1.5 1.5v3h3v-3h-3ZM9 1h6v6H9V1Zm1.5 1.5v3h3v-3h-3ZM1 9h6v6H1V9Zm1.5 1.5v3h3v-3h-3Z" fillRule="evenodd" />
+      <path d="M9 9h2v2H9V9Zm4 0h2v2h-2V9Zm-2 2h2v2h-2v-2Zm-2 2h2v2H9v-2Zm4 0h2v2h-2v-2Z" />
+    </svg>
+  );
+}
+
 function formatDate(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -20,7 +31,7 @@ function formatDate(iso: string) {
 
 function Popover({ children }: { children: ReactNode }) {
   return (
-    <div className="absolute right-0 top-full z-30 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+    <div className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
       {children}
     </div>
   );
@@ -42,13 +53,20 @@ function SaveStatus() {
   }
   if (cloudId && !dirty) {
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-        ✓ Saved to Cloud
+      <span
+        title="Saved to Cloud"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"
+      >
+        ✓<span className="hidden sm:inline">Saved to Cloud</span>
       </span>
     );
   }
   if (cloudId && dirty) {
-    return <span className="whitespace-nowrap text-xs text-amber-600">● 저장 안 된 변경 사항</span>;
+    return (
+      <span title="저장 안 된 변경 사항" className="whitespace-nowrap text-xs text-amber-600">
+        ●<span className="hidden lg:inline"> 저장 안 된 변경 사항</span>
+      </span>
+    );
   }
   return null;
 }
@@ -56,6 +74,8 @@ function SaveStatus() {
 export function CloudControls() {
   const [panel, setPanel] = useState<PanelKind>(null);
   const [idInput, setIdInput] = useState('');
+  const [qrOpen, setQrOpen] = useState(false);
+  const closeQr = useCallback(() => setQrOpen(false), []);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const title = useLayoutStore((s) => s.title);
@@ -124,27 +144,46 @@ export function CloudControls() {
         type="button"
         disabled={disabled}
         onClick={() => toggle('save')}
+        aria-label="클라우드 저장"
         className={`${btn} border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700`}
       >
-        ☁ 클라우드 저장
+        ☁<span className="hidden lg:inline">클라우드 저장</span>
       </button>
       <button
         type="button"
         disabled={disabled}
         onClick={() => toggle('load')}
+        aria-label="불러오기"
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
-        불러오기 ▾
+        <span className="lg:hidden">📂</span>
+        <span className="hidden lg:inline">불러오기 ▾</span>
       </button>
       <button
         type="button"
         disabled={disabled}
         onClick={() => void copyShareLink()}
+        aria-label="공유 링크 복사"
         title={cloudId ? '현재 레이아웃 공유 링크 복사' : '저장 후 공유 링크를 복사합니다'}
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
-        🔗 공유 링크 복사
+        🔗<span className="hidden lg:inline">공유 링크 복사</span>
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          setPanel(null);
+          setQrOpen(true);
+        }}
+        aria-label="QR 공유"
+        title="QR 코드로 휴대폰에 공유"
+        className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
+      >
+        <QrIcon />
+        <span className="hidden lg:inline">QR 공유</span>
+      </button>
+
+      {qrOpen && <QRShareModal onClose={closeQr} />}
 
       {panel === 'save' && (
         <Popover>

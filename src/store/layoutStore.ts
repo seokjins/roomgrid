@@ -1,8 +1,23 @@
 import { create } from 'zustand';
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
+import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { placeFurniture } from '../lib/geometry';
-import type { Furniture, FurnitureType, LayoutSnapshot, Opening, OptionName, Room, Rotation } from '../types/layout';
+import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
+import type {
+  Facing,
+  Furniture,
+  FurnitureType,
+  InteriorSettings,
+  LayoutSnapshot,
+  Opening,
+  OptionName,
+  Room,
+  Rotation,
+} from '../types/layout';
+
+const FACINGS: Facing[] = ['S', 'E', 'W', 'N'];
+const toFacing = (v: unknown): Facing => (FACINGS.includes(v as Facing) ? (v as Facing) : 'S');
 
 export const DEFAULT_TITLE = '내 방';
 
@@ -20,6 +35,13 @@ interface LayoutState {
   /** cloudId 이후 변경 사항이 있는지 */
   dirty: boolean;
 
+  /** 마감재·조명 (room_data 에 함께 저장) */
+  interior: InteriorSettings;
+  /** 창문 방위 (room_data 에 함께 저장) */
+  facing: Facing;
+  /** 시뮬레이션 시각 6~24 (보기 전용, 저장하지 않음) */
+  hour: number;
+
   addFurniture: (type: FurnitureType) => void;
   /** 원하는 중심점으로 이동 (스냅·벽 제한은 내부에서 처리) */
   moveFurniture: (id: string, cx: number, cy: number) => void;
@@ -30,6 +52,9 @@ interface LayoutState {
 
   setTitle: (title: string) => void;
   setOptionName: (name: OptionName) => void;
+  setInterior: (patch: Partial<InteriorSettings>) => void;
+  setFacing: (facing: Facing) => void;
+  setHour: (hour: number) => void;
   getSnapshot: () => LayoutSnapshot;
   applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string; title: string; optionName: OptionName }) => void;
   markSaved: (id: string) => void;
@@ -47,6 +72,9 @@ const initialLayout = () => ({
   optionName: 'A' as OptionName,
   cloudId: null,
   dirty: false,
+  interior: { ...DEFAULT_INTERIOR },
+  facing: 'S' as Facing,
+  hour: 14,
 });
 
 export const useLayoutStore = create<LayoutState>()((set, get) => ({
@@ -96,10 +124,13 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
 
   setTitle: (title) => set({ title, dirty: true }),
   setOptionName: (optionName) => set({ optionName, dirty: true }),
+  setInterior: (patch) => set((s) => ({ interior: { ...s.interior, ...patch }, dirty: true })),
+  setFacing: (facing) => set({ facing, dirty: true }),
+  setHour: (hour) => set({ hour: Math.min(Math.max(hour, MIN_HOUR), MAX_HOUR) }),
 
   getSnapshot: () => {
-    const { room, openings, furniture } = get();
-    return { version: 1, room, openings, furniture };
+    const { room, openings, furniture, interior, facing } = get();
+    return { version: 1, room, openings, furniture, interior, facing };
   },
 
   applySnapshot: (snapshot, meta) =>
@@ -107,6 +138,9 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       room: snapshot.room,
       openings: snapshot.openings,
       furniture: snapshot.furniture,
+      // 이전 버전 저장본에는 없을 수 있으므로 기본값으로 보정
+      interior: normalizeInterior(snapshot.interior),
+      facing: toFacing(snapshot.facing),
       selectedId: null,
       title: meta.title,
       optionName: meta.optionName,

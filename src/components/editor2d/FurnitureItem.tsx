@@ -7,6 +7,8 @@ interface Props {
   item: Furniture;
   selected: boolean;
   conflict: boolean;
+  /** 환경 코칭 대상 (눈부심·외풍) */
+  coached?: boolean;
   dragging: boolean;
   onPointerDown: (e: PointerEvent<SVGGElement>, item: Furniture) => void;
   onDoubleClick: (item: Furniture) => void;
@@ -52,10 +54,11 @@ function Detail({ item }: { item: Furniture }) {
   }
 }
 
-export function FurnitureItem({ item, selected, conflict, dragging, onPointerDown, onDoubleClick }: Props) {
+export function FurnitureItem({ item, selected, conflict, coached = false, dragging, onPointerDown, onDoubleClick }: Props) {
   const meta = FURNITURE_CATALOG[item.type];
   const { fw, fd } = footprintSize(item);
   const stroke = conflict ? '#ef4444' : selected ? '#4f46e5' : '#64748b';
+  const showCoach = coached && !conflict;
 
   return (
     <g
@@ -77,6 +80,20 @@ export function FurnitureItem({ item, selected, conflict, dragging, onPointerDow
         />
         <Detail item={item} />
       </g>
+      {showCoach && (
+        <rect
+          x={-fw / 2 - 2}
+          y={-fd / 2 - 2}
+          width={fw + 4}
+          height={fd + 4}
+          rx={4}
+          fill="none"
+          stroke="#f59e0b"
+          strokeWidth={1.5}
+          strokeDasharray="2 2"
+          pointerEvents="none"
+        />
+      )}
       {selected && (
         <rect
           x={-fw / 2 - 4}

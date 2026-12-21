@@ -53,8 +53,24 @@ export function extractLayoutId(input: string): string | null {
   return m ? m[0].toLowerCase() : null;
 }
 
-export function shareUrl(id: string): string {
-  return `${window.location.origin}${window.location.pathname}?id=${id}`;
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/** 로컬 개발 서버에서 열었는지 (휴대폰에서는 localhost 주소에 접속할 수 없음) */
+export const isLocalHost = () => LOCAL_HOSTS.includes(window.location.hostname);
+
+/**
+ * 공유용 기본 주소. 배포 환경에서는 현재 주소를 쓰고,
+ * 로컬 개발 중에는 VITE_PUBLIC_SITE_URL(배포 주소)이 있으면 그것을 써서 QR·링크가 휴대폰에서도 열리게 함.
+ */
+export function publicBaseUrl(): string {
+  const configured = import.meta.env.VITE_PUBLIC_SITE_URL?.replace(/\/+$/, '');
+  if (isLocalHost() && configured) return `${configured}/`;
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+export function shareUrl(id?: string | null): string {
+  const base = publicBaseUrl();
+  return id ? `${base}?id=${id}` : base;
 }
 
 /** 새로고침 시 같은 레이아웃을 다시 불러오도록 주소창의 ?id= 갱신 */

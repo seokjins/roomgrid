@@ -6,6 +6,7 @@ import { useConflicts } from '../../hooks/useConflicts';
 import { useLayoutStore } from '../../store/layoutStore';
 import { Furniture3D } from './Furniture3D';
 import { RoomShell } from './RoomShell';
+import { SceneLighting } from './SceneLighting';
 
 type ViewMode = 'persp' | 'top' | 'corner';
 
@@ -42,6 +43,7 @@ export function Scene3D() {
   const furniture = useLayoutStore((s) => s.furniture);
   const selectedId = useLayoutStore((s) => s.selectedId);
   const select = useLayoutStore((s) => s.select);
+  const interior = useLayoutStore((s) => s.interior);
   const { conflictIds, doorBlocked } = useConflicts();
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
 
@@ -53,21 +55,8 @@ export function Scene3D() {
         camera={{ position: VIEWS.persp.position, fov: 42, near: 0.1, far: 100 }}
         onPointerMissed={() => select(null)}
       >
-        <color attach="background" args={['#f8fafc']} />
-        <hemisphereLight args={['#ffffff', '#e2e8f0', 0.9]} />
-        <ambientLight intensity={0.25} />
-        <directionalLight
-          castShadow
-          position={[2.5, 6, 3.5]}
-          intensity={1.4}
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-4}
-          shadow-camera-right={4}
-          shadow-camera-top={4}
-          shadow-camera-bottom={-4}
-          shadow-bias={-0.0005}
-        />
-        <RoomShell room={room} openings={openings} doorBlocked={doorBlocked} />
+        <SceneLighting />
+        <RoomShell room={room} openings={openings} doorBlocked={doorBlocked} interior={interior} />
         {furniture.map((f) => (
           <Furniture3D
             key={f.id}

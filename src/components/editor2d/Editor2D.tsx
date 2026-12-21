@@ -1,6 +1,8 @@
 import { useRef, useState, type PointerEvent } from 'react';
+import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { doorSwing, doorSwingPath, openingSegment, wallFrame } from '../../lib/geometry';
+import { FACING_AZIMUTH } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
@@ -62,7 +64,10 @@ export function Editor2D() {
   const select = useLayoutStore((s) => s.select);
   const moveFurniture = useLayoutStore((s) => s.moveFurniture);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
+  const facing = useLayoutStore((s) => s.facing);
   const { conflictIds, doorBlocked } = useConflicts();
+  const coaching = useCoaching();
+  const coachIds = new Set(coaching.flatMap((c) => c.ids));
 
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragState | null>(null);
@@ -101,6 +106,9 @@ export function Editor2D() {
   };
 
   const { width: W, depth: D } = room;
+  // 창문 바깥(+y)이 facing 방위일 때 평면에서 북쪽이 향하는 각도 (위=0°, 시계방향)
+  const F = (FACING_AZIMUTH[facing] * Math.PI) / 180;
+  const northAngle = Math.round((Math.atan2(Math.sin(F), -Math.cos(F)) * 180) / Math.PI);
 
   return (
     <svg
@@ -138,10 +146,21 @@ export function Editor2D() {
         <line x1={-34} y1={0} x2={-26} y2={0} stroke="#94a3b8" strokeWidth={0.8} />
         <line x1={-34} y1={D} x2={-26} y2={D} stroke="#94a3b8" strokeWidth={0.8} />
         <text x={-36} y={D / 2} textAnchor="middle" transform={`rotate(-90 ${-36} ${D / 2})`}>{D} cm</text>
-        <g transform={`translate(${W + 26} ${-30})`}>
+        {/* 나침반: 창문(남쪽 벽)이 바라보는 방위에 맞춰 북쪽 화살표 회전 */}
+        <g transform={`translate(${W + 26} ${-26})`}>
           <circle r={11} fill="#ffffff" stroke="#cbd5e1" />
-          <path d="M 0 -7 L 4 3 L 0 1 L -4 3 Z" fill="#ef4444" />
-          <text y={22} textAnchor="middle" fontSize={10} fontWeight={700}>N</text>
+          <path d="M 0 -7 L 4 3 L 0 1 L -4 3 Z" fill="#ef4444" transform={`rotate(${northAngle})`} />
+          <text
+            x={Math.sin((northAngle * Math.PI) / 180) * 18}
+            y={-Math.cos((northAngle * Math.PI) / 180) * 18}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={9}
+            fontWeight={700}
+            fill="#ef4444"
+          >
+            N
+          </text>
         </g>
       </g>
 
@@ -155,6 +174,7 @@ export function Editor2D() {
           item={f}
           selected={f.id === selectedId}
           conflict={conflictIds.has(f.id)}
+          coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
           onPointerDown={handleItemDown}
           onDoubleClick={(item) => rotateFurniture(item.id)}

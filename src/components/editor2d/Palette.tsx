@@ -5,8 +5,8 @@ export function Palette() {
   const addFurniture = useLayoutStore((s) => s.addFurniture);
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">가구 추가</p>
+    <div className="grid grid-cols-2 gap-1.5 min-[480px]:grid-cols-3 sm:grid-cols-1">
+      <p className="col-span-full px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">가구 추가</p>
       {CATALOG_ORDER.map((type) => {
         const item = FURNITURE_CATALOG[type];
         return (

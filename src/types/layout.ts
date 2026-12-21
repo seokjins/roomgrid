@@ -60,12 +60,25 @@ export interface Point {
 
 export type OptionName = 'A' | 'B' | 'C';
 
-/** Supabase layouts.room_data 에 저장되는 JSON */
+/** 창문(남쪽 벽)이 실제로 바라보는 방위 */
+export type Facing = 'S' | 'E' | 'W' | 'N';
+
+/** 인테리어 서치 패널에서 고른 마감재·조명 */
+export interface InteriorSettings {
+  floorId: string;
+  wallId: string;
+  lightId: string;
+  lampOn: boolean;
+}
+
+/** Supabase layouts.room_data 에 저장되는 JSON (interior/facing 은 이전 저장본 호환을 위해 선택 항목) */
 export interface LayoutSnapshot {
   version: 1;
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
+  interior?: InteriorSettings;
+  facing?: Facing;
 }
 
 /** 좌상단 기준 사각형 */
