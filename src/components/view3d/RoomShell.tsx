@@ -4,6 +4,8 @@ import { DoubleSide, FrontSide, type Mesh } from 'three';
 import { getFloor, getWall } from '../../data/interiorCatalog';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL } from '../../lib/openings';
+import { rememberTap, repeatTapTarget } from '../../lib/touchTap';
+import { useLayoutStore } from '../../store/layoutStore';
 import { accentWallTexture, createTexture, edgeFadeTexture, floorTexture, useTiledTexture, type TextureSpec } from '../../lib/textures';
 import type { DoorOpening, InteriorSettings, Opening, Room, Wall } from '../../types/layout';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
@@ -304,6 +306,13 @@ function OpeningPick({ id, hole, onSelect }: { id: string; hole: Hole; onSelect:
     // 잘린 벽 가이드 너머로 보이는 가구를 누른 경우에는 가구 선택이 우선
     if (e.intersections.some((i) => i.distance > e.distance + 0.01 && !i.object.userData.openingPick)) return;
     e.stopPropagation();
+    // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 문·창에 떨어진 경우 → 그 가구 회전 (2D 평면과 같게)
+    const repeat = repeatTapTarget(e.nativeEvent);
+    if (repeat) {
+      useLayoutStore.getState().rotateFurniture(repeat);
+      rememberTap(repeat, e.nativeEvent);
+      return;
+    }
     onSelect(id);
   };
   return (

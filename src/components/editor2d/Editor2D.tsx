@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
+import { useRotateTap } from '../../hooks/useRotateTap';
 import { DOORWAY_DEPTH } from '../../lib/diagnostics';
 import { doorSwing, doorSwingPath, doorwayRect, footprintSize, openingSegment, wallFrame } from '../../lib/geometry';
 import { isFloorWindow, snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { FACING_AZIMUTH } from '../../lib/sun';
+import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Point, Room, Wall } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
@@ -17,11 +19,28 @@ const WALL = 8;
 const MIN_TOUCH_PX = 44;
 /** 다른 벽이 지금 벽보다 이만큼(cm) 더 가까워야 벽을 바꿈 (모서리 근처에서 깜빡이지 않게) */
 const WALL_SWITCH_HYSTERESIS = 15;
+/** 마우스는 4px 만 움직여도 드래그 시작 (손가락·펜은 TAP_SLOP_PX = 10px) */
+const DRAG_SLOP_MOUSE_PX = 4;
+/** 회전 핸들을 가구 모서리에서 대각선으로 띄우는 거리(화면 px): 44px 터치 원이 가구 몸체를 덮지 않게 (22/√2 ≈ 16) */
+const HANDLE_OFFSET_PX = 16;
 
 type DragState =
   | { kind: 'furniture'; id: string; dx: number; dy: number }
   /** grab: 잡은 지점이 개구부 시작점에서 벽을 따라 떨어진 거리 */
   | { kind: 'opening'; id: string; wall: Wall; grab: number };
+
+/** 누르고 있는 동안의 상태. 임계값을 넘기 전까지는 drag 가 null (= 아직 탭) */
+interface Press {
+  pointerId: number;
+  pointerType: string;
+  startX: number;
+  startY: number;
+  time: number;
+  target: { kind: 'furniture' | 'opening'; id: string };
+  /** 누르기 전부터 선택돼 있던 가구인지 (다시 탭 → 회전) */
+  wasSelected: boolean;
+  drag: DragState | null;
+}
 
 /** 벽을 따라가는 좌표 (위·아래 벽은 x, 좌·우 벽은 y) */
 const alongOf = (wall: Wall, p: Point) => (wall === 'N' || wall === 'S' ? p.x : p.y);
@@ -187,12 +206,16 @@ function OpeningShape({ op, room, blocked, selected, dragging, unit, onPointerDo
 
 /**
  * 선택한 가구 오른쪽 위 모서리의 원형 회전 핸들 (휴대폰·터치 기기).
- * 화면 기준 지름 28px 아이콘 + 44px 터치 영역. 누르는 순간 이벤트 전파를 막아 드래그·선택 해제와 겹치지 않음.
+ * 화면 기준 지름 28px 아이콘 + 44px 터치 영역. 터치 원이 가구 몸체를 덮지 않게 모서리에서 띄워 두고,
+ * 누르는 순간·클릭 모두 전파를 막아 드래그·선택 해제와 겹치지 않음 (겹친 클릭은 한 번만 회전).
  */
-function RotateHandle({ item, unit, onRotate }: { item: Furniture; unit: number; onRotate: () => void }) {
+function RotateHandle({ item, unit }: { item: Furniture; unit: number }) {
+  const tap = useRotateTap(item.id);
+  const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const { fw, fd } = footprintSize(item);
-  const cx = item.x + fw / 2 + 4;
-  const cy = item.y - fd / 2 - 4;
+  const off = HANDLE_OFFSET_PX * unit;
+  const cx = item.x + fw / 2 + off;
+  const cy = item.y - fd / 2 - off;
   return (
     <g
       transform={`translate(${cx} ${cy})`}
@@ -202,17 +225,14 @@ function RotateHandle({ item, unit, onRotate }: { item: Furniture; unit: number;
       data-rotate-handle={item.id}
       style={{ cursor: 'pointer' }}
       onPointerDown={(e) => {
-        e.stopPropagation();
+        tap.onPointerDown(e);
         e.preventDefault();
       }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onRotate();
-      }}
+      onClick={tap.onClick}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onRotate();
+          rotateFurniture(item.id);
         }
       }}
     >
@@ -262,7 +282,9 @@ export function Editor2D() {
   const selectedItem = touchEdit ? furniture.find((f) => f.id === selectedId) ?? null : null;
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<DragState | null>(null);
+  const press = useRef<Press | null>(null);
+  /** 마지막으로 가구를 누른 입력 종류: 더블클릭 회전은 마우스일 때만 (터치 더블탭은 탭 회전이 담당) */
+  const lastPointerType = useRef('mouse');
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const { width: W, depth: D } = room;
@@ -291,32 +313,80 @@ export function Editor2D() {
     return { x: p.x, y: p.y };
   };
 
-  const startCapture = (e: PointerEvent, id: string) => {
-    setDraggingId(id);
-    svgRef.current?.setPointerCapture(e.pointerId);
+  /**
+   * 누르는 순간에는 선택만 하고 시작 좌표·시간만 기록한다.
+   * (예전처럼 여기서 바로 setPointerCapture 하면 click·dblclick 이 <svg> 로 넘어가 가구의 더블클릭 회전이 실행되지 않음)
+   */
+  const beginPress = (e: PointerEvent<Element>, kind: Press['target']['kind'], id: string) => {
+    const wasSelected = useLayoutStore.getState().selectedId === id;
+    select(id);
+    press.current = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      time: e.timeStamp,
+      target: { kind, id },
+      wasSelected,
+      drag: null,
+    };
   };
+
+  /** 손가락·펜으로 같은 자리를 곧바로 다시 누르면 직전에 탭한 가구 (화면이 밀렸거나 회전으로 모양이 바뀌었어도) */
+  const repeatTarget = (e: PointerEvent<Element>) => (e.pointerType === 'mouse' ? null : repeatTapTarget(e));
 
   const handleItemDown = (e: PointerEvent<SVGGElement>, item: Furniture) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    select(item.id);
-    const p = toLocal(e);
-    drag.current = { kind: 'furniture', id: item.id, dx: p.x - item.x, dy: p.y - item.y };
-    startCapture(e, item.id);
+    lastPointerType.current = e.pointerType;
+    beginPress(e, 'furniture', repeatTarget(e) ?? item.id);
   };
 
   const handleOpeningDown = (e: PointerEvent<SVGGElement>, op: Opening) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    select(op.id);
+    const repeat = repeatTarget(e);
+    if (repeat) beginPress(e, 'furniture', repeat);
+    else beginPress(e, 'opening', op.id);
+  };
+
+  /** 임계값을 넘은 순간의 화면 기준으로 잡은 위치 계산 → 선택 직후 미니 바가 떠서 평면이 움직였어도 가구가 튀지 않음 */
+  const beginDrag = (e: PointerEvent<SVGSVGElement>, pr: Press): DragState | null => {
     const p = toLocal(e);
-    drag.current = { kind: 'opening', id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset };
-    startCapture(e, op.id);
+    const s = useLayoutStore.getState();
+    if (pr.target.kind === 'furniture') {
+      const f = s.furniture.find((x) => x.id === pr.target.id);
+      return f ? { kind: 'furniture', id: f.id, dx: p.x - f.x, dy: p.y - f.y } : null;
+    }
+    const op = s.openings.find((o) => o.id === pr.target.id);
+    return op ? { kind: 'opening', id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset } : null;
   };
 
   const handleMove = (e: PointerEvent<SVGSVGElement>) => {
-    const d = drag.current;
-    if (!d) return;
+    const pr = press.current;
+    if (!pr || e.pointerId !== pr.pointerId) return;
+    if (e.buttons === 0 && pr.pointerType !== 'touch') {
+      // 마우스·펜을 뗀 신호를 놓친 경우 (창 밖에서 놓기 등): 버튼 없이 움직이는 포인터로 끌지 않음
+      press.current = null;
+      setDraggingId(null);
+      return;
+    }
+    if (!pr.drag) {
+      const slop = pr.pointerType === 'mouse' ? DRAG_SLOP_MOUSE_PX : TAP_SLOP_PX;
+      if (Math.hypot(e.clientX - pr.startX, e.clientY - pr.startY) < slop) return; // 아직 탭: 움직이지 않음
+      pr.drag = beginDrag(e, pr);
+      if (!pr.drag) return;
+      forgetTap();
+      setDraggingId(pr.drag.id);
+      // 실제로 끌기 시작할 때만 포인터를 잡아 손가락이 가구 밖으로 나가도 계속 따라오게
+      try {
+        svgRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        /* 이미 끝난 포인터 */
+      }
+      return;
+    }
+    const d = pr.drag;
     const p = toLocal(e);
     if (d.kind === 'furniture') {
       moveFurniture(d.id, p.x - d.dx, p.y - d.dy);
@@ -329,18 +399,36 @@ export function Editor2D() {
     if (target !== d.wall) {
       const grab = op.width / 2;
       if (moveOpening(d.id, target, snapOffset(alongOf(target, p) - grab))) {
-        drag.current = { ...d, wall: target, grab };
+        pr.drag = { ...d, wall: target, grab };
         return;
       }
     }
     moveOpening(d.id, d.wall, snapOffset(alongOf(d.wall, p) - d.grab));
   };
 
-  const endDrag = (e: PointerEvent<SVGSVGElement>) => {
-    if (!drag.current) return;
-    drag.current = null;
-    setDraggingId(null);
-    if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
+  const endPress = (e: PointerEvent<SVGSVGElement>) => {
+    const pr = press.current;
+    if (!pr || e.pointerId !== pr.pointerId) return;
+    press.current = null;
+    if (pr.drag) {
+      // 드래그였으면 이동만 하고 회전은 하지 않음
+      setDraggingId(null);
+      if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
+      forgetTap();
+      return;
+    }
+    if (pr.pointerType === 'mouse') return; // 마우스는 기존대로 더블클릭으로 회전
+    // 손가락·펜: 이미 선택된 가구를 짧게 다시 탭 → 시계 방향 90°
+    const isTap =
+      e.type === 'pointerup' &&
+      e.timeStamp - pr.time < TAP_MAX_MS &&
+      Math.hypot(e.clientX - pr.startX, e.clientY - pr.startY) < TAP_SLOP_PX;
+    if (!isTap || pr.target.kind !== 'furniture') {
+      forgetTap();
+      return;
+    }
+    if (pr.wasSelected) rotateFurniture(pr.target.id);
+    rememberTap(pr.target.id, e);
   };
 
   // 아래쪽 벽 바깥(+y)이 facing 방위일 때 평면에서 북쪽이 향하는 각도 (위=0°, 시계방향)
@@ -354,10 +442,21 @@ export function Editor2D() {
       className="h-full w-full touch-none select-none"
       viewBox={`${bounds.x0} ${bounds.y0} ${bounds.w} ${bounds.h}`}
       preserveAspectRatio="xMidYMid meet"
-      onPointerDown={() => select(null)}
+      onPointerDown={(e) => {
+        // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 바닥에 떨어진 경우 → 그 가구를 누른 것으로
+        const repeat = repeatTarget(e);
+        if (repeat) {
+          lastPointerType.current = e.pointerType;
+          beginPress(e, 'furniture', repeat);
+          return;
+        }
+        press.current = null;
+        forgetTap();
+        select(null);
+      }}
       onPointerMove={handleMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
     >
       <defs>
         <pattern id="grid-minor" width={10} height={10} patternUnits="userSpaceOnUse">
@@ -424,14 +523,15 @@ export function Editor2D() {
           coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
           onPointerDown={handleItemDown}
-          onDoubleClick={(item) => rotateFurniture(item.id)}
+          onDoubleClick={(item) => {
+            // 터치 더블탭은 위 탭 회전이 이미 처리 → 브라우저가 dblclick 을 또 보내도 180° 돌지 않게 마우스만
+            if (lastPointerType.current === 'mouse') rotateFurniture(item.id);
+          }}
         />
       ))}
 
       {/* 회전 핸들은 다른 가구에 가리지 않게 맨 위에 (끄는 중에는 숨김) */}
-      {selectedItem && draggingId !== selectedItem.id && (
-        <RotateHandle item={selectedItem} unit={unit} onRotate={() => rotateFurniture(selectedItem.id)} />
-      )}
+      {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
     </svg>
   );
 }

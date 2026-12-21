@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ACESFilmicToneMapping, type Vector3 } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { computeSun } from '../../lib/sun';
+import { forgetTap, rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore } from '../../store/uiStore';
@@ -98,6 +99,7 @@ export function Scene3D() {
   const furniture = useLayoutStore((s) => s.furniture);
   const selectedId = useLayoutStore((s) => s.selectedId);
   const select = useLayoutStore((s) => s.select);
+  const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const interior = useLayoutStore((s) => s.interior);
   const { conflictIds, doorBlocked } = useConflicts();
   const sheetBusy = useSheetStore((s) => s.busy);
@@ -123,7 +125,17 @@ export function Scene3D() {
           // 문·창 클릭 판정 상자: 화면엔 안 그리고 클릭 판정만
           raycaster.layers.enable(PICK_LAYER);
         }}
-        onPointerMissed={() => select(null)}
+        onPointerMissed={(e) => {
+          // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 빗나간 경우 → 그 가구 회전 (뒤따르는 dblclick 은 무시)
+          const repeat = repeatTapTarget(e);
+          if (!repeat) {
+            forgetTap();
+            select(null);
+          } else if (e.type === 'click') {
+            rotateFurniture(repeat);
+            rememberTap(repeat, e);
+          }
+        }}
       >
         <group position={[0, FLOOR_Y, 0]}>
           <SceneLighting />
@@ -145,6 +157,7 @@ export function Scene3D() {
               selected={f.id === selectedId}
               conflict={conflictIds.has(f.id)}
               onSelect={select}
+              onRotate={rotateFurniture}
             />
           ))}
           <CaptureBridge room={room} openings={openings} furniture={furniture} />
