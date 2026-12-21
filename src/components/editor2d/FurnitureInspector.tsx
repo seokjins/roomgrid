@@ -1,4 +1,5 @@
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_KEYS,
   SIZE_LABEL,
@@ -47,6 +48,76 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
     >
       <span className="block truncate text-[11px] font-semibold">{preset.label}</span>
       <span className="block truncate text-[9.5px] tabular-nums opacity-70">{presetSize(preset)}</span>
+    </button>
+  );
+}
+
+export function RotateIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path d="M13 8a5 5 0 1 1-1.6-3.7" strokeLinecap="round" />
+      <path d="M11.8 1.6v3.2H8.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * 회전 칸: [↻ 90°] 버튼 + 현재 각도(0°·90°·180°·270°).
+ * - chip: 모바일 치수 본문 (프리셋 줄 맨 앞에 고정, 높이 40~44px)
+ * - header: 태블릿 하단 시트 머리줄 ([기본 크기] 옆)
+ * - row: 데스크톱 좌측 패널 (가로·세로·높이 행과 같은 정렬)
+ */
+function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header' | 'row' }) {
+  const tap = useRotateTap(item.id);
+  const label = `90° 회전 (지금 ${item.rotation}°)`;
+  // 버튼의 "90°"(한 번에 도는 양)와 헷갈리지 않게 현재 각도에는 "현재"를 붙임
+  const angle = (cls: string) => (
+    <span aria-live="polite" className={`whitespace-nowrap tabular-nums ${cls}`}>
+      <span className="mr-0.5 text-[9px] font-medium opacity-70">현재</span>
+      {item.rotation}°
+    </span>
+  );
+
+  if (look === 'row') {
+    return (
+      <div className="flex items-center gap-2">
+        <div className="w-11 shrink-0 leading-tight">
+          <div className="whitespace-nowrap text-xs font-semibold text-slate-700">회전</div>
+          <div className="whitespace-nowrap text-[9px] text-slate-400">90° 단위</div>
+        </div>
+        <button
+          type="button"
+          {...tap}
+          aria-label={label}
+          className="flex h-8 min-w-0 flex-1 touch-manipulation items-center justify-between gap-1 rounded-md border border-slate-200 bg-white pl-2 pr-1 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 active:bg-indigo-100 coarse:h-[46px]"
+        >
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            <RotateIcon className="h-3.5 w-3.5" />
+            90° 회전
+          </span>
+          {angle('rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600')}
+        </button>
+      </div>
+    );
+  }
+
+  const header = look === 'header';
+  return (
+    <button
+      type="button"
+      {...tap}
+      aria-label={label}
+      className={`flex shrink-0 touch-manipulation items-center gap-1 whitespace-nowrap border border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 transition hover:bg-indigo-100 active:bg-indigo-200 ${
+        header ? 'touch-target rounded-md py-1 pl-2 pr-1 text-[11px]' : 'h-10 rounded-full pl-2.5 pr-1 text-xs coarse:h-11'
+      }`}
+    >
+      <RotateIcon className="h-3.5 w-3.5" />
+      90°
+      {angle(
+        `ml-0.5 rounded-full bg-white font-semibold text-indigo-600 ring-1 ring-indigo-200 ${
+          header ? 'px-1.5 text-[10px]' : 'px-1.5 py-0.5 text-[11px]'
+        }`,
+      )}
     </button>
   );
 }
@@ -107,19 +178,24 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const resetLabel = `${def.w}×${def.d}×${def.h}`;
 
   if (variant === 'body') {
+    // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
     return (
       <div className={className}>
-        <div className="grid grid-cols-3 gap-2">{steppers}</div>
-        <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">
-          <button
-            type="button"
-            onClick={() => applySize(def, '기본 크기')}
-            disabled={isDefault}
-            className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
-          >
-            ↺ 기본 크기
-          </button>
-          {presetButtons}
+        <div className="grid grid-cols-3 gap-x-2 gap-y-1.5">{steppers}</div>
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <RotateButton item={item} look="chip" />
+          <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200" />
+          <div className="-mr-3 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-3 [scrollbar-width:none]">
+            <button
+              type="button"
+              onClick={() => applySize(def, '기본 크기')}
+              disabled={isDefault}
+              className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+            >
+              ↺ 기본 크기
+            </button>
+            {presetButtons}
+          </div>
         </div>
       </div>
     );
@@ -137,11 +213,13 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
           <span className="truncate text-xs tabular-nums text-slate-500">
             {item.w}×{item.d}×{item.h}cm
           </span>
+          <span className="ml-auto" />
+          <RotateButton item={item} look="header" />
           <button
             type="button"
             onClick={() => applySize(def, '기본 크기')}
             disabled={isDefault}
-            className="touch-target ml-auto shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            className="touch-target shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
           >
             ↺ 기본 크기
           </button>
@@ -169,7 +247,10 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
           <span className="truncate text-[11px] font-semibold text-slate-700">{meta.label}</span>
         </span>
       </div>
-      <div className="space-y-1.5">{steppers}</div>
+      <div className="space-y-1.5">
+        {steppers}
+        <RotateButton item={item} look="row" />
+      </div>
       <div>
         <p className="mb-1 text-[10px] font-semibold text-slate-400">빠른 규격</p>
         <div className={`grid gap-1 ${presets.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>{presetButtons}</div>

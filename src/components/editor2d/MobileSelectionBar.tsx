@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { OPENING_LABEL } from '../../lib/openings';
+import { useRotateTap } from '../../hooks/useRotateTap';
 import { useLayoutStore } from '../../store/layoutStore';
-import { FurnitureInspector } from './FurnitureInspector';
+import { FurnitureInspector, RotateIcon } from './FurnitureInspector';
 import { OpeningInspector } from './OpeningInspector';
 
 const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
@@ -10,15 +11,6 @@ const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
 const BTN =
   'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border px-2.5 text-[13px] font-semibold transition';
 const NEUTRAL = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
-
-function RotateIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-      <path d="M13 8a5 5 0 1 1-1.6-3.7" strokeLinecap="round" />
-      <path d="M11.8 1.6v3.2H8.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 /**
  * 모바일 선택 편집 바: 가구·문·창문을 고르면 진단 바 바로 위에 1줄(52px)만 표시.
@@ -29,7 +21,7 @@ export function MobileSelectionBar() {
   const selectedId = useLayoutStore((s) => s.selectedId);
   const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
-  const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
+  const rotateTap = useRotateTap(item?.id);
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
   const select = useLayoutStore((s) => s.select);
   // 펼친 대상 id: 다른 항목을 고르면 자동으로 1줄 바로 돌아감
@@ -61,9 +53,9 @@ export function MobileSelectionBar() {
         {item && (
           <button
             type="button"
-            onClick={() => rotateFurniture(item.id)}
+            {...rotateTap}
             aria-label="90° 회전"
-            className={`${BTN} border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}
+            className={`${BTN} touch-manipulation border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}
           >
             <RotateIcon />
             <span className="whitespace-nowrap">
@@ -99,7 +91,7 @@ export function MobileSelectionBar() {
         </button>
       </div>
       {expanded && (
-        <div id="mobile-size-panel" className="max-h-[44dvh] overflow-y-auto border-t border-slate-100 px-3 pb-3 pt-2.5">
+        <div id="mobile-size-panel" className="max-h-[44dvh] overflow-y-auto border-t border-slate-100 px-3 pb-2 pt-2">
           {item ? <FurnitureInspector variant="body" /> : <OpeningInspector variant="body" />}
         </div>
       )}
