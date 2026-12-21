@@ -166,7 +166,7 @@ export function InteriorSearch() {
       ))}
 
       {showLamp && (
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2">
+        <label className="relative flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-amber-50 text-base">💡</span>
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-semibold text-slate-700">스탠드 조명</span>

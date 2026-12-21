@@ -1,12 +1,58 @@
-import { OrbitControls } from '@react-three/drei';
+import { ContactShadows, OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
-import type { Vector3 } from 'three';
+import { useEffect, useMemo, useState } from 'react';
+import { ACESFilmicToneMapping, type Vector3 } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
+import { computeSun } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
+import type { Furniture } from '../../types/layout';
+import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
+import { DECOR_LAYER } from './parts';
 import { RoomShell } from './RoomShell';
 import { SceneLighting } from './SceneLighting';
+
+const EXPOSURE = 1.15;
+/**
+ * 방 전체를 살짝 내려 둔다. drei ContactShadows 의 블러 판은 월드 원점(y=0)에 고정이라
+ * 그림자 카메라가 원점보다 아래에 있어야 블러가 적용된다. (그림자 판은 바닥·러그 위에 위치)
+ */
+const FLOOR_Y = -0.02;
+
+/**
+ * 가구 밑 접지 그림자(AO). frames={1} 로 한 번만 굽고,
+ * 가구 배열이 바뀌어 다시 렌더될 때마다 drei 내부 카운터가 초기화되어 한 번 더 굽는다
+ * → 매 프레임 비용 없이 2D 편집과 실시간 동기화.
+ */
+function GroundShadows({ furniture }: { furniture: Furniture[] }) {
+  // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
+  void furniture;
+  return (
+    <ContactShadows
+      position={[0, FLOOR_Y + 0.012, 0]}
+      opacity={0.65}
+      blur={1.8}
+      scale={10}
+      far={6}
+      resolution={1024}
+      color="#1c1b22"
+      frames={1}
+    />
+  );
+}
+
+/** 시간대에 따라 바뀌는 배경 그라데이션 (캔버스는 투명) */
+function SkyBackdrop() {
+  const hour = useLayoutStore((s) => s.hour);
+  const facing = useLayoutStore((s) => s.facing);
+  const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
+  return (
+    <div
+      className="absolute inset-0 transition-[background] duration-300"
+      style={{ background: `radial-gradient(120% 90% at 50% 15%, ${sun.backgroundBottom} 0%, ${sun.backgroundTop} 100%)` }}
+    />
+  );
+}
 
 type ViewMode = 'persp' | 'top' | 'corner';
 
@@ -48,25 +94,37 @@ export function Scene3D() {
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full overflow-hidden">
+      <SkyBackdrop />
       <Canvas
-        shadows
+        shadows="soft"
         dpr={[1, 2]}
+        gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: EXPOSURE }}
         camera={{ position: VIEWS.persp.position, fov: 42, near: 0.1, far: 100 }}
+        onCreated={({ gl, camera }) => {
+          gl.toneMapping = ACESFilmicToneMapping;
+          gl.toneMappingExposure = EXPOSURE;
+          // 장식 레이어(접지 그림자 제외 대상)도 메인 카메라에는 보이게
+          camera.layers.enable(DECOR_LAYER);
+        }}
         onPointerMissed={() => select(null)}
       >
-        <SceneLighting />
-        <RoomShell room={room} openings={openings} doorBlocked={doorBlocked} interior={interior} />
-        {furniture.map((f) => (
-          <Furniture3D
-            key={f.id}
-            item={f}
-            room={room}
-            selected={f.id === selectedId}
-            conflict={conflictIds.has(f.id)}
-            onSelect={select}
-          />
-        ))}
+        <group position={[0, FLOOR_Y, 0]}>
+          <SceneLighting />
+          <RoomShell room={room} openings={openings} doorBlocked={doorBlocked} interior={interior} />
+          <Decor room={room} openings={openings} furniture={furniture} interior={interior} />
+          {furniture.map((f) => (
+            <Furniture3D
+              key={f.id}
+              item={f}
+              room={room}
+              selected={f.id === selectedId}
+              conflict={conflictIds.has(f.id)}
+              onSelect={select}
+            />
+          ))}
+        </group>
+        <GroundShadows furniture={furniture} />
         <OrbitControls
           makeDefault
           target={VIEWS.persp.target}

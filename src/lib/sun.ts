@@ -19,16 +19,21 @@ export const FACING_AZIMUTH: Record<Facing, number> = { N: 0, E: 90, S: 180, W: 
 export const FACING_LABEL: Record<Facing, string> = { S: '남향', E: '동향', W: '서향', N: '북향' };
 export const FACING_ORDER: Facing[] = ['S', 'E', 'W', 'N'];
 
-/** 시간대별 하늘·햇빛 색 키프레임 (사이 시간은 선형 보간) */
+/**
+ * 시간대별 조명 키프레임 (사이 시간은 선형 보간).
+ * 오전: 푸른빛이 섞인 청량한 자연광 → 한낮: 중성 백색 → 오후·노을: 골든아워 금빛 → 밤: 태양 소등.
+ * 낮 하늘 반사광은 #e8f4fd / 바닥 반사광 #2c241c / 0.6 을 기준으로 한다.
+ */
 const KEYS = [
-  { h: 6, sun: '#ffb47e', sunI: 0.9, sky: '#ffd9bd', ground: '#d6c6b5', hemiI: 0.5, bg: '#fbe6d6' },
-  { h: 9, sun: '#ffeacc', sunI: 2.2, sky: '#eef4ff', ground: '#e2e3e5', hemiI: 0.8, bg: '#f1f5f9' },
-  { h: 13, sun: '#fffaf0', sunI: 2.8, sky: '#ffffff', ground: '#e5e7eb', hemiI: 0.95, bg: '#f8fafc' },
-  { h: 16, sun: '#ffe1b0', sunI: 2.4, sky: '#fff3e3', ground: '#e7dccd', hemiI: 0.8, bg: '#fbf2e7' },
-  { h: 18, sun: '#ff9556', sunI: 1.8, sky: '#ffc59c', ground: '#c9b09b', hemiI: 0.55, bg: '#f9d3b8' },
-  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#7d6a9c', ground: '#3d3652', hemiI: 0.22, bg: '#5a4a70' },
-  { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#334155', ground: '#1e293b', hemiI: 0.1, bg: '#1e293b' },
-  { h: 24, sun: '#0f172a', sunI: 0, sky: '#1e293b', ground: '#0f172a', hemiI: 0.07, bg: '#0f172a' },
+  { h: 6, sun: '#ffb98a', sunI: 1.3, sky: '#ffd9c4', ground: '#2c241c', hemiI: 0.38, ambI: 0.13, envI: 0.16, bgTop: '#f3cdb8', bgBottom: '#fbeee6' },
+  { h: 8.5, sun: '#e4eeff', sunI: 2.7, sky: '#d3e7ff', ground: '#2c241c', hemiI: 0.58, ambI: 0.19, envI: 0.26, bgTop: '#cfe2fb', bgBottom: '#f2f7fd' },
+  { h: 12.5, sun: '#fff6ea', sunI: 3.1, sky: '#e8f4fd', ground: '#2c241c', hemiI: 0.6, ambI: 0.2, envI: 0.28, bgTop: '#dde9f5', bgBottom: '#f7f9fb' },
+  { h: 15.5, sun: '#ffe0ad', sunI: 3.0, sky: '#f1eee8', ground: '#2c241c', hemiI: 0.58, ambI: 0.2, envI: 0.26, bgTop: '#eee2d2', bgBottom: '#faf6f0' },
+  { h: 17.3, sun: '#ffab55', sunI: 2.9, sky: '#ffd4a3', ground: '#2c241c', hemiI: 0.46, ambI: 0.16, envI: 0.2, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
+  { h: 18.6, sun: '#ff7838', sunI: 1.9, sky: '#e9a07c', ground: '#2c241c', hemiI: 0.32, ambI: 0.12, envI: 0.13, bgTop: '#c9868a', bgBottom: '#efc2a8' },
+  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#5b5888', ground: '#1c1712', hemiI: 0.16, ambI: 0.06, envI: 0.06, bgTop: '#34345a', bgBottom: '#69587c' },
+  { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#2b3550', ground: '#15110d', hemiI: 0.08, ambI: 0.05, envI: 0.035, bgTop: '#161d33', bgBottom: '#2a3350' },
+  { h: 24, sun: '#0f172a', sunI: 0, sky: '#1a2238', ground: '#100c09', hemiI: 0.06, ambI: 0.05, envI: 0.03, bgTop: '#0b1020', bgBottom: '#1b2236' },
 ];
 
 const mix = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
@@ -70,7 +75,12 @@ export interface SunState {
   sky: string;
   ground: string;
   hemiIntensity: number;
-  background: string;
+  ambientIntensity: number;
+  /** 주변 반사(IBL) 세기: 금속·유리 반사에 쓰임 */
+  envIntensity: number;
+  /** 3D 뷰 배경 그라데이션 */
+  backgroundTop: string;
+  backgroundBottom: string;
 }
 
 export function computeSun(hour: number, facing: Facing): SunState {
@@ -105,6 +115,9 @@ export function computeSun(hour: number, facing: Facing): SunState {
     sky: mix(a.sky, b.sky, k),
     ground: mix(a.ground, b.ground, k),
     hemiIntensity: lerp(a.hemiI, b.hemiI, k),
-    background: mix(a.bg, b.bg, k),
+    ambientIntensity: lerp(a.ambI, b.ambI, k),
+    envIntensity: lerp(a.envI, b.envI, k),
+    backgroundTop: mix(a.bgTop, b.bgTop, k),
+    backgroundBottom: mix(a.bgBottom, b.bgBottom, k),
   };
 }

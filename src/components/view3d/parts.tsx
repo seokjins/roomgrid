@@ -1,0 +1,76 @@
+import { RoundedBox } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Vector3, type Group, type Material } from 'three';
+
+export type V3 = [number, number, number];
+
+/**
+ * 접지 그림자(ContactShadows)·클릭 판정에서 빼는 레이어.
+ * 메인 카메라는 이 레이어도 함께 보도록 Scene3D 에서 켠다.
+ */
+export const DECOR_LAYER = 1;
+
+interface RBoxProps {
+  args: V3;
+  radius?: number;
+  material: Material;
+  position?: V3;
+  rotation?: V3;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}
+
+/** 모서리가 둥근 상자 (반지름은 가장 짧은 변에 맞춰 자동 제한) */
+export function RBox({ args, radius = 0.02, material, position, rotation, castShadow = true, receiveShadow = true }: RBoxProps) {
+  const r = Math.max(0.0008, Math.min(radius, Math.min(...args) / 2 - 0.0005));
+  return (
+    <RoundedBox
+      args={args}
+      radius={r}
+      smoothness={4}
+      bevelSegments={3}
+      material={material}
+      position={position}
+      rotation={rotation}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+    />
+  );
+}
+
+/** 하위 메시를 모두 장식 레이어로 옮김 (접지 그림자·클릭 대상에서 제외) */
+export function DecorLayer({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  useLayoutEffect(() => {
+    ref.current?.traverse((o) => o.layers.set(DECOR_LAYER));
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+const _cam = new Vector3();
+const _origin = new Vector3();
+
+/**
+ * 벽에 붙은 요소(창틀·문틀·걸레받이·액자) 묶음.
+ * 카메라가 벽 바깥쪽에 있어 벽이 잘려 보이지 않을 때는 함께 숨겨 허공에 떠 보이지 않게 한다.
+ * 로컬 +z = 방 안쪽.
+ */
+export function WallSide({ position, rotationY, children }: { position: readonly [number, number, number]; rotationY: number; children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  const normal = useRef(new Vector3(Math.sin(rotationY), 0, Math.cos(rotationY)));
+  normal.current.set(Math.sin(rotationY), 0, Math.cos(rotationY));
+
+  useFrame(({ camera }) => {
+    const g = ref.current;
+    if (!g) return;
+    _origin.set(position[0], position[1], position[2]);
+    g.visible = _cam.copy(camera.position).sub(_origin).dot(normal.current) > 0;
+  });
+
+  return (
+    <group ref={ref} position={[...position]} rotation={[0, rotationY, 0]}>
+      {children}
+    </group>
+  );
+}
