@@ -144,7 +144,7 @@ export function RoomSizeControl() {
           <span className="hidden sm:inline"> cm</span>
         </span>
         <span className="hidden text-slate-400 xl:inline">· {area.m2}㎡</span>
-        <span className="text-[10px] text-slate-400">▾</span>
+        <span className="hidden text-[10px] text-slate-400 sm:inline">▾</span>
       </button>
 
       {open && (

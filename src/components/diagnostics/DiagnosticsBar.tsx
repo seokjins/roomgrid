@@ -1,8 +1,16 @@
+import { useMemo } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { PASSAGE_LEVEL_LABEL, minPassage, type PassageLevel } from '../../lib/passage';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
+
+const PASSAGE_STYLE: Record<PassageLevel, string> = {
+  roomy: 'bg-slate-50 text-slate-600 ring-slate-200',
+  ok: 'bg-amber-50 text-amber-800 ring-amber-200',
+  narrow: 'bg-red-50 text-red-700 ring-red-200',
+};
 
 export function DiagnosticsBar() {
   const { conflicts } = useConflicts();
@@ -10,6 +18,8 @@ export function DiagnosticsBar() {
   const furniture = useLayoutStore((s) => s.furniture);
   const select = useLayoutStore((s) => s.select);
   const showToast = useCloudStore((s) => s.showToast);
+  const room = useLayoutStore((s) => s.room);
+  const passage = useMemo(() => minPassage(room, furniture), [room, furniture]);
   const ok = conflicts.length === 0;
 
   const labelOf = (id: string) => {
@@ -45,6 +55,16 @@ export function DiagnosticsBar() {
               {c.message}
             </button>
           ))
+        )}
+
+        {passage && (
+          <span
+            title={`최소 통로 폭: ${passage.from} ↔ ${passage.to} (75cm 이상 여유 · 60cm 미만 좁음)`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${PASSAGE_STYLE[passage.level]}`}
+          >
+            통로 최소 {passage.width}cm
+            <span className="opacity-70">· {PASSAGE_LEVEL_LABEL[passage.level]}</span>
+          </span>
         )}
 
         <span className="mx-1 h-5 w-px shrink-0 bg-slate-200" aria-hidden />

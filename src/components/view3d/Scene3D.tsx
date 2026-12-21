@@ -5,7 +5,9 @@ import { ACESFilmicToneMapping, type Vector3 } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { computeSun } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useSheetStore } from '../../store/sheetStore';
 import type { Furniture, Room } from '../../types/layout';
+import { CaptureBridge } from './CaptureBridge';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { DECOR_LAYER } from './parts';
@@ -97,6 +99,7 @@ export function Scene3D() {
   const select = useLayoutStore((s) => s.select);
   const interior = useLayoutStore((s) => s.interior);
   const { conflictIds, doorBlocked } = useConflicts();
+  const sheetBusy = useSheetStore((s) => s.busy);
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
 
   return (
@@ -105,7 +108,8 @@ export function Scene3D() {
       <Canvas
         shadows="soft"
         dpr={[1, 2]}
-        gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: EXPOSURE }}
+        // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
+        gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: EXPOSURE }}
         camera={{ position: VIEWS.persp.position, fov: 42, near: 0.1, far: 100 }}
         onCreated={({ gl, camera }) => {
           gl.toneMapping = ACESFilmicToneMapping;
@@ -129,6 +133,7 @@ export function Scene3D() {
               onSelect={select}
             />
           ))}
+          <CaptureBridge room={room} openings={openings} furniture={furniture} />
         </group>
         <GroundShadows furniture={furniture} room={room} />
         <OrbitControls
@@ -160,6 +165,16 @@ export function Scene3D() {
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur">
         드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동
       </div>
+
+      {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}
+      {sheetBusy && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-slate-50/90 backdrop-blur-sm" role="status" aria-live="polite">
+          <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+            4개 시점 생성 중...
+          </div>
+        </div>
+      )}
     </div>
   );
 }

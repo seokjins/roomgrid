@@ -10,7 +10,7 @@ type PanelKind = 'save' | 'load' | null;
 const OPTIONS: OptionName[] = ['A', 'B', 'C'];
 
 const btn =
-  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1.5 sm:px-3 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50';
 
 /** 작은 QR 모양 아이콘 (인라인 SVG) */
 function QrIcon() {

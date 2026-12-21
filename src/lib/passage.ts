@@ -1,0 +1,112 @@
+import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
+import type { Furniture, Rect, Room, Wall } from '../types/layout';
+import { footprint } from './geometry';
+
+/**
+ * 최소 통로 폭 (순수 함수).
+ * 가구 각 면에서 바깥쪽으로 가장 먼저 닿는 가구·벽까지의 빈 거리를 5cm 간격으로 재고,
+ * 사람이 지나갈 수 있는 구간(길이 40cm 이상, 폭 30cm 이상)만 통로로 본다.
+ * 30cm 미만 틈은 붙여 놓은 배치·죽은 공간으로 보고 제외. 의자는 쉽게 옮기므로 장애물에서 제외.
+ */
+
+const STEP = 5;
+/** 통로로 보는 최소 구간 길이 (사람 어깨 폭 근사) */
+const MIN_RUN = 40;
+/** 이보다 좁은 틈은 통로가 아님 */
+const MIN_GAP = 30;
+const EPS = 0.01;
+
+export type PassageLevel = 'roomy' | 'ok' | 'narrow';
+
+export interface Passage {
+  /** 최소 통로 폭 (cm) */
+  width: number;
+  /** 통로 양쪽 대상 (예: '책상', '동쪽 벽') */
+  from: string;
+  to: string;
+  level: PassageLevel;
+}
+
+const WALL_LABEL: Record<Wall, string> = { N: '북쪽 벽', E: '동쪽 벽', S: '남쪽 벽', W: '서쪽 벽' };
+
+export const PASSAGE_LEVEL_LABEL: Record<PassageLevel, string> = { roomy: '여유', ok: '보통', narrow: '좁음' };
+
+const levelOf = (w: number): PassageLevel => (w >= 75 ? 'roomy' : w >= 60 ? 'ok' : 'narrow');
+
+interface Obstacle {
+  rect: Rect;
+  label: string;
+}
+
+/** 축 하나로 일반화: along = 면을 따라가는 축, out = 면에서 바깥 방향 */
+interface Side {
+  wall: Wall;
+  /** 면의 바깥 좌표 */
+  edge: (r: Rect) => number;
+  /** 반대편 장애물의 마주보는 좌표 */
+  facing: (o: Rect) => number;
+  /** 바깥 방향 부호 (+1: 좌표 증가 방향) */
+  sign: 1 | -1;
+  /** 면을 따라가는 구간 [시작, 끝] */
+  span: (r: Rect) => [number, number];
+  wallPos: (room: Room) => number;
+}
+
+const SIDES: Side[] = [
+  { wall: 'E', edge: (r) => r.x + r.w, facing: (o) => o.x, sign: 1, span: (r) => [r.y, r.y + r.h], wallPos: (room) => room.width },
+  { wall: 'W', edge: (r) => r.x, facing: (o) => o.x + o.w, sign: -1, span: (r) => [r.y, r.y + r.h], wallPos: () => 0 },
+  { wall: 'S', edge: (r) => r.y + r.h, facing: (o) => o.y, sign: 1, span: (r) => [r.x, r.x + r.w], wallPos: (room) => room.depth },
+  { wall: 'N', edge: (r) => r.y, facing: (o) => o.y + o.h, sign: -1, span: (r) => [r.x, r.x + r.w], wallPos: () => 0 },
+];
+
+export function minPassage(room: Room, furniture: Furniture[]): Passage | null {
+  const obstacles: Obstacle[] = furniture
+    .filter((f) => f.type !== 'chair')
+    .map((f) => ({ rect: footprint(f), label: FURNITURE_CATALOG[f.type].label }));
+
+  let best: Passage | null = null;
+
+  for (const ob of obstacles) {
+    for (const side of SIDES) {
+      const edge = side.edge(ob.rect);
+      const [s0, s1] = side.span(ob.rect);
+      // 5cm 간격 샘플마다 가장 가까운 장애물 → 같은 대상이 이어지는 구간으로 묶음
+      let runTarget: string | null = null;
+      let runGap = 0;
+      let runLen = 0;
+      const flush = () => {
+        if (runTarget !== null && runLen >= MIN_RUN && runGap >= MIN_GAP && (!best || runGap < best.width)) {
+          best = { width: Math.round(runGap), from: ob.label, to: runTarget, level: levelOf(runGap) };
+        }
+      };
+
+      for (let s = s0; s < s1 - EPS; s += STEP) {
+        const mid = Math.min(s + STEP / 2, s1 - EPS);
+        let gap = (side.wallPos(room) - edge) * side.sign;
+        let target = WALL_LABEL[side.wall];
+        for (const other of obstacles) {
+          if (other === ob) continue;
+          const [o0, o1] = side.span(other.rect);
+          if (mid <= o0 || mid >= o1) continue;
+          const g = (side.facing(other.rect) - edge) * side.sign;
+          if (g < -EPS) continue; // 이 면 뒤쪽(또는 겹친) 장애물
+          if (g < gap) {
+            gap = g;
+            target = other.label;
+          }
+        }
+        const len = Math.min(STEP, s1 - s);
+        if (target === runTarget && Math.abs(gap - runGap) < EPS) {
+          runLen += len;
+        } else {
+          flush();
+          runTarget = target;
+          runGap = gap;
+          runLen = len;
+        }
+      }
+      flush();
+    }
+  }
+  return best;
+}

@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { doorSwing, doorSwingPath, openingSegment, wallFrame } from '../../lib/geometry';
+import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
@@ -113,6 +114,7 @@ export function Editor2D() {
   return (
     <svg
       ref={svgRef}
+      {...{ [PLAN_SVG_ATTR]: '' }}
       className="h-full w-full touch-none select-none"
       viewBox={`${-PAD} ${-PAD} ${W + PAD * 2} ${D + PAD * 2}`}
       preserveAspectRatio="xMidYMid meet"
