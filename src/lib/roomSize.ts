@@ -1,6 +1,7 @@
 import type { Furniture, Opening, Room } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, placeFurniture, snap } from './geometry';
+import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
 
 /** 방 크기 입력 범위 (cm) */
 export const ROOM_LIMITS = {
@@ -48,17 +49,11 @@ export function roomArea(room: Pick<Room, 'width' | 'depth'>) {
   return { m2: Math.round(m2 * 10) / 10, pyeong: Math.round((m2 / PYEONG_M2) * 10) / 10 };
 }
 
-/** 개구부가 벽 모서리에서 떨어져야 하는 최소 거리 (cm) */
-const EDGE_MARGIN = 10;
-/** 개구부 위로 남겨 둘 최소 벽 높이 (cm) */
-const HEAD_MARGIN = 10;
-
-const wallLength = (wall: Opening['wall'], room: Room) => (wall === 'N' || wall === 'S' ? room.width : room.depth);
-
 /**
  * 새 벽 길이에 맞춰 창문·문 위치 보정.
  * 원래 방에서 벽 중앙에 있던 것은 중앙 유지, 한쪽 모서리에 가까웠던 것은 그 모서리와의 거리 유지,
  * 그다음 벽 안전 범위(모서리에서 10cm) 안으로 클램핑. 높이는 천장고를 넘지 않게 줄임.
+ * (같은 벽 개구부끼리 겹치지 않게 하는 마무리는 fitOpenings 에서)
  */
 export function fitOpening(op: Opening, from: Room, to: Room): Opening {
   const L0 = wallLength(op.wall, from);
@@ -76,9 +71,10 @@ export function fitOpening(op: Opening, from: Room, to: Room): Opening {
 
   const maxTop = to.wallHeight - HEAD_MARGIN;
   if (op.kind === 'window') {
-    const height = Math.min(op.height, maxTop - op.sillHeight);
-    const sillHeight = height < 60 ? Math.max(30, maxTop - 60) : op.sillHeight;
-    return { ...op, offset, width, sillHeight, height: Math.min(op.height, maxTop - sillHeight) };
+    // 천장이 낮아지면 창대를 먼저 내리고, 그래도 안 되면 창 높이를 줄임
+    const sillHeight = Math.max(0, Math.min(op.sillHeight, maxTop - Math.min(op.height, maxTop)));
+    const height = Math.min(op.height, maxTop - sillHeight);
+    return { ...op, offset, width, sillHeight, height };
   }
   return { ...op, offset, width, height: Math.min(op.height, maxTop) };
 }
@@ -92,7 +88,10 @@ export function fitFurniture(f: Furniture, to: Room): Furniture {
 
 export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[]) {
   return {
-    openings: openings.map((op) => fitOpening(op, from, to)),
+    openings: fitOpenings(
+      openings.map((op) => fitOpening(sanitizeOpening(op), from, to)),
+      to,
+    ),
     furniture: furniture.map((f) => fitFurniture(f, to)),
   };
 }

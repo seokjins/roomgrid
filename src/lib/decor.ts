@@ -1,4 +1,5 @@
-import { doorSwing, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
+import { DOORWAY_DEPTH } from './diagnostics';
+import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
 import type { DoorOpening, Furniture, Opening, Rect, Room, Wall } from '../types/layout';
 
 /**
@@ -47,13 +48,17 @@ export function pickPlantSpot(room: Room, openings: Opening[], furniture: Furnit
     const r = footprint(f);
     return { x: r.x - 3, y: r.y - 3, w: r.w + 6, h: r.h + 6 };
   });
-  const swings = openings.filter((o): o is DoorOpening => o.kind === 'door').map((d) => doorSwing(d, room));
+  const doors = openings.filter((o): o is DoorOpening => o.kind === 'door');
+  const swings = doors.map((d) => doorSwing(d, room));
+  // 밖여닫이 문은 방 안 스윙이 없으므로 문 앞 통로를 비워 둠
+  const doorways = doors.filter((d) => d.swing === 'outward').map((d) => doorwayRect(d, room, DOORWAY_DEPTH));
 
   for (const c of candidates) {
     const r = { x: c.x - PLANT_HALF, y: c.y - PLANT_HALF, w: PLANT_HALF * 2, h: PLANT_HALF * 2 };
     if (!inRoom(r, room)) continue;
     if (rects.some((f) => rectsOverlap(f, r))) continue;
-    if (swings.some((s) => rectIntersectsSwing(r, s))) continue;
+    if (swings.some((s) => s.inward && rectIntersectsSwing(r, s))) continue;
+    if (doorways.some((d) => rectsOverlap(d, r))) continue;
     return c;
   }
   return null;

@@ -1,5 +1,5 @@
 import { Color } from 'three';
-import type { Facing } from '../types/layout';
+import type { Facing, Opening, Wall, WindowOpening } from '../types/layout';
 
 /**
  * 간이 태양 모델 (외부 기상/천문 API 미사용).
@@ -17,7 +17,55 @@ const MAX_ELEVATION = 52;
 /** 방위 → 나침반 각도 (북 0°, 동 90°, 남 180°, 서 270°) */
 export const FACING_AZIMUTH: Record<Facing, number> = { N: 0, E: 90, S: 180, W: 270 };
 export const FACING_LABEL: Record<Facing, string> = { S: '남향', E: '동향', W: '서향', N: '북향' };
+export const FACING_SHORT: Record<Facing, string> = { S: '남', E: '동', W: '서', N: '북' };
 export const FACING_ORDER: Facing[] = ['S', 'E', 'W', 'N'];
+
+/**
+ * 평면 벽별 바깥 방향이 아래쪽 벽(S) 기준으로 몇 도 돌아가 있는지.
+ * 위에서 내려다본 평면에서 아래쪽 벽이 방위각 A 를 보면 오른쪽 벽은 A-90°, 위쪽 벽 A+180°, 왼쪽 벽 A+90°.
+ */
+const WALL_TURN: Record<Wall, number> = { S: 0, E: -90, N: 180, W: 90 };
+
+const norm360 = (deg: number) => ((deg % 360) + 360) % 360;
+
+function nearestFacing(azimuth: number): Facing {
+  const a = norm360(azimuth);
+  return FACING_ORDER.reduce((best, f) => {
+    const d = (x: Facing) => Math.min(Math.abs(norm360(FACING_AZIMUTH[x] - a)), 360 - Math.abs(norm360(FACING_AZIMUTH[x] - a)));
+    return d(f) < d(best) ? f : best;
+  }, 'S' as Facing);
+}
+
+/** 방 방위(아래쪽 벽 방위)가 facing 일 때 해당 벽이 실제로 바라보는 방위 */
+export const wallFacing = (wall: Wall, facing: Facing): Facing => nearestFacing(FACING_AZIMUTH[facing] + WALL_TURN[wall]);
+
+/** 이 벽의 창이 target 방위를 보게 하려면 방 방위를 어떻게 둬야 하는지 */
+export const roomFacingFor = (wall: Wall, target: Facing): Facing => nearestFacing(FACING_AZIMUTH[target] - WALL_TURN[wall]);
+
+/** 대표 창: 가장 큰 창 (방위 표시·창문 방위 버튼 기준) */
+export function mainWindow(openings: Opening[]): WindowOpening | null {
+  let best: WindowOpening | null = null;
+  for (const o of openings) {
+    if (o.kind !== 'window') continue;
+    if (!best || o.width * o.height > best.width * best.height) best = o;
+  }
+  return best;
+}
+
+/** 대표 창의 실제 방위 (창이 없으면 아래쪽 벽 방위) */
+export const mainWindowFacing = (openings: Opening[], facing: Facing): Facing => wallFacing(mainWindow(openings)?.wall ?? 'S', facing);
+
+/** 3D 방 좌표계(+x = 오른쪽 벽, +z = 아래쪽 벽)에서 벽 바깥 방향 */
+const WALL_OUT: Record<Wall, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+
+/** 해가 떠 있고 이 벽 바깥쪽 하늘에 있어 이 벽의 창으로 직사광이 들어올 수 있는지 */
+export function sunHitsWall(sun: SunState, wall: Wall): boolean {
+  if (sun.sunIntensity <= 0) return false;
+  const [dx, , dz] = sun.direction;
+  const h = Math.hypot(dx, dz) || 1;
+  const [ox, oz] = WALL_OUT[wall];
+  return (dx * ox + dz * oz) / h > 0.05;
+}
 
 /**
  * 시간대별 조명 키프레임 (사이 시간은 선형 보간).
@@ -66,10 +114,8 @@ export interface SunState {
   elevation: number;
   /** 태양 방위각 (도, 북 0° 시계방향) */
   azimuth: number;
-  /** 방 중심에서 태양을 향하는 3D 단위 벡터 (방 좌표계: +z = 창문 바깥) */
+  /** 방 중심에서 태양을 향하는 3D 단위 벡터 (방 좌표계: +z = 아래쪽 벽 바깥) */
   direction: [number, number, number];
-  /** 해가 창문 쪽 하늘에 있어 직사광이 들어올 수 있는지 */
-  sunTowardWindow: boolean;
   sunColor: string;
   sunIntensity: number;
   sky: string;
@@ -92,7 +138,7 @@ export function computeSun(hour: number, facing: Facing): SunState {
   const azimuth = 90 + 180 * t;
   const elevation = isDay ? Math.max(3, MAX_ELEVATION * Math.sin(Math.PI * t)) : -10;
 
-  // 창문 바깥 방향(평면 +y = 3D +z)을 기준으로 한 태양의 상대 각도
+  // 아래쪽 벽 바깥 방향(평면 +y = 3D +z)을 기준으로 한 태양의 상대 각도
   const rel = ((azimuth - FACING_AZIMUTH[facing]) * Math.PI) / 180;
   const e = (Math.max(elevation, 3) * Math.PI) / 180;
   const direction: [number, number, number] = [-Math.sin(rel) * Math.cos(e), Math.sin(e), Math.cos(rel) * Math.cos(e)];
@@ -109,7 +155,6 @@ export function computeSun(hour: number, facing: Facing): SunState {
     elevation,
     azimuth,
     direction,
-    sunTowardWindow: isDay && Math.cos(rel) > 0.05,
     sunColor: mix(a.sun, b.sun, k),
     sunIntensity: isDay ? lerp(a.sunI, b.sunI, k) : 0,
     sky: mix(a.sky, b.sky, k),

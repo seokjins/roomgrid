@@ -1,60 +1,204 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
-import { doorSwing, doorSwingPath, openingSegment, wallFrame } from '../../lib/geometry';
+import { DOORWAY_DEPTH } from '../../lib/diagnostics';
+import { doorSwing, doorSwingPath, doorwayRect, openingSegment, wallFrame } from '../../lib/geometry';
+import { isFloorWindow, snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { Furniture, Opening, Room } from '../../types/layout';
+import type { Furniture, Opening, Point, Room, Wall } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
 
 const PAD = 48;
 const WALL = 8;
+/** 손가락·펜으로 잡기 쉬운 최소 터치 영역 (화면 px) */
+const MIN_TOUCH_PX = 44;
+/** 다른 벽이 지금 벽보다 이만큼(cm) 더 가까워야 벽을 바꿈 (모서리 근처에서 깜빡이지 않게) */
+const WALL_SWITCH_HYSTERESIS = 15;
 
-interface DragState {
-  id: string;
-  dx: number;
-  dy: number;
+type DragState =
+  | { kind: 'furniture'; id: string; dx: number; dy: number }
+  /** grab: 잡은 지점이 개구부 시작점에서 벽을 따라 떨어진 거리 */
+  | { kind: 'opening'; id: string; wall: Wall; grab: number };
+
+/** 벽을 따라가는 좌표 (위·아래 벽은 x, 좌·우 벽은 y) */
+const alongOf = (wall: Wall, p: Point) => (wall === 'N' || wall === 'S' ? p.x : p.y);
+
+/** 포인터에 가장 가까운 벽 (지금 벽을 조금 더 선호) */
+function pickWall(p: Point, current: Wall, room: Room): Wall {
+  const dist: Record<Wall, number> = {
+    N: Math.abs(p.y),
+    S: Math.abs(p.y - room.depth),
+    W: Math.abs(p.x),
+    E: Math.abs(p.x - room.width),
+  };
+  let best = current;
+  for (const w of ['N', 'E', 'S', 'W'] as Wall[]) if (dist[w] < dist[best]) best = w;
+  return best !== current && dist[best] + WALL_SWITCH_HYSTERESIS < dist[current] ? best : current;
 }
 
-function OpeningShape({ op, room, blocked }: { op: Opening; room: Room; blocked: boolean }) {
-  const { start, end } = openingSegment(op, room);
-  const { normal } = wallFrame(op.wall, room);
-  // 벽 두께 방향(바깥쪽)으로 걸치는 사각형
-  const ox = -normal.x * WALL;
-  const oy = -normal.y * WALL;
-  const xs = [start.x, end.x, start.x + ox, end.x + ox];
-  const ys = [start.y, end.y, start.y + oy, end.y + oy];
+/** 벽 위 구간을 벽 두께 방향으로 [from, to] 만큼 펼친 사각형 (to 가 바깥쪽 음수) */
+function wallBand(start: Point, end: Point, normal: Point, from: number, to: number) {
+  const xs = [start.x + normal.x * from, end.x + normal.x * from, start.x + normal.x * to, end.x + normal.x * to];
+  const ys = [start.y + normal.y * from, end.y + normal.y * from, start.y + normal.y * to, end.y + normal.y * to];
   const x = Math.min(...xs);
   const y = Math.min(...ys);
-  const w = Math.max(...xs) - x;
-  const h = Math.max(...ys) - y;
-  const mid = { x: (start.x + end.x) / 2 - normal.x * (WALL + 14), y: (start.y + end.y) / 2 - normal.y * (WALL + 14) };
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+interface OpeningShapeProps {
+  op: Opening;
+  room: Room;
+  blocked: boolean;
+  selected: boolean;
+  dragging: boolean;
+  /** 화면 1px 이 몇 cm 인지 (터치 영역 계산) */
+  unit: number;
+  onPointerDown: (e: PointerEvent<SVGGElement>, op: Opening) => void;
+}
+
+function OpeningShape({ op, room, blocked, selected, dragging, unit, onPointerDown }: OpeningShapeProps) {
+  const { start, end } = openingSegment(op, room);
+  const { normal, dir } = wallFrame(op.wall, room);
+  const body = wallBand(start, end, normal, 0, -WALL);
+  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+
+  // 터치 영역: 벽 두께 중앙 기준, 가로·세로 모두 최소 44px
+  const touch = MIN_TOUCH_PX * unit;
+  const extra = Math.max(0, (touch - op.width) / 2);
+  const hs = { x: start.x - dir.x * extra, y: start.y - dir.y * extra };
+  const he = { x: end.x + dir.x * extra, y: end.y + dir.y * extra };
+  const half = Math.max(touch, 24) / 2;
+  const hit = wallBand(hs, he, normal, -WALL / 2 + half, -WALL / 2 - half);
+
+  const accent = selected ? '#4f46e5' : null;
+  // 좌·우 벽의 라벨은 벽을 따라 세로로 (치수선 글자와 겹치지 않게)
+  const rot = op.wall === 'W' ? -90 : op.wall === 'E' ? 90 : 0;
+  const labelTransform = (p: Point) => (rot ? `rotate(${rot} ${p.x} ${p.y})` : undefined);
+  const handle = (
+    <rect
+      {...hit}
+      fill="transparent"
+      pointerEvents="all"
+      style={{ cursor: dragging ? 'grabbing' : 'grab' }}
+      data-opening-hit={op.id}
+    />
+  );
 
   if (op.kind === 'window') {
+    const floor = isFloorWindow(op);
+    const label = { x: mid.x - normal.x * (WALL + 14), y: mid.y - normal.y * (WALL + 14) };
+    const line = (t: number) => ({
+      x1: start.x - normal.x * WALL * t,
+      y1: start.y - normal.y * WALL * t,
+      x2: end.x - normal.x * WALL * t,
+      y2: end.y - normal.y * WALL * t,
+    });
     return (
-      <g pointerEvents="none">
-        <rect x={x} y={y} width={w} height={h} fill="#e0f2fe" stroke="#0ea5e9" strokeWidth={1.5} />
-        <line x1={start.x + ox / 2} y1={start.y + oy / 2} x2={end.x + ox / 2} y2={end.y + oy / 2} stroke="#0ea5e9" strokeWidth={1} />
-        <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={10} fill="#0369a1" fontWeight={600}>
-          창문 {op.width}cm
+      <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`창문 ${op.width}cm`}>
+        <rect {...body} fill={floor ? '#cffafe' : '#e0f2fe'} stroke={accent ?? '#0ea5e9'} strokeWidth={accent ? 2.5 : 1.5} />
+        {floor ? (
+          <>
+            <line {...line(0.33)} stroke="#0ea5e9" strokeWidth={1} />
+            <line {...line(0.67)} stroke="#0ea5e9" strokeWidth={1} />
+          </>
+        ) : (
+          <line {...line(0.5)} stroke="#0ea5e9" strokeWidth={1} />
+        )}
+        <text
+          x={label.x}
+          y={label.y}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={10}
+          fill={accent ?? '#0369a1'}
+          fontWeight={600}
+          pointerEvents="none"
+          transform={labelTransform(label)}
+        >
+          {floor ? '통창' : '창문'} {op.width}
+          {!floor && <tspan fontWeight={400}> · 창대 {op.sillHeight}</tspan>}
         </text>
+        {handle}
       </g>
     );
   }
 
   const swing = doorSwing(op, room);
   const color = blocked ? '#ef4444' : '#f59e0b';
+  // 안여닫이는 라벨을 벽 바깥에, 밖여닫이는 부채꼴이 바깥에 있으므로 라벨을 방 안쪽에
+  const labelOff = swing.inward ? -(WALL + 14) : 14;
+  const label = { x: mid.x + normal.x * labelOff, y: mid.y + normal.y * labelOff };
+  const doorway = swing.inward ? null : doorwayRect(op, room, DOORWAY_DEPTH);
   return (
-    <g pointerEvents="none">
-      <rect x={x} y={y} width={w} height={h} fill="#ffffff" />
-      <path d={doorSwingPath(swing)} fill={color} fillOpacity={blocked ? 0.18 : 0.1} stroke={color} strokeWidth={1} strokeDasharray="4 3" />
-      <line x1={swing.hinge.x} y1={swing.hinge.y} x2={swing.openTip.x} y2={swing.openTip.y} stroke="#78350f" strokeWidth={3} strokeLinecap="round" />
-      <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={10} fill="#92400e" fontWeight={600}>
-        문 {op.width}cm
+    <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`문 ${op.width}cm`}>
+      <rect {...body} fill="#ffffff" stroke={accent ?? 'none'} strokeWidth={accent ? 2.5 : 0} />
+      {doorway && (
+        <rect
+          {...doorway}
+          fill={color}
+          fillOpacity={blocked ? 0.12 : 0.05}
+          stroke={color}
+          strokeWidth={0.8}
+          strokeDasharray="2 3"
+          pointerEvents="none"
+        />
+      )}
+      <path
+        d={doorSwingPath(swing)}
+        fill={color}
+        fillOpacity={blocked ? 0.18 : 0.1}
+        stroke={accent ?? color}
+        strokeWidth={accent ? 1.5 : 1}
+        strokeDasharray="4 3"
+        pointerEvents="none"
+      />
+      <line
+        x1={swing.hinge.x}
+        y1={swing.hinge.y}
+        x2={swing.openTip.x}
+        y2={swing.openTip.y}
+        stroke={accent ?? '#78350f'}
+        strokeWidth={3}
+        strokeLinecap="round"
+        pointerEvents="none"
+      />
+      <circle cx={swing.hinge.x} cy={swing.hinge.y} r={2.5} fill={accent ?? '#78350f'} pointerEvents="none" />
+      <text
+        x={label.x}
+        y={label.y}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={10}
+        fill={accent ?? '#92400e'}
+        fontWeight={600}
+        pointerEvents="none"
+        transform={labelTransform(label)}
+      >
+        문 {op.width}
+        <tspan fontWeight={400}> · {swing.inward ? '안' : '밖'}여닫이</tspan>
       </text>
+      {handle}
     </g>
   );
+}
+
+/** viewBox: 방 + 여백, 바깥으로 열리는 문의 부채꼴이 잘리지 않게 확장 */
+function planBounds(room: Room, openings: Opening[]) {
+  let x0 = -PAD;
+  let y0 = -PAD;
+  let x1 = room.width + PAD;
+  let y1 = room.depth + PAD;
+  for (const op of openings) {
+    if (op.kind !== 'door' || op.swing !== 'outward') continue;
+    const b = doorSwing(op, room).box;
+    x0 = Math.min(x0, b.x - 16);
+    y0 = Math.min(y0, b.y - 16);
+    x1 = Math.max(x1, b.x + b.w + 16);
+    y1 = Math.max(y1, b.y + b.h + 16);
+  }
+  return { x0, y0, w: x1 - x0, h: y1 - y0 };
 }
 
 export function Editor2D() {
@@ -65,14 +209,34 @@ export function Editor2D() {
   const select = useLayoutStore((s) => s.select);
   const moveFurniture = useLayoutStore((s) => s.moveFurniture);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
+  const moveOpening = useLayoutStore((s) => s.moveOpening);
   const facing = useLayoutStore((s) => s.facing);
-  const { conflictIds, doorBlocked } = useConflicts();
+  const { conflicts, conflictIds } = useConflicts();
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
+  const blockedDoors = new Set(conflicts.filter((c) => c.type === 'door').map((c) => c.id.split(':')[1]));
 
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragState | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const { width: W, depth: D } = room;
+  const bounds = planBounds(room, openings);
+
+  // 화면 1px 당 cm (터치 영역을 화면 크기 기준 44px 이상으로 유지)
+  const [unit, setUnit] = useState(1);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const measure = () => {
+      const ctm = svg.getScreenCTM();
+      if (ctm && ctm.a > 0) setUnit(1 / ctm.a);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [bounds.w, bounds.h]);
 
   const toLocal = (e: PointerEvent) => {
     const svg = svgRef.current;
@@ -82,21 +246,49 @@ export function Editor2D() {
     return { x: p.x, y: p.y };
   };
 
+  const startCapture = (e: PointerEvent, id: string) => {
+    setDraggingId(id);
+    svgRef.current?.setPointerCapture(e.pointerId);
+  };
+
   const handleItemDown = (e: PointerEvent<SVGGElement>, item: Furniture) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     select(item.id);
     const p = toLocal(e);
-    drag.current = { id: item.id, dx: p.x - item.x, dy: p.y - item.y };
-    setDraggingId(item.id);
-    svgRef.current?.setPointerCapture(e.pointerId);
+    drag.current = { kind: 'furniture', id: item.id, dx: p.x - item.x, dy: p.y - item.y };
+    startCapture(e, item.id);
+  };
+
+  const handleOpeningDown = (e: PointerEvent<SVGGElement>, op: Opening) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    select(op.id);
+    const p = toLocal(e);
+    drag.current = { kind: 'opening', id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset };
+    startCapture(e, op.id);
   };
 
   const handleMove = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     if (!d) return;
     const p = toLocal(e);
-    moveFurniture(d.id, p.x - d.dx, p.y - d.dy);
+    if (d.kind === 'furniture') {
+      moveFurniture(d.id, p.x - d.dx, p.y - d.dy);
+      return;
+    }
+    const op = useLayoutStore.getState().openings.find((o) => o.id === d.id);
+    if (!op) return;
+    // 같은 벽에서는 좌우로 밀고, 다른 벽에 더 가까워지면 그 벽으로 옮김 (잡은 지점은 가운데로)
+    const target = pickWall(p, d.wall, room);
+    if (target !== d.wall) {
+      const grab = op.width / 2;
+      if (moveOpening(d.id, target, snapOffset(alongOf(target, p) - grab))) {
+        drag.current = { ...d, wall: target, grab };
+        return;
+      }
+    }
+    moveOpening(d.id, d.wall, snapOffset(alongOf(d.wall, p) - d.grab));
   };
 
   const endDrag = (e: PointerEvent<SVGSVGElement>) => {
@@ -106,8 +298,7 @@ export function Editor2D() {
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
   };
 
-  const { width: W, depth: D } = room;
-  // 창문 바깥(+y)이 facing 방위일 때 평면에서 북쪽이 향하는 각도 (위=0°, 시계방향)
+  // 아래쪽 벽 바깥(+y)이 facing 방위일 때 평면에서 북쪽이 향하는 각도 (위=0°, 시계방향)
   const F = (FACING_AZIMUTH[facing] * Math.PI) / 180;
   const northAngle = Math.round((Math.atan2(Math.sin(F), -Math.cos(F)) * 180) / Math.PI);
 
@@ -116,7 +307,7 @@ export function Editor2D() {
       ref={svgRef}
       {...{ [PLAN_SVG_ATTR]: '' }}
       className="h-full w-full touch-none select-none"
-      viewBox={`${-PAD} ${-PAD} ${W + PAD * 2} ${D + PAD * 2}`}
+      viewBox={`${bounds.x0} ${bounds.y0} ${bounds.w} ${bounds.h}`}
       preserveAspectRatio="xMidYMid meet"
       onPointerDown={() => select(null)}
       onPointerMove={handleMove}
@@ -148,7 +339,7 @@ export function Editor2D() {
         <line x1={-34} y1={0} x2={-26} y2={0} stroke="#94a3b8" strokeWidth={0.8} />
         <line x1={-34} y1={D} x2={-26} y2={D} stroke="#94a3b8" strokeWidth={0.8} />
         <text x={-36} y={D / 2} textAnchor="middle" transform={`rotate(-90 ${-36} ${D / 2})`}>{D} cm</text>
-        {/* 나침반: 창문(남쪽 벽)이 바라보는 방위에 맞춰 북쪽 화살표 회전 */}
+        {/* 나침반: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
         <g transform={`translate(${W + 26} ${-26})`}>
           <circle r={11} fill="#ffffff" stroke="#cbd5e1" />
           <path d="M 0 -7 L 4 3 L 0 1 L -4 3 Z" fill="#ef4444" transform={`rotate(${northAngle})`} />
@@ -167,7 +358,16 @@ export function Editor2D() {
       </g>
 
       {openings.map((op) => (
-        <OpeningShape key={op.id} op={op} room={room} blocked={op.kind === 'door' && doorBlocked} />
+        <OpeningShape
+          key={op.id}
+          op={op}
+          room={room}
+          blocked={op.kind === 'door' && blockedDoors.has(op.id)}
+          selected={op.id === selectedId}
+          dragging={op.id === draggingId}
+          unit={unit}
+          onPointerDown={handleOpeningDown}
+        />
       ))}
 
       {furniture.map((f) => (

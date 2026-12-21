@@ -5,7 +5,10 @@ import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from 
 import { placeFurniture } from '../lib/geometry';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
+import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset } from '../lib/openings';
 import type {
+  DoorHinge,
+  DoorSwingDir,
   Facing,
   Furniture,
   FurnitureType,
@@ -15,7 +18,16 @@ import type {
   OptionName,
   Room,
   Rotation,
+  Wall,
 } from '../types/layout';
+
+export type OpeningPatch = Partial<{
+  width: number;
+  height: number;
+  sillHeight: number;
+  hinge: DoorHinge;
+  swing: DoorSwingDir;
+}>;
 
 const FACINGS: Facing[] = ['S', 'E', 'W', 'N'];
 const toFacing = (v: unknown): Facing => (FACINGS.includes(v as Facing) ? (v as Facing) : 'S');
@@ -56,6 +68,16 @@ interface LayoutState {
   /** 가구 치수 변경 (종류별·방 크기 범위 보정, 벽 밖으로 나가지 않게 위치 보정) */
   resizeFurniture: (id: string, patch: Partial<FurnitureSize>) => void;
   removeFurniture: (id: string) => void;
+  /**
+   * 문·창문을 벽 위 원하는 위치로 (다른 벽으로 옮기기 포함).
+   * 모서리 10cm·다른 개구부 간격을 지키는 가장 가까운 자리로 보정. 그 벽에 자리가 없으면 false.
+   */
+  moveOpening: (id: string, wall: Wall, offset: number) => boolean;
+  /** 문·창문 치수·경첩·열림 방향 변경 (방·벽 범위로 보정, 폭은 가운데/붙은 모서리 기준으로 조정) */
+  updateOpening: (id: string, patch: OpeningPatch) => void;
+  /** 처음 위치·크기로 되돌림 */
+  resetOpening: (id: string) => void;
+  /** 가구 또는 문·창문 선택 (id 는 서로 겹치지 않음) */
   select: (id: string | null) => void;
   reset: () => void;
 
@@ -114,8 +136,18 @@ function recordHistory(s: Pick<LayoutState, 'room' | 'openings' | 'furniture' | 
   };
 }
 
+function pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Partial<Pick<T, K>> {
+  const out: Partial<Pick<T, K>> = {};
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
+
 let seq = 0;
 const newId = (type: FurnitureType) => `${type}-${Date.now().toString(36)}-${++seq}`;
+
+/** 되돌리기 후에도 선택을 유지할지: 가구든 문·창문이든 아직 존재하면 유지 */
+const keepSelection = (entry: HistoryEntry, id: string | null) =>
+  id && (entry.furniture.some((f) => f.id === id) || entry.openings.some((o) => o.id === id)) ? id : null;
 
 const initialLayout = () => ({
   room: DEFAULT_ROOM,
@@ -145,7 +177,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       ...prev,
       past: s.past.slice(0, -1),
       future: [{ room: s.room, openings: s.openings, furniture: s.furniture }, ...s.future].slice(0, HISTORY_LIMIT),
-      selectedId: prev.furniture.some((f) => f.id === s.selectedId) ? s.selectedId : null,
+      selectedId: keepSelection(prev, s.selectedId),
       dirty: true,
     });
   },
@@ -159,7 +191,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       ...next,
       past: [...s.past, { room: s.room, openings: s.openings, furniture: s.furniture }].slice(-HISTORY_LIMIT),
       future: s.future.slice(1),
-      selectedId: next.furniture.some((f) => f.id === s.selectedId) ? s.selectedId : null,
+      selectedId: keepSelection(next, s.selectedId),
       dirty: true,
     });
   },
@@ -224,6 +256,52 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       dirty: true,
       ...recordHistory(s, null),
     });
+  },
+
+  moveOpening: (id, wall, offset) => {
+    const s = get();
+    const cur = s.openings.find((o) => o.id === id);
+    if (!cur) return false;
+    const next = placeOpening(cur, wall, offset, s.room, s.openings);
+    if (!next) return false;
+    if (next.wall === cur.wall && next.offset === cur.offset && next.width === cur.width) return true;
+    set({
+      openings: s.openings.map((o) => (o.id === id ? next : o)),
+      dirty: true,
+      ...recordHistory(s, `opening-move:${id}`),
+    });
+    return true;
+  },
+
+  updateOpening: (id, patch) => {
+    const s = get();
+    const cur = s.openings.find((o) => o.id === id);
+    if (!cur) return;
+    // 종류에 맞는 필드만 반영 (창문에 경첩 등은 무시)
+    const merged =
+      cur.kind === 'door'
+        ? { ...cur, ...pick(patch, ['width', 'height', 'hinge', 'swing']) }
+        : { ...cur, ...pick(patch, ['width', 'height', 'sillHeight']) };
+    const sized = clampOpeningSize(merged, s.room, s.openings);
+    const desired = sized.width === cur.width ? cur.offset : resizedOffset(cur, sized.width, s.room);
+    const next = placeOpening(sized, cur.wall, desired, s.room, s.openings) ?? sized;
+    const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === cur[k as keyof typeof cur]);
+    if (same) return;
+    set({
+      openings: s.openings.map((o) => (o.id === id ? next : o)),
+      dirty: true,
+      ...recordHistory(s, `opening-size:${id}`),
+    });
+  },
+
+  resetOpening: (id) => {
+    const s = get();
+    const cur = s.openings.find((o) => o.id === id);
+    if (!cur) return;
+    const base = defaultOpening(cur, s.room);
+    // 기본 자리가 다른 개구부와 겹치면 가장 가까운 빈 자리로
+    const next = placeOpening(base, base.wall, base.offset, s.room, s.openings) ?? clampOpeningSize(base, s.room, s.openings);
+    set({ openings: s.openings.map((o) => (o.id === id ? next : o)), dirty: true, ...recordHistory(s, null) });
   },
 
   select: (id) => set({ selectedId: id }),

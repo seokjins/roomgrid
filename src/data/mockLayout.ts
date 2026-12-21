@@ -5,7 +5,8 @@ export const DEFAULT_ROOM: Room = { width: 360, depth: 320, wallHeight: 240 };
 
 export const DEFAULT_OPENINGS: Opening[] = [
   { id: 'window-s', kind: 'window', wall: 'S', offset: 120, width: 120, sillHeight: 90, height: 120 },
-  { id: 'door-n', kind: 'door', wall: 'N', offset: 260, width: 80, hinge: 'end', height: 205 },
+  // 방 안에서 북쪽 벽을 볼 때 오른쪽(동쪽) 경첩, 방 안쪽으로 열림
+  { id: 'door-n', kind: 'door', wall: 'N', offset: 260, width: 90, hinge: 'right', swing: 'inward', height: 210 },
 ];
 
 function make(id: string, type: FurnitureType, x: number, y: number, rotation: Rotation = 0): Furniture {

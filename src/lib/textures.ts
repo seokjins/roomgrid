@@ -470,9 +470,17 @@ export function createTexture(s: TextureSpec, repeatX = 1, repeatY = 1, rotation
   return t;
 }
 
-/** 면 크기에 맞춰 반복되는 Three.js 텍스처 (언마운트·변경 시 해제) */
-export function useTiledTexture(s: TextureSpec | null, widthM: number, heightM: number): Texture | null {
-  const tex = useMemo(() => (s ? createTexture(s, widthM / s.tileW, heightM / s.tileH) : null), [s, widthM, heightM]);
+/**
+ * 면 크기에 맞춰 반복되는 Three.js 텍스처 (언마운트·변경 시 해제).
+ * offsetX/Y(m): 문·창 구멍으로 나뉜 벽 조각끼리 무늬가 끊기지 않게 벽 시작점 기준 위치만큼 밀어 줌
+ */
+export function useTiledTexture(s: TextureSpec | null, widthM: number, heightM: number, offsetX = 0, offsetY = 0): Texture | null {
+  const tex = useMemo(() => {
+    if (!s) return null;
+    const t = createTexture(s, widthM / s.tileW, heightM / s.tileH);
+    t.offset.set(offsetX / s.tileW, offsetY / s.tileH);
+    return t;
+  }, [s, widthM, heightM, offsetX, offsetY]);
   useEffect(() => () => tex?.dispose(), [tex]);
   return tex;
 }

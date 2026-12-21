@@ -34,14 +34,22 @@ interface OpeningBase {
 
 export interface WindowOpening extends OpeningBase {
   kind: 'window';
+  /** 바닥에서 창문 하단까지 높이 (cm). 10cm 이하면 바닥까지 닿는 통창 */
   sillHeight: number;
+  /** 창 높이 (cm) */
   height: number;
 }
 
+/** 경첩 방향: 방 안에서 문을 바라볼 때 왼쪽/오른쪽 */
+export type DoorHinge = 'left' | 'right';
+/** 열림 방향: 방 안쪽으로 / 바깥쪽으로 */
+export type DoorSwingDir = 'inward' | 'outward';
+
 export interface DoorOpening extends OpeningBase {
   kind: 'door';
-  /** 경첩 위치: 벽 시작점 쪽(start) 또는 끝 쪽(end) */
-  hinge: 'start' | 'end';
+  hinge: DoorHinge;
+  swing: DoorSwingDir;
+  /** 문 높이 (cm) */
   height: number;
 }
 
@@ -60,7 +68,11 @@ export interface Point {
 
 export type OptionName = 'A' | 'B' | 'C';
 
-/** 창문(남쪽 벽)이 실제로 바라보는 방위 */
+/**
+ * 방의 방위: 평면 아래쪽 벽('S' 벽)이 실제로 바라보는 방위.
+ * (이전 버전은 창문이 항상 아래쪽 벽에 있어 '창문 방위'와 같은 값 → 저장본 그대로 호환)
+ * 각 창문의 실제 방위는 창이 놓인 벽과 이 값으로 계산한다.
+ */
 export type Facing = 'S' | 'E' | 'W' | 'N';
 
 /** 인테리어 서치 패널에서 고른 마감재·조명 */

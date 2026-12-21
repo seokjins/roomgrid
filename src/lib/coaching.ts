@@ -1,5 +1,7 @@
 import type { Facing, Furniture, Opening, Rect, Room } from '../types/layout';
 import { footprint, wallFrame } from './geometry';
+import { WALL_PLAN_LABEL } from './openings';
+import { FACING_LABEL, wallFacing } from './sun';
 
 /**
  * 환경 코칭 (순수 함수, 외부 API 미사용).
@@ -48,6 +50,19 @@ function distanceToWall(rect: Rect, wall: Opening['wall'], room: Room) {
   }
 }
 
+/** 창 방위별 직사광이 드는 시간대 (북향은 직사광 거의 없음) */
+const GLARE_WHEN: Record<Facing, string | null> = { E: '오전', S: '한낮', W: '오후', N: null };
+/** 침대 헤드 쪽 창 방위별 수면 방해 요인 */
+const DRAFT_TEXT: Record<Facing, { title: string; light: string }> = {
+  E: { title: '동절기 외풍/아침 직사광선 주의', light: '겨울철 찬 공기와 이른 아침 햇빛이' },
+  S: { title: '동절기 외풍/아침 직사광선 주의', light: '겨울철 찬 공기와 아침·낮 햇빛이' },
+  W: { title: '동절기 외풍/저녁 햇빛 주의', light: '겨울철 찬 공기와 늦은 오후 햇빛·열기가' },
+  N: { title: '동절기 외풍 주의', light: '북향 창의 차가운 공기와 결로가' },
+};
+
+/**
+ * @param facing 방 방위 (아래쪽 벽 방위). 창마다 실제로 놓인 벽으로 방위를 다시 계산한다.
+ */
 export function getCoaching(room: Room, openings: Opening[], furniture: Furniture[], facing: Facing): Coaching[] {
   const windows = openings.filter((o) => o.kind === 'window');
   const result = new Map<string, Coaching>();
@@ -58,38 +73,43 @@ export function getCoaching(room: Room, openings: Opening[], furniture: Furnitur
     const heading = headingOf(f.rotation);
 
     for (const win of windows) {
+      const winFacing = wallFacing(win.wall, facing);
       const { dir, normal } = wallFrame(win.wall, room);
       const outward = { x: -normal.x, y: -normal.y };
       const dot = heading.x * outward.x + heading.y * outward.y;
+      // 창이 실제로 놓인 벽 위 구간(옮겨진 위치·폭 반영)
       const winSpan: [number, number] = [win.offset, win.offset + win.width];
       const span = spanOnWall(rect, dir);
       const dist = distanceToWall(rect, win.wall, room);
+      const label = `${WALL_PLAN_LABEL[win.wall].replace(' 벽', '')} ${FACING_LABEL[winFacing]} 창`;
 
       if (f.type === 'desk') {
         // 북향 창은 직사광선이 거의 들지 않으므로 제외
-        if (facing === 'N') continue;
+        const when = GLARE_WHEN[winFacing];
+        if (!when) continue;
         const facingWindow = dot > 0.7 && overlapLength(span, [winSpan[0] - 20, winSpan[1] + 20]) > 0 && dist <= 150;
         const backlit = dot < -0.7 && overlapLength(span, [winSpan[0] - 30, winSpan[1] + 30]) > 0 && dist <= 250;
         if (!facingWindow && !backlit) continue;
-        const when = facing === 'E' ? '오전' : '오후';
+        if (result.has(`glare:${f.id}`)) continue;
         result.set(`glare:${f.id}`, {
           id: `glare:${f.id}`,
           kind: 'glare',
           ids: [f.id],
           title: `${when} 직사광선 눈부심 주의`,
           tip: facingWindow
-            ? '책상이 창문을 정면으로 보고 있어요. 밝기 차이로 눈이 쉽게 피로하니 책상을 창과 직각(옆)으로 돌려 보세요.'
-            : '창을 등지고 앉으면 모니터에 햇빛이 반사되는 역광 배치예요. 책상을 창과 직각으로 두거나 블라인드를 활용하세요.',
+            ? `책상이 ${label}을 정면으로 보고 있어요. 밝기 차이로 눈이 쉽게 피로하니 책상을 창과 직각(옆)으로 돌려 보세요.`
+            : `${label}을 등지고 앉으면 모니터에 햇빛이 반사되는 역광 배치예요. 책상을 창과 직각으로 두거나 블라인드를 활용하세요.`,
         });
       } else {
         const headTowardWindow = dot > 0.7 && dist <= 30 && overlapLength(span, winSpan) >= 10;
-        if (!headTowardWindow) continue;
+        if (!headTowardWindow || result.has(`draft:${f.id}`)) continue;
+        const text = DRAFT_TEXT[winFacing];
         result.set(`draft:${f.id}`, {
           id: `draft:${f.id}`,
           kind: 'draft',
           ids: [f.id],
-          title: '동절기 외풍/아침 직사광선 주의',
-          tip: '침대 헤드가 창문 바로 아래에 있어요. 겨울철 찬 공기와 이른 아침 햇빛이 수면을 방해할 수 있으니 헤드를 창이 없는 벽 쪽으로 옮겨 보세요.',
+          title: text.title,
+          tip: `침대 헤드가 ${label} 바로 아래에 있어요. ${text.light} 수면을 방해할 수 있으니 헤드를 창이 없는 벽 쪽으로 옮겨 보세요.`,
         });
       }
     }

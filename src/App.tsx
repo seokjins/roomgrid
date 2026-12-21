@@ -3,6 +3,7 @@ import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
 import { FurnitureInspector } from './components/editor2d/FurnitureInspector';
 import { HistoryControls } from './components/editor2d/HistoryControls';
+import { OpeningInspector } from './components/editor2d/OpeningInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
@@ -10,7 +11,7 @@ import { SidePanel } from './components/panels/SidePanel';
 import { EnvToolbar } from './components/view3d/EnvToolbar';
 import { Scene3D } from './components/view3d/Scene3D';
 import { extractLayoutId } from './lib/snapshot';
-import { FACING_LABEL } from './lib/sun';
+import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { isSupabaseConfigured } from './lib/supabase';
 import { useCloudStore } from './store/cloudStore';
 import { useLayoutStore } from './store/layoutStore';
@@ -38,7 +39,8 @@ function PanelHeader({ title, sub }: { title: string; sub: string }) {
 
 export default function App() {
   useInitialCloudLoad();
-  const facing = useLayoutStore((s) => s.facing);
+  // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
+  const windowFacing = useLayoutStore((s) => mainWindowFacing(s.openings, s.facing));
 
   return (
     <div className="flex h-full flex-col bg-slate-50">
@@ -49,7 +51,7 @@ export default function App() {
         <section className="flex min-h-[640px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm sm:min-h-[500px]">
           <div className="border-b border-slate-100 px-4 pt-3">
             <div className="flex items-center gap-2">
-              <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[facing]}`} />
+              <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[windowFacing]}`} />
               <div className="ml-auto">
                 <HistoryControls />
               </div>
@@ -76,8 +78,9 @@ export default function App() {
         </section>
       </main>
 
-      {/* 모바일: 가구를 선택하면 진단 바 위에 크기 조정 시트 (데스크톱은 좌측 패널 하단) */}
+      {/* 모바일: 가구·문·창문을 선택하면 진단 바 위에 편집 시트 (데스크톱은 좌측 패널 하단) */}
       <FurnitureInspector variant="sheet" className="sm:hidden" />
+      <OpeningInspector variant="sheet" className="sm:hidden" />
       <DiagnosticsBar />
       <Toast />
     </div>

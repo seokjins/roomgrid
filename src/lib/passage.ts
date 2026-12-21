@@ -27,7 +27,8 @@ export interface Passage {
   level: PassageLevel;
 }
 
-const WALL_LABEL: Record<Wall, string> = { N: '북쪽 벽', E: '동쪽 벽', S: '남쪽 벽', W: '서쪽 벽' };
+/** 도면 기준 벽 이름 (방 방위를 바꾸면 실제 동서남북과 달라지므로 위·아래·좌·우로 표기) */
+const WALL_LABEL: Record<Wall, string> = { N: '위쪽 벽', E: '오른쪽 벽', S: '아래쪽 벽', W: '왼쪽 벽' };
 
 export const PASSAGE_LEVEL_LABEL: Record<PassageLevel, string> = { roomy: '여유', ok: '보통', narrow: '좁음' };
 

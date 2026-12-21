@@ -68,20 +68,34 @@ export function openingSegment(op: Opening, room: Room): { start: Point; end: Po
   return { start, end };
 }
 
+/**
+ * 경첩이 벽 시작점(offset 쪽) 끝에 있는지.
+ * 방 안에서 벽을 바라볼 때 위쪽(N)·오른쪽(E) 벽은 왼쪽이 시작점, 아래쪽(S)·왼쪽(W) 벽은 오른쪽이 시작점.
+ */
+export function hingeAtStart(door: Pick<DoorOpening, 'wall' | 'hinge'>): boolean {
+  const startIsLeft = door.wall === 'N' || door.wall === 'E';
+  return startIsLeft ? door.hinge === 'left' : door.hinge === 'right';
+}
+
 export interface DoorSwing {
   hinge: Point;
   closedTip: Point;
   openTip: Point;
   radius: number;
+  /** 방 안쪽으로 열리는지 (바깥 여닫이는 부채꼴이 벽 바깥에 그려짐) */
+  inward: boolean;
   /** 스윙 부채꼴을 감싸는 사분면 사각형 */
   box: Rect;
 }
 
 export function doorSwing(door: DoorOpening, room: Room): DoorSwing {
-  const { normal } = wallFrame(door.wall, room);
+  const { normal: inner } = wallFrame(door.wall, room);
+  const inward = door.swing !== 'outward';
+  const normal = inward ? inner : { x: -inner.x, y: -inner.y };
   const { start, end } = openingSegment(door, room);
-  const hinge = door.hinge === 'start' ? start : end;
-  const closedTip = door.hinge === 'start' ? end : start;
+  const atStart = hingeAtStart(door);
+  const hinge = atStart ? start : end;
+  const closedTip = atStart ? end : start;
   const r = door.width;
   const openTip = { x: hinge.x + normal.x * r, y: hinge.y + normal.y * r };
   const far = { x: closedTip.x + normal.x * r, y: closedTip.y + normal.y * r };
@@ -93,7 +107,16 @@ export function doorSwing(door: DoorOpening, room: Room): DoorSwing {
     w: Math.max(...xs) - Math.min(...xs),
     h: Math.max(...ys) - Math.min(...ys),
   };
-  return { hinge, closedTip, openTip, radius: r, box };
+  return { hinge, closedTip, openTip, radius: r, inward, box };
+}
+
+/** 문 앞 통로 (방 안쪽으로 depth cm). 바깥 여닫이 문도 드나들 자리는 비워 둬야 함 */
+export function doorwayRect(door: DoorOpening, room: Room, depth: number): Rect {
+  const { normal } = wallFrame(door.wall, room);
+  const { start, end } = openingSegment(door, room);
+  const xs = [start.x, end.x, start.x + normal.x * depth, end.x + normal.x * depth];
+  const ys = [start.y, end.y, start.y + normal.y * depth, end.y + normal.y * depth];
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
 }
 
 /** 사각형이 문 스윙 부채꼴(사분원)과 겹치는지 */

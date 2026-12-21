@@ -6,7 +6,7 @@ import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
 import { capturePlan } from '../lib/planCapture';
 import { roomArea } from '../lib/roomSize';
 import { CELL_H, CELL_W, composeSheet, dateStamp, downloadCanvas, type SheetInfo } from '../lib/sheet';
-import { FACING_LABEL, computeSun, formatHour } from '../lib/sun';
+import { FACING_LABEL, computeSun, formatHour, mainWindowFacing } from '../lib/sun';
 import { getViewCapturer, nextFrames } from '../lib/viewCapture';
 import { useCloudStore } from './cloudStore';
 import { useLayoutStore } from './layoutStore';
@@ -35,7 +35,7 @@ function buildInfo(): SheetInfo {
   return {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
     finishes: `바닥 ${getFloor(interior.floorId).name} · 벽 ${getWall(interior.wallId).name} · 조명 ${getLight(interior.lightId).name}`,
-    context: `창 ${FACING_LABEL[facing]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,
+    context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,
     diagnosis:
       conflicts.length === 0
         ? { ok: true, text: '충돌 0건 · 가구 겹침 없음 · 문 스윙 확보' }

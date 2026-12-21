@@ -1,4 +1,3 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import {
   SIZE_KEYS,
@@ -9,126 +8,15 @@ import {
   clampSize,
   defaultSize,
   sizeRange,
-  stepDown,
-  stepUp,
   type SizeKey,
   type SizePreset,
-  type SizeRange,
 } from '../../lib/furnitureSize';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
+import { NumberStepper } from './NumberStepper';
 
 type Variant = 'panel' | 'sheet';
-
-interface StepperProps {
-  sizeKey: SizeKey;
-  value: number;
-  range: SizeRange;
-  compact: boolean;
-  onChange: (v: number) => void;
-}
-
-/** cm 숫자 직접 입력(Enter/포커스 해제 시 반영) + 5cm 단위 −/＋ */
-function SizeStepper({ sizeKey, value, range, compact, onChange }: StepperProps) {
-  const { name, short } = SIZE_LABEL[sizeKey];
-  const [draft, setDraft] = useState(String(value));
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if (!editing) setDraft(String(value));
-  }, [value, editing]);
-
-  const commit = () => {
-    setEditing(false);
-    const n = Number(draft);
-    if (draft.trim() === '' || !Number.isFinite(n)) return setDraft(String(value));
-    const v = Math.min(Math.max(Math.round(n), range.min), range.max);
-    setDraft(String(v));
-    if (v !== Math.round(n)) {
-      // 범위를 벗어난 입력은 조용히 바꾸지 않고 이유를 알려줌
-      const why = v === range.max && range.byRoom ? '방 크기에 맞춰' : '안전 범위에 맞춰';
-      useCloudStore.getState().showToast('info', `${name}는 ${range.min}~${range.max}cm까지 가능해서 ${why} ${v}cm로 조정했어요`);
-    }
-    if (v !== value) onChange(v);
-  };
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') e.currentTarget.blur();
-    else if (e.key === 'Escape') {
-      setDraft(String(value));
-      setEditing(false);
-      e.currentTarget.blur();
-    }
-  };
-
-  const btn =
-    'grid shrink-0 place-items-center text-base leading-none text-slate-600 transition hover:bg-slate-100 active:bg-slate-200 disabled:opacity-30 disabled:hover:bg-transparent';
-  const stepper = (
-    <div className="flex h-8 min-w-0 flex-1 items-stretch overflow-hidden rounded-md border border-slate-200 bg-white focus-within:border-indigo-400">
-      <button
-        type="button"
-        onClick={() => onChange(Math.max(range.min, stepDown(value)))}
-        disabled={value <= range.min}
-        aria-label={`${name} ${SIZE_STEP}cm 줄이기`}
-        className={`${btn} ${compact ? 'w-7' : 'w-8'}`}
-      >
-        −
-      </button>
-      <input
-        type="number"
-        inputMode="numeric"
-        min={range.min}
-        max={range.max}
-        value={draft}
-        onFocus={(e) => {
-          setEditing(true);
-          e.currentTarget.select();
-        }}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={onKey}
-        aria-label={`${name}(${short}) cm, ${range.min}~${range.max}`}
-        className="w-0 min-w-0 flex-1 border-x border-slate-200 bg-transparent text-center text-sm font-semibold tabular-nums text-slate-800 outline-none [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(range.max, stepUp(value)))}
-        disabled={value >= range.max}
-        aria-label={`${name} ${SIZE_STEP}cm 늘리기`}
-        className={`${btn} ${compact ? 'w-7' : 'w-8'}`}
-      >
-        +
-      </button>
-    </div>
-  );
-
-  if (compact) {
-    return (
-      <div className="min-w-0">
-        <div className="mb-1 flex items-baseline gap-1 whitespace-nowrap">
-          <span className="text-xs font-semibold text-slate-700">{name}</span>
-          <span className="text-[10px] font-bold text-indigo-500">{short}</span>
-          <span className="ml-auto text-[9px] tabular-nums text-slate-400">
-            {range.min}–{range.max}
-          </span>
-        </div>
-        {stepper}
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <div className="w-11 shrink-0 leading-tight">
-        <div className="whitespace-nowrap text-xs font-semibold text-slate-700">
-          {name} <span className="text-[10px] font-bold text-indigo-500">{short}</span>
-        </div>
-        <div className="text-[9px] tabular-nums text-slate-400">
-          {range.min}–{range.max}
-        </div>
-      </div>
-      {stepper}
-    </div>
-  );
-}
 
 const presetSize = (p: SizePreset) => `${p.w}×${p.d}${p.h ? `×${p.h}` : ''}`;
 
@@ -195,11 +83,13 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   };
 
   const steppers = SIZE_KEYS.map((k) => (
-    <SizeStepper
+    <NumberStepper
       key={`${item.id}-${k}`}
-      sizeKey={k}
+      name={SIZE_LABEL[k].name}
+      short={SIZE_LABEL[k].short}
       value={item[k]}
       range={sizeRange(item.type, k, item.rotation, room)}
+      step={SIZE_STEP}
       compact={sheet}
       onChange={(v) => resizeFurniture(item.id, { [k]: v })}
     />

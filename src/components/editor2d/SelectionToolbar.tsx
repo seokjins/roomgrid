@@ -1,11 +1,16 @@
 import { useEffect } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { footprint } from '../../lib/geometry';
+import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
+import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 
-/** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc) */
+/** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
 export function SelectionToolbar() {
   const selected = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
+  const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
+  const facing = useLayoutStore((s) => s.facing);
+  const room = useLayoutStore((s) => s.room);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
   const select = useLayoutStore((s) => s.select);
@@ -14,9 +19,10 @@ export function SelectionToolbar() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      const id = useLayoutStore.getState().selectedId;
+      const { selectedId: id, furniture } = useLayoutStore.getState();
       if (e.key === 'Escape') return select(null);
-      if (!id) return;
+      // 회전·삭제는 가구에만 (문·창문은 삭제하지 않음)
+      if (!id || !furniture.some((f) => f.id === id)) return;
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         rotateFurniture(id);
@@ -28,6 +34,26 @@ export function SelectionToolbar() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [rotateFurniture, removeFurniture, select]);
+
+  if (opening) {
+    const [startName, endName] = wallEnds(opening.wall);
+    const L = wallLength(opening.wall, room);
+    const detail =
+      opening.kind === 'window'
+        ? `${opening.width}×${opening.height}cm · 창대 ${opening.sillHeight} · ${FACING_LABEL[wallFacing(opening.wall, facing)]}`
+        : `${opening.width}×${opening.height}cm · ${opening.swing === 'inward' ? '안' : '밖'}여닫이`;
+    return (
+      <div className="flex h-9 items-center gap-2 whitespace-nowrap">
+        <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: opening.kind === 'window' ? '#0ea5e9' : '#f59e0b' }} />
+        <span className="shrink-0 text-sm font-semibold text-slate-800">{OPENING_LABEL[opening.kind]}</span>
+        <span className="truncate text-xs tabular-nums text-slate-500" title="치수 · 벽 · 양쪽 모서리 거리">
+          {detail} · {WALL_PLAN_LABEL[opening.wall]} ({startName} {Math.round(opening.offset)} / {endName}{' '}
+          {Math.round(L - opening.offset - opening.width)})
+        </span>
+        <span className="ml-auto hidden shrink-0 text-[11px] text-slate-400 md:inline">드래그: 벽 위 이동 · 다른 벽으로 끌면 전환</span>
+      </div>
+    );
+  }
 
   if (!selected) {
     return (

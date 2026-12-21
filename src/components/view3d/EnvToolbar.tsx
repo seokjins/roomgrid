@@ -1,16 +1,37 @@
 import { useEffect, useState } from 'react';
-import { FACING_LABEL, FACING_ORDER, MAX_HOUR, MIN_HOUR, NIGHT_START, computeSun, formatHour } from '../../lib/sun';
+import {
+  FACING_LABEL,
+  FACING_ORDER,
+  MAX_HOUR,
+  MIN_HOUR,
+  NIGHT_START,
+  computeSun,
+  formatHour,
+  mainWindow,
+  roomFacingFor,
+  sunHitsWall,
+  wallFacing,
+} from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 
-/** 3D 상단: 창문 방위 선택 + 시간 슬라이더(06:00~24:00) + 하루 재생 */
+/**
+ * 3D 상단: 창문 방위 선택 + 시간 슬라이더(06:00~24:00) + 하루 재생.
+ * 방위 버튼은 대표 창(가장 큰 창)이 바라보는 방위. 창을 다른 벽으로 옮기면 그 벽 기준으로 다시 계산된다.
+ */
 export function EnvToolbar() {
   const facing = useLayoutStore((s) => s.facing);
   const hour = useLayoutStore((s) => s.hour);
+  const openings = useLayoutStore((s) => s.openings);
   const setFacing = useLayoutStore((s) => s.setFacing);
   const setHour = useLayoutStore((s) => s.setHour);
   const [playing, setPlaying] = useState(false);
 
   const sun = computeSun(hour, facing);
+  const main = mainWindow(openings);
+  const mainWall = main?.wall ?? 'S';
+  const mainFacing = wallFacing(mainWall, facing);
+  // 어느 창이든 해가 그 벽 바깥쪽에 있으면 직사광 유입
+  const sunIn = openings.some((o) => o.kind === 'window' && sunHitsWall(sun, o.wall));
 
   // 재생: 하루를 약 12초에 훑어봄
   useEffect(() => {
@@ -44,10 +65,10 @@ export function EnvToolbar() {
               key={f}
               type="button"
               role="radio"
-              aria-checked={facing === f}
-              onClick={() => setFacing(f)}
+              aria-checked={mainFacing === f}
+              onClick={() => setFacing(roomFacingFor(mainWall, f))}
               className={`whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
-                facing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                mainFacing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               {FACING_LABEL[f]}
@@ -94,12 +115,12 @@ export function EnvToolbar() {
         className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
           sun.isNight
             ? 'bg-slate-800 text-amber-200'
-            : sun.sunTowardWindow
+            : sunIn
               ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
               : 'bg-slate-100 text-slate-500'
         }`}
       >
-        {sun.isNight ? '💡 실내등·스탠드 자동 점등' : sun.sunTowardWindow ? '창으로 직사광 유입' : '간접광 (직사광 없음)'}
+        {sun.isNight ? '💡 실내등·스탠드 자동 점등' : sunIn ? '창으로 직사광 유입' : '간접광 (직사광 없음)'}
       </span>
     </div>
   );

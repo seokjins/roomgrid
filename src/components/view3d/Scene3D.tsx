@@ -10,7 +10,7 @@ import type { Furniture, Room } from '../../types/layout';
 import { CaptureBridge } from './CaptureBridge';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
-import { DECOR_LAYER } from './parts';
+import { DECOR_LAYER, PICK_LAYER } from './parts';
 import { RoomShell } from './RoomShell';
 import { SceneLighting } from './SceneLighting';
 
@@ -111,17 +111,27 @@ export function Scene3D() {
         // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
         gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: EXPOSURE }}
         camera={{ position: VIEWS.persp.position, fov: 42, near: 0.1, far: 100 }}
-        onCreated={({ gl, camera }) => {
+        onCreated={({ gl, camera, raycaster }) => {
           gl.toneMapping = ACESFilmicToneMapping;
           gl.toneMappingExposure = EXPOSURE;
           // 장식 레이어(접지 그림자 제외 대상)도 메인 카메라에는 보이게
           camera.layers.enable(DECOR_LAYER);
+          // 문·창 클릭 판정 상자: 화면엔 안 그리고 클릭 판정만
+          raycaster.layers.enable(PICK_LAYER);
         }}
         onPointerMissed={() => select(null)}
       >
         <group position={[0, FLOOR_Y, 0]}>
           <SceneLighting />
-          <RoomShell room={room} openings={openings} doorBlocked={doorBlocked} interior={interior} />
+          <RoomShell
+            room={room}
+            openings={openings}
+            doorBlocked={doorBlocked}
+            interior={interior}
+            selectedId={selectedId}
+            onSelect={select}
+            showGuides={!sheetBusy}
+          />
           <Decor room={room} openings={openings} furniture={furniture} interior={interior} />
           {furniture.map((f) => (
             <Furniture3D
