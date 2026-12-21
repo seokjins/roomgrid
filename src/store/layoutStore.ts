@@ -3,6 +3,7 @@ import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { placeFurniture } from '../lib/geometry';
+import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import type {
   Facing,
@@ -55,10 +56,24 @@ interface LayoutState {
   setInterior: (patch: Partial<InteriorSettings>) => void;
   setFacing: (facing: Facing) => void;
   setHour: (hour: number) => void;
+  /** 방 크기 변경 (범위·10cm 스냅 보정, 창문·문·가구 자동 보정) */
+  resizeRoom: (patch: Partial<Room>) => void;
   getSnapshot: () => LayoutSnapshot;
   applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string; title: string; optionName: OptionName }) => void;
   markSaved: (id: string) => void;
 }
+
+/**
+ * 방 크기 조정의 기준 상태. 슬라이더로 줄였다 다시 늘려도 가구·창문이 원래 자리로 돌아오도록
+ * 매번 이 기준에서 다시 계산한다. 크기 조정 외의 편집으로 배열이 바뀌면 기준을 새로 잡는다.
+ */
+let resizeBase: {
+  room: Room;
+  openings: Opening[];
+  furniture: Furniture[];
+  lastOpenings: Opening[];
+  lastFurniture: Furniture[];
+} | null = null;
 
 let seq = 0;
 const newId = (type: FurnitureType) => `${type}-${Date.now().toString(36)}-${++seq}`;
@@ -128,16 +143,31 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
   setFacing: (facing) => set({ facing, dirty: true }),
   setHour: (hour) => set({ hour: Math.min(Math.max(hour, MIN_HOUR), MAX_HOUR) }),
 
+  resizeRoom: (patch) => {
+    const { room, openings, furniture } = get();
+    const next = normalizeRoom({ ...room, ...patch });
+    if (next.width === room.width && next.depth === room.depth && next.wallHeight === room.wallHeight) return;
+    if (!resizeBase || resizeBase.lastOpenings !== openings || resizeBase.lastFurniture !== furniture) {
+      resizeBase = { room, openings, furniture, lastOpenings: openings, lastFurniture: furniture };
+    }
+    const fitted = fitLayout(resizeBase.room, next, resizeBase.openings, resizeBase.furniture);
+    resizeBase.lastOpenings = fitted.openings;
+    resizeBase.lastFurniture = fitted.furniture;
+    set({ room: next, ...fitted, dirty: true });
+  },
+
   getSnapshot: () => {
     const { room, openings, furniture, interior, facing } = get();
     return { version: 1, room, openings, furniture, interior, facing };
   },
 
-  applySnapshot: (snapshot, meta) =>
+  applySnapshot: (snapshot, meta) => {
+    // 범위를 벗어난 저장본(수동 편집 등)도 안전하게: 방 크기를 보정하고 벽 밖 요소를 안쪽으로
+    const room = normalizeRoom(snapshot.room);
+    const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture);
     set({
-      room: snapshot.room,
-      openings: snapshot.openings,
-      furniture: snapshot.furniture,
+      room,
+      ...fitted,
       // 이전 버전 저장본에는 없을 수 있으므로 기본값으로 보정
       interior: normalizeInterior(snapshot.interior),
       facing: toFacing(snapshot.facing),
@@ -146,7 +176,8 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       optionName: meta.optionName,
       cloudId: meta.id,
       dirty: false,
-    }),
+    });
+  },
 
   markSaved: (id) => set({ cloudId: id, dirty: false }),
 }));

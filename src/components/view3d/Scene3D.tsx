@@ -5,7 +5,7 @@ import { ACESFilmicToneMapping, type Vector3 } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { computeSun } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { Furniture } from '../../types/layout';
+import type { Furniture, Room } from '../../types/layout';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { DECOR_LAYER } from './parts';
@@ -24,15 +24,17 @@ const FLOOR_Y = -0.02;
  * 가구 배열이 바뀌어 다시 렌더될 때마다 drei 내부 카운터가 초기화되어 한 번 더 굽는다
  * → 매 프레임 비용 없이 2D 편집과 실시간 동기화.
  */
-function GroundShadows({ furniture }: { furniture: Furniture[] }) {
-  // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
+function GroundShadows({ furniture, room }: { furniture: Furniture[]; room: Room }) {
+  // furniture·room 은 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
   void furniture;
+  // 방 바닥 + 여유 1m 만 덮어 해상도를 방 크기에 맞게 사용
+  const scale = Math.ceil(Math.max(room.width, room.depth) / 100) + 1;
   return (
     <ContactShadows
       position={[0, FLOOR_Y + 0.012, 0]}
       opacity={0.65}
       blur={1.8}
-      scale={10}
+      scale={scale}
       far={6}
       resolution={1024}
       color="#1c1b22"
@@ -64,21 +66,25 @@ const VIEWS: Record<ViewMode, { label: string; position: [number, number, number
 
 type ControlsLike = { target: Vector3; update: () => void };
 
-/** 시점 프리셋이 바뀌면 카메라와 OrbitControls 타깃을 이동 */
-function CameraRig({ mode, nonce }: { mode: ViewMode; nonce: number }) {
+/** 기본 시점은 360×320 방 기준. 방 크기에 비례해 카메라 거리를 늘리고 줄임 */
+const viewFit = (width: number, depth: number) => Math.max(0.8, Math.hypot(width, depth) / Math.hypot(360, 320));
+
+/** 시점 프리셋이 바뀌거나 방 크기가 바뀌면 카메라와 OrbitControls 타깃을 이동 */
+function CameraRig({ mode, nonce, width, depth }: { mode: ViewMode; nonce: number; width: number; depth: number }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
 
   useEffect(() => {
     const v = VIEWS[mode];
-    camera.position.set(...v.position);
+    const k = viewFit(width, depth);
+    camera.position.set(v.position[0] * k, v.position[1] * k, v.position[2] * k);
     if (controls) {
       controls.target.set(...v.target);
       controls.update();
     } else {
       camera.lookAt(...v.target);
     }
-  }, [mode, nonce, camera, controls]);
+  }, [mode, nonce, camera, controls, width, depth]);
 
   return null;
 }
@@ -124,17 +130,17 @@ export function Scene3D() {
             />
           ))}
         </group>
-        <GroundShadows furniture={furniture} />
+        <GroundShadows furniture={furniture} room={room} />
         <OrbitControls
           makeDefault
           target={VIEWS.persp.target}
           enableDamping
           dampingFactor={0.1}
           minDistance={2}
-          maxDistance={12}
+          maxDistance={16}
           maxPolarAngle={Math.PI / 2.05}
         />
-        <CameraRig mode={view.mode} nonce={view.nonce} />
+        <CameraRig mode={view.mode} nonce={view.nonce} width={room.width} depth={room.depth} />
       </Canvas>
 
       <div className="absolute right-3 top-3 flex gap-1 rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur">

@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo, type ReactNode } from 'react';
-import { DoubleSide, PMREMGenerator } from 'three';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { DoubleSide, PMREMGenerator, type DirectionalLight } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getLight } from '../../data/interiorCatalog';
 import { computeSun } from '../../lib/sun';
@@ -118,6 +118,13 @@ export function SceneLighting() {
   const desk = furniture.find((f) => f.type === 'desk');
   const H = M(room.wallHeight);
   const sunPos = sun.direction.map((v) => v * SUN_DISTANCE) as [number, number, number];
+  // 태양 그림자 범위: 방 대각선 + 천장 높이만큼 (작은 방은 섀도맵 해상도를 더 촘촘하게)
+  const shadowExtent = Math.max(3, Math.hypot(M(room.width), M(room.depth)) / 2 + H * 0.6);
+  const sunRef = useRef<DirectionalLight>(null);
+  useEffect(() => {
+    // 그림자 카메라 범위는 prop 만 바꾸면 투영 행렬이 갱신되지 않으므로 직접 갱신
+    sunRef.current?.shadow.camera.updateProjectionMatrix();
+  }, [shadowExtent]);
 
   useRoomEnvironment(sun.envIntensity);
 
@@ -128,15 +135,16 @@ export function SceneLighting() {
 
       {/* 창 방향에서 들어오는 주광 */}
       <directionalLight
+        ref={sunRef}
         castShadow
         position={sunPos}
         color={sun.sunColor}
         intensity={sun.sunIntensity}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-4}
-        shadow-camera-right={4}
-        shadow-camera-top={4}
-        shadow-camera-bottom={-4}
+        shadow-camera-left={-shadowExtent}
+        shadow-camera-right={shadowExtent}
+        shadow-camera-top={shadowExtent}
+        shadow-camera-bottom={-shadowExtent}
         shadow-camera-near={1}
         shadow-camera-far={25}
         shadow-bias={-0.0003}

@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ROOM_LIMITS, ROOM_PRESETS, clampDimension, roomArea, type RoomDimension } from '../../lib/roomSize';
+import { useLayoutStore } from '../../store/layoutStore';
+
+const FIELDS: { key: RoomDimension; label: string; hint?: string }[] = [
+  { key: 'width', label: '가로' },
+  { key: 'depth', label: '세로' },
+  { key: 'wallHeight', label: '천장고', hint: '기본 240' },
+];
+
+function RulerIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-4 w-4 shrink-0" aria-hidden>
+      <rect x="2.5" y="5.5" width="15" height="9" rx="1.5" />
+      <path d="M6 5.5v3M9.5 5.5v4.5M13 5.5v3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** 숫자 직접 입력 + −/＋ 버튼 + 슬라이더 (입력은 Enter/포커스 해제 시 반영) */
+function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[number]; value: number; onChange: (v: number) => void }) {
+  const { min, max, step } = ROOM_LIMITS[field.key];
+  const [draft, setDraft] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) setDraft(String(value));
+  }, [value, editing]);
+
+  const commit = () => {
+    setEditing(false);
+    const v = clampDimension(field.key, Number(draft));
+    setDraft(String(v));
+    onChange(v);
+  };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur();
+    else if (e.key === 'Escape') {
+      setDraft(String(value));
+      setEditing(false);
+    }
+  };
+  const id = `room-${field.key}`;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <label htmlFor={id} className="w-12 shrink-0 text-xs font-semibold text-slate-700">
+          {field.label}
+        </label>
+        <div className="flex items-center overflow-hidden rounded-md border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => onChange(clampDimension(field.key, value - step))}
+            disabled={value <= min}
+            aria-label={`${field.label} 10cm 줄이기`}
+            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+          >
+            −
+          </button>
+          <input
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            step={step}
+            value={draft}
+            onFocus={() => setEditing(true)}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onKey}
+            className="h-7 w-14 border-x border-slate-200 text-center text-xs font-semibold tabular-nums text-slate-800 outline-none [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <button
+            type="button"
+            onClick={() => onChange(clampDimension(field.key, value + step))}
+            disabled={value >= max}
+            aria-label={`${field.label} 10cm 늘리기`}
+            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+          >
+            +
+          </button>
+        </div>
+        <span className="text-[11px] text-slate-400">cm</span>
+        <span className="ml-auto text-[10px] text-slate-400">
+          {min}–{max}
+          {field.hint ? ` · ${field.hint}` : ''}
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={`${field.label} 슬라이더`}
+        className="h-1.5 w-full cursor-pointer accent-indigo-600"
+      />
+    </div>
+  );
+}
+
+/** 상단 바의 방 치수 칩 → 방 크기 조정 팝오버 */
+export function RoomSizeControl() {
+  const room = useLayoutStore((s) => s.room);
+  const resizeRoom = useLayoutStore((s) => s.resizeRoom);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const area = roomArea(room);
+
+  // 바깥 클릭 / Esc 로 닫기
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement && e.target.type === 'number')) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        title="방 크기 조정"
+        className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+          open ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white'
+        }`}
+      >
+        <RulerIcon />
+        <span className="tabular-nums">
+          {room.width}×{room.depth}
+          <span className="hidden sm:inline"> cm</span>
+        </span>
+        <span className="hidden text-slate-400 xl:inline">· {area.m2}㎡</span>
+        <span className="text-[10px] text-slate-400">▾</span>
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="방 크기 조정"
+          className="fixed inset-x-3 top-14 z-30 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-80"
+        >
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-sm font-bold text-slate-900">방 크기</h2>
+            <p className="text-xs font-semibold tabular-nums text-indigo-600">
+              {area.m2}㎡ · 약 {area.pyeong}평
+            </p>
+          </div>
+
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+            {ROOM_PRESETS.map((p) => {
+              const active = p.width === room.width && p.depth === room.depth;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => resizeRoom({ width: p.width, depth: p.depth })}
+                  className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                    active ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className={`block text-xs font-semibold ${active ? 'text-indigo-700' : 'text-slate-700'}`}>{p.label}</span>
+                  <span className="block text-[11px] tabular-nums text-slate-400">
+                    {p.width}×{p.depth} · {roomArea(p).pyeong}평
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 space-y-3">
+            {FIELDS.map((f) => (
+              <DimensionField key={f.key} field={f} value={room[f.key]} onChange={(v) => resizeRoom({ [f.key]: v })} />
+            ))}
+          </div>
+
+          <p className="mt-3 rounded-md bg-slate-50 px-2 py-1.5 text-[11px] leading-relaxed text-slate-500">
+            방을 줄이면 벽 밖으로 나간 가구·창문·문이 안쪽으로 자동 보정돼요. 저장하면 방 크기도 함께 저장됩니다.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

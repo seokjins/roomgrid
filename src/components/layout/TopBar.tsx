@@ -1,9 +1,9 @@
 import { setUrlLayoutId } from '../../lib/snapshot';
 import { useLayoutStore } from '../../store/layoutStore';
 import { CloudControls } from './CloudControls';
+import { RoomSizeControl } from './RoomSizeControl';
 
 export function TopBar() {
-  const room = useLayoutStore((s) => s.room);
   const count = useLayoutStore((s) => s.furniture.length);
   const reset = useLayoutStore((s) => s.reset);
 
@@ -27,11 +27,9 @@ export function TopBar() {
         </div>
       </div>
 
-      <div className="ml-2 hidden items-center gap-2 2xl:flex">
-        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
-          원룸 프리셋 · {room.width} × {room.depth} cm
-        </span>
-        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
+      <div className="flex min-w-0 items-center gap-2 sm:ml-2">
+        <RoomSizeControl />
+        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 2xl:inline">
           10cm 스냅 · 가구 {count}개
         </span>
       </div>
