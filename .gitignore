@@ -1,0 +1,11 @@
+node_modules
+dist
+*.log
+
+# 환경변수 (Supabase 키 등) — 절대 커밋하지 않음
+.env
+.env.local
+.env.*.local
+
+# Vercel CLI 링크 정보
+.vercel
