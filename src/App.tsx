@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
+import { FurnitureInspector } from './components/editor2d/FurnitureInspector';
+import { HistoryControls } from './components/editor2d/HistoryControls';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
@@ -46,7 +48,12 @@ export default function App() {
         {/* 좌측: [가구 / 인테리어 서치] 탭 + 2D 평면 에디터 */}
         <section className="flex min-h-[640px] min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm sm:min-h-[500px]">
           <div className="border-b border-slate-100 px-4 pt-3">
-            <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[facing]}`} />
+            <div className="flex items-center gap-2">
+              <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[facing]}`} />
+              <div className="ml-auto">
+                <HistoryControls />
+              </div>
+            </div>
             <SelectionToolbar />
           </div>
           <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
@@ -69,6 +76,8 @@ export default function App() {
         </section>
       </main>
 
+      {/* 모바일: 가구를 선택하면 진단 바 위에 크기 조정 시트 (데스크톱은 좌측 패널 하단) */}
+      <FurnitureInspector variant="sheet" className="sm:hidden" />
       <DiagnosticsBar />
       <Toast />
     </div>

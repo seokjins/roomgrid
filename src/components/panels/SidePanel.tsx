@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { Palette } from '../editor2d/Palette';
 import { InteriorSearch } from './InteriorSearch';
 
@@ -41,6 +42,8 @@ export function SidePanel() {
       >
         {tab === 'furniture' ? <Palette /> : <InteriorSearch />}
       </div>
+      {/* 선택한 가구의 크기 편집 (데스크톱·태블릿). 모바일은 화면 하단 시트로 표시 */}
+      <FurnitureInspector variant="panel" className="hidden sm:block" />
     </aside>
   );
 }

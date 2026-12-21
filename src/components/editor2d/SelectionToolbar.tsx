@@ -45,8 +45,8 @@ export function SelectionToolbar() {
       <div className="flex min-w-0 items-center gap-2">
         <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: meta.fill }} />
         <span className="shrink-0 text-sm font-semibold text-slate-800">{meta.label}</span>
-        <span className="truncate text-xs text-slate-500">
-          {fp.w}×{fp.h}cm · {selected.rotation}° · ({Math.round(fp.x)}, {Math.round(fp.y)})
+        <span className="truncate text-xs tabular-nums text-slate-500" title="가로×세로×높이 · 회전 · 왼쪽 위 모서리 위치">
+          {selected.w}×{selected.d}×{selected.h}cm · {selected.rotation}° · ({Math.round(fp.x)}, {Math.round(fp.y)})
         </span>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">

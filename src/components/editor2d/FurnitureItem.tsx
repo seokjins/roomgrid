@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
 import type { Furniture } from '../../types/layout';
 
@@ -33,21 +34,28 @@ function Detail({ item }: { item: Furniture }) {
       return <line x1={-hw + 6} y1={hd - 6} x2={hw - 6} y2={hd - 6} {...line} />;
     case 'chair':
       return <rect x={-hw + 4} y={hd - 9} width={w - 8} height={5} rx={2} fill="#64748b" />;
-    case 'wardrobe':
+    case 'wardrobe': {
+      // 문짝 수(1~3문)에 맞춰 칸 나눔 선
+      const doors = wardrobeDoorCount(w);
       return (
         <>
-          <line x1={0} y1={-hd + 4} x2={0} y2={hd} {...line} />
+          {Array.from({ length: doors - 1 }, (_, i) => {
+            const x = -hw + (w * (i + 1)) / doors;
+            return <line key={i} x1={x} y1={-hd + 4} x2={x} y2={hd} {...line} />;
+          })}
           <line x1={-hw} y1={hd - 4} x2={hw} y2={hd - 4} stroke="#64748b" strokeWidth={2} />
         </>
       );
+    }
     case 'nightstand':
       return <line x1={-hw + 5} y1={hd - 5} x2={hw - 5} y2={hd - 5} stroke="#64748b" strokeWidth={2} />;
     case 'bookshelf':
       return (
         <>
-          {[-0.25, 0, 0.25].map((t) => (
-            <line key={t} x1={w * t} y1={-hd + 4} x2={w * t} y2={hd - 4} {...line} />
-          ))}
+          {Array.from({ length: bookshelfColumns(w) * 4 - 1 }, (_, i) => {
+            const x = -hw + (w * (i + 1)) / (bookshelfColumns(w) * 4);
+            return <line key={i} x1={x} y1={-hd + 4} x2={x} y2={hd - 4} {...line} />;
+          })}
           <line x1={-hw} y1={hd - 3} x2={hw} y2={hd - 3} stroke="#64748b" strokeWidth={2} />
         </>
       );
@@ -59,6 +67,11 @@ export function FurnitureItem({ item, selected, conflict, coached = false, dragg
   const { fw, fd } = footprintSize(item);
   const stroke = conflict ? '#ef4444' : selected ? '#4f46e5' : '#64748b';
   const showCoach = coached && !conflict;
+  const labelSize = Math.min(12, Math.max(8, Math.min(fw, fd) / 4));
+  // 치수 라벨(예: 150×200)은 글자 두 줄이 들어갈 만큼 클 때만 표시
+  const sizeFont = Math.max(7.5, labelSize * 0.82);
+  const sizeText = `${item.w}×${item.d}`;
+  const showSize = fd >= labelSize * 2.6 && fw >= sizeText.length * sizeFont * 0.62 + 4;
 
   return (
     <g
@@ -111,7 +124,8 @@ export function FurnitureItem({ item, selected, conflict, coached = false, dragg
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize={Math.min(12, Math.max(8, Math.min(fw, fd) / 4))}
+        y={showSize ? -labelSize * 0.55 : 0}
+        fontSize={labelSize}
         fontWeight={600}
         fill={conflict ? '#b91c1c' : '#334155'}
         pointerEvents="none"
@@ -119,6 +133,20 @@ export function FurnitureItem({ item, selected, conflict, coached = false, dragg
       >
         {meta.label}
       </text>
+      {showSize && (
+        <text
+          textAnchor="middle"
+          dominantBaseline="central"
+          y={labelSize * 0.62}
+          fontSize={sizeFont}
+          fontWeight={500}
+          fill={conflict ? '#dc2626' : '#64748b'}
+          pointerEvents="none"
+          style={{ userSelect: 'none', fontVariantNumeric: 'tabular-nums' }}
+        >
+          {sizeText}
+        </text>
+      )}
     </g>
   );
 }
