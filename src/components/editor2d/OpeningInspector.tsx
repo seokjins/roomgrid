@@ -56,7 +56,7 @@ function Segmented<T extends string>({
             aria-checked={value === o.value}
             title={o.title}
             onClick={() => onChange(o.value)}
-            className={`min-h-[28px] min-w-0 flex-1 truncate rounded px-1.5 py-1 text-[11px] font-semibold transition ${
+            className={`min-h-[28px] min-w-0 flex-1 truncate rounded coarse:min-h-11 px-1.5 py-1 text-[11px] font-semibold transition ${
               value === o.value ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -214,7 +214,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         type="button"
         onClick={onClick}
         aria-pressed={active}
-        className={`flex min-h-[30px] shrink-0 items-baseline gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition ${tone}`}
+        className={`touch-target flex min-h-[30px] shrink-0 items-baseline gap-1 coarse:items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition ${tone}`}
       >
         {p.label}
         <span className="text-[10px] font-medium tabular-nums opacity-70">{presetText(p)}</span>
@@ -226,7 +226,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         onClick={onClick}
         aria-pressed={active}
         title={presetText(p)}
-        className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition ${tone}`}
+        className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
       >
         <span className="block truncate text-[11px] font-semibold">{p.label}</span>
         <span className="block truncate text-[9.5px] tabular-nums opacity-70">
@@ -252,7 +252,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
             aria-checked={active}
             aria-label={`${WALL_PLAN_LABEL[w]} (${FACING_LABEL[wallFacing(w, facing)]})`}
             onClick={() => changeWall(w)}
-            className={`flex min-h-[40px] min-w-0 flex-col items-center justify-center rounded-md border px-0.5 py-1 leading-none transition ${
+            className={`flex min-h-[40px] min-w-0 flex-col coarse:min-h-11 items-center justify-center rounded-md border px-0.5 py-1 leading-none transition ${
               active
                 ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/50'
@@ -283,7 +283,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
           onClick={() => nudge(-1)}
           disabled={op.offset <= pos.min}
           aria-label={`${startName}으로 ${OPENING_STEP}cm`}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 coarse:h-11 coarse:w-11 hover:bg-slate-50 disabled:opacity-30"
         >
           −
         </button>
@@ -297,14 +297,14 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
           onChange={(e) => moveOpening(op.id, op.wall, Number(e.target.value))}
           aria-label={`${kindLabel} 벽 위 위치 (${startName} 모서리에서 cm)`}
           aria-valuetext={`${startName} ${startGap}cm, ${endName} ${endGap}cm`}
-          className="h-8 min-w-0 flex-1 accent-indigo-600"
+          className="h-8 min-w-0 flex-1 accent-indigo-600 coarse:h-11"
         />
         <button
           type="button"
           onClick={() => nudge(1)}
           disabled={op.offset >= pos.max}
           aria-label={`${endName}으로 ${OPENING_STEP}cm`}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 coarse:h-11 coarse:w-11 hover:bg-slate-50 disabled:opacity-30"
         >
           +
         </button>
@@ -333,7 +333,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
             type="button"
             onClick={() => resetOpening(op.id)}
             disabled={isDefault}
-            className="ml-auto shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            className="touch-target ml-auto shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
           >
             ↺ 기본
           </button>
@@ -341,7 +341,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
             type="button"
             onClick={() => select(null)}
             aria-label={`${kindLabel} 편집 닫기 (선택 해제)`}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="touch-target grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             ✕
           </button>
@@ -382,7 +382,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         type="button"
         onClick={() => resetOpening(op.id)}
         disabled={isDefault}
-        className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
+        className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
       >
         <span aria-hidden>↺</span> 기본 위치·크기로 초기화
       </button>

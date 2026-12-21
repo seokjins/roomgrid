@@ -10,6 +10,7 @@ import { FACING_LABEL, computeSun, formatHour, mainWindowFacing } from '../lib/s
 import { getViewCapturer, nextFrames } from '../lib/viewCapture';
 import { useCloudStore } from './cloudStore';
 import { useLayoutStore } from './layoutStore';
+import { useUiStore } from './uiStore';
 
 /** 3D 컷은 카드보다 1.5배 크게 렌더 후 축소 → 가장자리 계단 현상 감소 */
 const SUPERSAMPLE = 1.5;
@@ -64,13 +65,21 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
   exportSheet: async () => {
     if (get().busy) return;
     const { showToast } = useCloudStore.getState();
-    const capture = getViewCapturer();
+
+    set({ busy: true });
+    // 2D만·3D만 보기 중이면 숨은 쪽을 찍을 수 있게 잠시 분할 화면으로 전환 (끝나면 원래대로)
+    const ui = useUiStore.getState();
+    const prevView = ui.view;
+    const switched = prevView !== 'split';
+    if (switched) ui.setView('split');
+    const capture = await waitForCapturer(switched ? 90 : 0, switched);
     if (!capture) {
+      if (prevView !== 'split') useUiStore.getState().setView(prevView);
+      set({ busy: false });
       showToast('error', '3D 화면이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.');
       return;
     }
 
-    set({ busy: true });
     const layout = useLayoutStore.getState();
     const prevSelected = layout.selectedId;
     try {
@@ -109,7 +118,25 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
     } finally {
       const s = useLayoutStore.getState();
       if (prevSelected && s.furniture.some((f) => f.id === prevSelected)) s.select(prevSelected);
+      if (prevView !== 'split') useUiStore.getState().setView(prevView);
       set({ busy: false });
     }
   },
 }));
+
+/**
+ * 3D 캡처 함수가 준비될 때까지 최대 maxFrames 프레임 대기.
+ * 숨겨 두었던 3D 캔버스는 다시 보일 때 크기를 잰 뒤에야 장면이 붙으므로 몇 프레임이 걸림.
+ * settle: 화면 구성을 막 바꾼 경우, 캔버스 크기 조정·첫 렌더가 끝나도록 조금 더 대기
+ */
+async function waitForCapturer(maxFrames: number, settle: boolean) {
+  for (let i = 0; i <= maxFrames; i++) {
+    const c = getViewCapturer();
+    if (c) {
+      if (settle) await nextFrames(4);
+      return c;
+    }
+    await nextFrames(1);
+  }
+  return null;
+}

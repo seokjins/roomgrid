@@ -37,7 +37,7 @@ export function HistoryControls() {
   }, [undo, redo]);
 
   const btn =
-    'grid h-7 w-7 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-35 disabled:shadow-none';
+    'touch-target grid h-7 w-7 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-35 disabled:shadow-none';
   return (
     <div className="flex shrink-0 items-center gap-1">
       <button type="button" onClick={undo} disabled={!canUndo} aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" className={btn}>

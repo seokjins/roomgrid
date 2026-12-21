@@ -53,7 +53,7 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
             onClick={() => onChange(clampDimension(field.key, value - step))}
             disabled={value <= min}
             aria-label={`${field.label} 10cm 줄이기`}
-            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30 coarse:h-11 coarse:w-11"
           >
             −
           </button>
@@ -69,14 +69,14 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={onKey}
-            className="h-7 w-14 border-x border-slate-200 text-center text-xs font-semibold tabular-nums text-slate-800 outline-none [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="h-7 w-14 border-x border-slate-200 coarse:h-11 text-center text-xs font-semibold tabular-nums text-slate-800 outline-none [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <button
             type="button"
             onClick={() => onChange(clampDimension(field.key, value + step))}
             disabled={value >= max}
             aria-label={`${field.label} 10cm 늘리기`}
-            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            className="grid h-7 w-7 place-items-center text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30 coarse:h-11 coarse:w-11"
           >
             +
           </button>
@@ -95,7 +95,7 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={`${field.label} 슬라이더`}
-        className="h-1.5 w-full cursor-pointer accent-indigo-600"
+        className="h-1.5 w-full cursor-pointer accent-indigo-600 coarse:h-11"
       />
     </div>
   );
@@ -134,7 +134,7 @@ export function RoomSizeControl() {
         aria-expanded={open}
         aria-haspopup="dialog"
         title="방 크기 조정"
-        className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+        className={`touch-target flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
           open ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white'
         }`}
       >
@@ -151,7 +151,8 @@ export function RoomSizeControl() {
         <div
           role="dialog"
           aria-label="방 크기 조정"
-          className="fixed inset-x-3 top-14 z-30 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-80"
+          // 휴대폰: 상단 바 아래 줄 왼쪽 끝 버튼 기준으로 화면 폭에 맞춰 펼침 / 태블릿 이상: 버튼 아래 고정 폭
+          className="absolute left-0 top-full z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-[24rem] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl sm:w-80"
         >
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-bold text-slate-900">방 크기</h2>

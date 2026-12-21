@@ -6,6 +6,7 @@ import { useConflicts } from '../../hooks/useConflicts';
 import { computeSun } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
+import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { CaptureBridge } from './CaptureBridge';
 import { Decor } from './Decor';
@@ -100,12 +101,15 @@ export function Scene3D() {
   const interior = useLayoutStore((s) => s.interior);
   const { conflictIds, doorBlocked } = useConflicts();
   const sheetBusy = useSheetStore((s) => s.busy);
+  // [2D] 화면에서는 3D 패널이 숨겨지므로 렌더 루프를 멈춰 태블릿 배터리·발열 절약
+  const hidden = useUiStore((s) => s.view === '2d');
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
 
   return (
     <div className="relative h-full w-full overflow-hidden">
       <SkyBackdrop />
       <Canvas
+        frameloop={hidden && !sheetBusy ? 'never' : 'always'}
         shadows="soft"
         dpr={[1, 2]}
         // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
@@ -164,7 +168,7 @@ export function Scene3D() {
             key={m}
             type="button"
             onClick={() => setView((v) => ({ mode: m, nonce: v.nonce + 1 }))}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+            className={`touch-target rounded-md px-2.5 py-1 text-xs font-medium transition ${
               view.mode === m ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
@@ -173,7 +177,8 @@ export function Scene3D() {
         ))}
       </div>
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur">
-        드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동
+        <span className="coarse:hidden">드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동</span>
+        <span className="hidden coarse:inline">한 손가락: 회전 · 두 손가락: 확대·이동</span>
       </div>
 
       {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useUiStore } from '../../store/uiStore';
 import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { OpeningInspector } from '../editor2d/OpeningInspector';
 import { Palette } from '../editor2d/Palette';
@@ -6,46 +7,139 @@ import { InteriorSearch } from './InteriorSearch';
 
 type Tab = 'furniture' | 'interior';
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'furniture', label: '가구' },
-  { id: 'interior', label: '인테리어 서치' },
+function SofaIcon() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+      <path d="M4.5 9V6.5A2 2 0 0 1 6.5 4.5h7a2 2 0 0 1 2 2V9" />
+      <path d="M3 9.5a1.5 1.5 0 0 1 3 0V11h8V9.5a1.5 1.5 0 0 1 3 0V14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+      <path d="M5 15v1.5M15 15v1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SwatchIcon() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+      <rect x="3" y="3" width="6" height="14" rx="1.5" />
+      <path d="M9 7.5 12.2 4.3a1.5 1.5 0 0 1 2.1 0l1.4 1.4a1.5 1.5 0 0 1 0 2.1L9 14.5" />
+      <path d="M9 17h7a1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1h-2.5" />
+      <circle cx="6" cy="14" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 서랍 접기·펼치기 화살표: 태블릿·데스크톱은 좌우, 휴대폰은 위아래 */
+function DrawerChevron({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <g className="sm:hidden">
+        <path d={open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4'} strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g className="hidden sm:inline">
+        <path d={open ? 'M10 4L6 8l4 4' : 'M6 4l4 4-4 4'} strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+}
+
+const TABS: { id: Tab; label: string; short: string; icon: ReactNode }[] = [
+  { id: 'furniture', label: '가구', short: '가구', icon: <SofaIcon /> },
+  { id: 'interior', label: '인테리어 서치', short: '인테리어', icon: <SwatchIcon /> },
 ];
 
-/** 좌측 패널: [가구] / [인테리어 서치] 탭 */
+/**
+ * 좌측 서랍: [가구] / [인테리어 서치] 탭.
+ * 접으면 태블릿·데스크톱은 아이콘 레일만 남기고 2D 평면을 넓게, 휴대폰은 탭 줄만 남김.
+ */
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('furniture');
+  const open = useUiStore((s) => s.drawerOpen);
+  const setOpen = useUiStore((s) => s.setDrawerOpen);
+
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setOpen(true);
+  };
+
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setOpen(!open)}
+      aria-expanded={open}
+      aria-controls="side-drawer-panel"
+      aria-label={open ? '가구·인테리어 패널 접기' : '가구·인테리어 패널 펼치기'}
+      title={open ? '패널 접기 (평면을 넓게)' : '패널 펼치기'}
+      className="touch-target grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-800"
+    >
+      <DrawerChevron open={open} />
+    </button>
+  );
 
   return (
-    <aside className="flex max-h-60 shrink-0 flex-col border-b border-slate-100 sm:max-h-none sm:w-52 sm:border-b-0 xl:w-56 sm:border-r">
-      <div role="tablist" aria-label="편집 도구" className="m-3 mb-0 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            onClick={() => setTab(t.id)}
-            className={`whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold transition ${
-              tab === t.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-            }`}
+    <aside
+      className={`flex shrink-0 flex-col border-b border-slate-100 transition-[width] duration-200 sm:border-b-0 sm:border-r ${
+        open ? 'max-h-60 sm:max-h-none sm:w-52 xl:w-56' : 'sm:w-16'
+      }`}
+    >
+      {/* 탭 + 접기 버튼 (접힌 태블릿·데스크톱에서는 세로 아이콘 레일) */}
+      <div className={`m-3 mb-0 flex items-center gap-1.5 ${open ? '' : 'mb-3 sm:m-2 sm:flex-col sm:gap-2'}`}>
+        <div
+          role="tablist"
+          aria-label="편집 도구"
+          className={`grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 ${open ? '' : 'sm:hidden'}`}
+        >
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={open && tab === t.id}
+              aria-controls="side-drawer-panel"
+              aria-label={t.label}
+              title={t.label}
+              onClick={() => openTab(t.id)}
+              className={`touch-target whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-semibold transition ${
+                open && tab === t.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {/* 좁은 서랍(태블릿·데스크톱)에서는 접기 버튼과 한 줄에 들어가도록 짧은 이름 */}
+              <span className="sm:hidden">{t.label}</span>
+              <span className="hidden sm:inline">{t.short}</span>
+            </button>
+          ))}
+        </div>
+        {toggle}
+        {!open &&
+          TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => openTab(t.id)}
+              title={`${t.label} 열기`}
+              className="touch-target hidden w-12 flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-700 sm:flex"
+            >
+              {t.icon}
+              <span className="text-[10px] font-semibold leading-none">{t.short}</span>
+            </button>
+          ))}
+      </div>
+
+      {open && (
+        <>
+          <div
+            role="tabpanel"
+            id="side-drawer-panel"
+            aria-labelledby={`tab-${tab}`}
+            className="min-h-0 flex-1 overflow-y-auto p-3"
           >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div
-        role="tabpanel"
-        id={`panel-${tab}`}
-        aria-labelledby={`tab-${tab}`}
-        className="min-h-0 flex-1 overflow-y-auto p-3"
-      >
-        {tab === 'furniture' ? <Palette /> : <InteriorSearch />}
-      </div>
-      {/* 선택한 가구·문·창문 편집 (데스크톱·태블릿). 모바일은 화면 하단 시트로 표시 */}
-      <FurnitureInspector variant="panel" className="hidden sm:block" />
-      <OpeningInspector variant="panel" className="hidden sm:block" />
+            {tab === 'furniture' ? <Palette /> : <InteriorSearch />}
+          </div>
+          {/* 선택한 가구·문·창문 편집 (태블릿·데스크톱). 휴대폰과 서랍을 접었을 때는 화면 하단 시트로 표시 */}
+          <FurnitureInspector variant="panel" className="hidden sm:block" />
+          <OpeningInspector variant="panel" className="hidden sm:block" />
+        </>
+      )}
     </aside>
   );
 }

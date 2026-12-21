@@ -28,7 +28,8 @@ export function DiagnosticsBar() {
   };
 
   return (
-    <footer className="flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white px-3 py-2 sm:px-5">
+    // 홈 화면 앱에서 하단 홈 인디케이터·좌우 안전 영역을 피해 배치
+    <footer className="px-safe pb-safe-2 flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white pt-2 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
       <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:inline">공간 진단</span>
 
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
@@ -49,7 +50,7 @@ export function DiagnosticsBar() {
               key={c.id}
               type="button"
               onClick={() => select(c.ids[0])}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+              className="touch-target inline-flex shrink-0 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
             >
               <span aria-hidden>{c.type === 'door' ? '🚪' : '⚠'}</span>
               {c.message}
@@ -84,7 +85,7 @@ export function DiagnosticsBar() {
                 select(c.ids[0]);
                 showToast('info', c.tip);
               }}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200"
+              className="touch-target inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200"
             >
               <span aria-hidden>{c.kind === 'glare' ? '☀️' : '🌬️'}</span>
               {c.title}

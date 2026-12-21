@@ -62,13 +62,13 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
     'grid shrink-0 place-items-center text-base leading-none text-slate-600 transition hover:bg-slate-100 active:bg-slate-200 disabled:opacity-30 disabled:hover:bg-transparent';
   const label = short ? `${name}(${short})` : name;
   const stepper = (
-    <div className="flex h-8 min-w-0 flex-1 items-stretch overflow-hidden rounded-md border border-slate-200 bg-white focus-within:border-indigo-400">
+    <div className="flex h-8 min-w-0 flex-1 items-stretch overflow-hidden coarse:h-[46px] rounded-md border border-slate-200 bg-white focus-within:border-indigo-400">
       <button
         type="button"
         onClick={() => onChange(Math.max(range.min, stepDownBy(value, step)))}
         disabled={value <= range.min}
         aria-label={`${name} ${step}cm 줄이기`}
-        className={`${btn} ${compact ? 'w-7' : 'w-8'}`}
+        className={`${btn} ${compact ? 'w-7 coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
       >
         −
       </button>
@@ -93,7 +93,7 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
         onClick={() => onChange(Math.min(range.max, stepUpBy(value, step)))}
         disabled={value >= range.max}
         aria-label={`${name} ${step}cm 늘리기`}
-        className={`${btn} ${compact ? 'w-7' : 'w-8'}`}
+        className={`${btn} ${compact ? 'w-7 coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
       >
         +
       </button>

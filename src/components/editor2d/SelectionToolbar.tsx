@@ -43,7 +43,7 @@ export function SelectionToolbar() {
         ? `${opening.width}×${opening.height}cm · 창대 ${opening.sillHeight} · ${FACING_LABEL[wallFacing(opening.wall, facing)]}`
         : `${opening.width}×${opening.height}cm · ${opening.swing === 'inward' ? '안' : '밖'}여닫이`;
     return (
-      <div className="flex h-9 items-center gap-2 whitespace-nowrap">
+      <div className="flex h-9 items-center gap-2 whitespace-nowrap coarse:h-12">
         <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: opening.kind === 'window' ? '#0ea5e9' : '#f59e0b' }} />
         <span className="shrink-0 text-sm font-semibold text-slate-800">{OPENING_LABEL[opening.kind]}</span>
         <span className="truncate text-xs tabular-nums text-slate-500" title="치수 · 벽 · 양쪽 모서리 거리">
@@ -57,7 +57,7 @@ export function SelectionToolbar() {
 
   if (!selected) {
     return (
-      <div className="flex h-9 items-center truncate whitespace-nowrap text-xs text-slate-400">
+      <div className="flex h-9 items-center truncate whitespace-nowrap text-xs text-slate-400 coarse:h-12">
         클릭: 선택 · 드래그: 이동(10cm 스냅) · 더블클릭/R: 회전 · Del: 삭제
       </div>
     );
@@ -67,7 +67,7 @@ export function SelectionToolbar() {
   const fp = footprint(selected);
 
   return (
-    <div className="flex h-9 items-center gap-3 whitespace-nowrap">
+    <div className="flex h-9 items-center gap-3 whitespace-nowrap coarse:h-12">
       <div className="flex min-w-0 items-center gap-2">
         <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: meta.fill }} />
         <span className="shrink-0 text-sm font-semibold text-slate-800">{meta.label}</span>
@@ -79,7 +79,7 @@ export function SelectionToolbar() {
         <button
           type="button"
           onClick={() => rotateFurniture(selected.id)}
-          className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+          className="touch-target flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
         >
           <span aria-hidden>⟳</span> 90° 회전
           <kbd className="hidden rounded bg-slate-100 px-1 text-[10px] text-slate-500 xl:inline">R</kbd>
@@ -87,7 +87,7 @@ export function SelectionToolbar() {
         <button
           type="button"
           onClick={() => removeFurniture(selected.id)}
-          className="flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 shadow-sm hover:bg-red-50"
+          className="touch-target flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 shadow-sm hover:bg-red-50"
         >
           <span aria-hidden>✕</span> 삭제
           <kbd className="hidden rounded bg-red-50 px-1 text-[10px] text-red-400 xl:inline">Del</kbd>

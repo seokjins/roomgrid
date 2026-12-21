@@ -30,7 +30,7 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
         type="button"
         onClick={onApply}
         aria-pressed={active}
-        className={`flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition ${tone}`}
+        className={`touch-target flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition coarse:items-center ${tone}`}
       >
         {preset.label}
         <span className="text-[10px] font-medium tabular-nums opacity-70">{presetSize(preset)}</span>
@@ -42,7 +42,7 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
       type="button"
       onClick={onApply}
       aria-pressed={active}
-      className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition ${tone}`}
+      className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
     >
       <span className="block truncate text-[11px] font-semibold">{preset.label}</span>
       <span className="block truncate text-[9.5px] tabular-nums opacity-70">{presetSize(preset)}</span>
@@ -121,7 +121,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             type="button"
             onClick={() => applySize(def, '기본 크기')}
             disabled={isDefault}
-            className="ml-auto shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            className="touch-target ml-auto shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
           >
             ↺ 기본 크기
           </button>
@@ -129,7 +129,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             type="button"
             onClick={() => select(null)}
             aria-label="크기 조정 닫기 (선택 해제)"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="touch-target grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             ✕
           </button>
@@ -158,7 +158,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
         type="button"
         onClick={() => applySize(def, '기본 크기')}
         disabled={isDefault}
-        className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
+        className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
       >
         <span aria-hidden>↺</span> 기본 크기로 초기화
         <span className="tabular-nums text-slate-400">{resetLabel}</span>

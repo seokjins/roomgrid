@@ -90,7 +90,7 @@ export function InteriorSearch() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="오크, 타일, 전구색…"
           aria-label="마감재 키워드 검색"
-          className="w-full rounded-md border border-slate-300 py-1.5 pl-7 pr-2 text-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+          className="w-full rounded-md border border-slate-300 py-1.5 pl-7 pr-2 text-xs coarse:h-11 coarse:text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
         />
       </div>
 
@@ -102,7 +102,7 @@ export function InteriorSearch() {
             role="radio"
             aria-checked={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+            className={`touch-target rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
               filter === f.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -123,7 +123,7 @@ export function InteriorSearch() {
                   setQuery(s);
                   setFilter('all');
                 }}
-                className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300"
+                className="touch-target rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300"
               >
                 {s}
               </button>

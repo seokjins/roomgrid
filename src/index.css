@@ -8,6 +8,31 @@ body,
   height: 100%;
 }
 
+/*
+ * 노치·홈 인디케이터 안전 영역 (index.html 의 viewport-fit=cover 와 짝).
+ * px-safe 는 --safe-pad(기본 여백)와 기기 안전 영역 중 큰 값을 좌우 여백으로 사용.
+ */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .px-safe {
+    padding-left: max(var(--safe-pad, 0px), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--safe-pad, 0px), env(safe-area-inset-right, 0px));
+  }
+  .pb-safe-2 {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 손가락 터치 기기(태블릿·휴대폰): 누르는 버튼은 최소 44×44px */
+@media (pointer: coarse) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 /* 시간 슬라이더: 하루 색 변화를 트랙에 그라데이션으로 표시 */
 .time-slider {
   -webkit-appearance: none;
@@ -36,6 +61,24 @@ body,
   border-radius: 9999px;
   background: #ffffff;
   border: 2px solid #4f46e5;
+}
+/* 터치 기기: 색 트랙은 8px 그대로 두고 손가락이 닿는 영역만 44px, 손잡이도 크게 */
+@media (pointer: coarse) {
+  .time-slider {
+    height: 44px;
+    border-radius: 0;
+    background-size: 100% 8px !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+  }
+  .time-slider::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+  }
+  .time-slider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 body {

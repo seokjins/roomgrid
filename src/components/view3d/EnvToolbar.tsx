@@ -67,7 +67,7 @@ export function EnvToolbar() {
               role="radio"
               aria-checked={mainFacing === f}
               onClick={() => setFacing(roomFacingFor(mainWall, f))}
-              className={`whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
+              className={`touch-target whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
                 mainFacing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
@@ -83,7 +83,7 @@ export function EnvToolbar() {
           onClick={togglePlay}
           aria-label={playing ? '일시정지' : '하루 재생'}
           title={playing ? '일시정지' : '06시부터 하루 흐름 재생'}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-xs text-slate-600 shadow-sm hover:bg-slate-50"
+          className="touch-target grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-xs text-slate-600 shadow-sm hover:bg-slate-50"
         >
           {playing ? '❚❚' : '▶'}
         </button>

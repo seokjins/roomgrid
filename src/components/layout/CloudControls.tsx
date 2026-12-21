@@ -10,7 +10,7 @@ type PanelKind = 'save' | 'load' | null;
 const OPTIONS: OptionName[] = ['A', 'B', 'C'];
 
 const btn =
-  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1.5 sm:px-3 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50';
+  'touch-target inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1.5 sm:px-3 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50';
 
 /** 작은 QR 모양 아이콘 (인라인 SVG) */
 function QrIcon() {
@@ -64,7 +64,7 @@ function SaveStatus() {
   if (cloudId && dirty) {
     return (
       <span title="저장 안 된 변경 사항" className="whitespace-nowrap text-xs text-amber-600">
-        ●<span className="hidden lg:inline"> 저장 안 된 변경 사항</span>
+        ●<span className="hidden xl:inline"> 저장 안 된 변경 사항</span>
       </span>
     );
   }
@@ -131,7 +131,7 @@ export function CloudControls() {
   };
 
   return (
-    <div ref={rootRef} className="relative flex items-center gap-2">
+    <div ref={rootRef} className="relative flex items-center gap-1 sm:gap-2">
       <SaveStatus />
 
       {!isSupabaseConfigured && (
@@ -147,7 +147,7 @@ export function CloudControls() {
         aria-label="클라우드 저장"
         className={`${btn} border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700`}
       >
-        ☁<span className="hidden lg:inline">클라우드 저장</span>
+        ☁<span className="hidden xl:inline">클라우드 저장</span>
       </button>
       <button
         type="button"
@@ -156,8 +156,8 @@ export function CloudControls() {
         aria-label="불러오기"
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
-        <span className="lg:hidden">📂</span>
-        <span className="hidden lg:inline">불러오기 ▾</span>
+        <span className="xl:hidden">📂</span>
+        <span className="hidden xl:inline">불러오기 ▾</span>
       </button>
       <button
         type="button"
@@ -167,7 +167,7 @@ export function CloudControls() {
         title={cloudId ? '현재 레이아웃 공유 링크 복사' : '저장 후 공유 링크를 복사합니다'}
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
-        🔗<span className="hidden lg:inline">공유 링크 복사</span>
+        🔗<span className="hidden xl:inline">공유 링크 복사</span>
       </button>
       <button
         type="button"
@@ -180,7 +180,7 @@ export function CloudControls() {
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
         <QrIcon />
-        <span className="hidden lg:inline">QR 공유</span>
+        <span className="hidden xl:inline">QR 공유</span>
       </button>
 
       {qrOpen && <QRShareModal onClose={closeQr} />}
