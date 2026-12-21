@@ -2,8 +2,25 @@ import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
 import { Palette } from './components/editor2d/Palette';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
+import { useEffect, useRef } from 'react';
+import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
 import { Scene3D } from './components/view3d/Scene3D';
+import { extractLayoutId } from './lib/snapshot';
+import { isSupabaseConfigured } from './lib/supabase';
+import { useCloudStore } from './store/cloudStore';
+
+/** 주소에 ?id= 가 있으면(공유 링크·새로고침) 해당 레이아웃을 클라우드에서 불러옴 */
+function useInitialCloudLoad() {
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !isSupabaseConfigured) return;
+    started.current = true; // StrictMode 이중 실행 방지
+    const raw = new URLSearchParams(window.location.search).get('id');
+    const id = raw ? extractLayoutId(raw) : null;
+    if (id) void useCloudStore.getState().load(id);
+  }, []);
+}
 
 function PanelHeader({ title, sub }: { title: string; sub: string }) {
   return (
@@ -15,6 +32,8 @@ function PanelHeader({ title, sub }: { title: string; sub: string }) {
 }
 
 export default function App() {
+  useInitialCloudLoad();
+
   return (
     <div className="flex h-full flex-col bg-slate-50">
       <TopBar />
@@ -48,6 +67,7 @@ export default function App() {
       </main>
 
       <DiagnosticsBar />
+      <Toast />
     </div>
   );
 }

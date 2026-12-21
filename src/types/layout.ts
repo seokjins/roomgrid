@@ -58,6 +58,16 @@ export interface Point {
   y: number;
 }
 
+export type OptionName = 'A' | 'B' | 'C';
+
+/** Supabase layouts.room_data 에 저장되는 JSON */
+export interface LayoutSnapshot {
+  version: 1;
+  room: Room;
+  openings: Opening[];
+  furniture: Furniture[];
+}
+
 /** 좌상단 기준 사각형 */
 export interface Rect {
   x: number;
