@@ -84,7 +84,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           const { room: r, openings: o, furniture: f } = layoutRef.current;
           const aspect = shot.width / shot.height;
           const pose =
-            shot.kind === 'persp' ? perspectivePose(r, aspect) : shot.kind === 'top' ? topPose(r, aspect) : cornerPose(r, o, f);
+            shot.kind === 'persp' ? perspectivePose(r, aspect) : shot.kind === 'top' ? topPose(r, aspect) : cornerPose(r, o, f, aspect);
 
           // 출력 해상도로 드로잉 버퍼만 바꿈 (CSS 크기는 그대로 → 레이아웃 변화 없음)
           gl.setPixelRatio(1);
