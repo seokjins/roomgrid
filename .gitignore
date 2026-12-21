@@ -9,3 +9,5 @@ dist
 
 # Vercel CLI 링크 정보
 .vercel
+.env*
+!.env.example
