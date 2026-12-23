@@ -98,10 +98,13 @@ export const ceramicMat = (color: string) =>
 export const leafMat = (color: string) =>
   memo(`leaf-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
 
-/** 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리 */
-export const glassMat = () =>
+/**
+ * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리.
+ * 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함
+ */
+export const glassMat = (night = false) =>
   memo(
-    'glass',
+    night ? 'glass-night' : 'glass',
     () =>
       new MeshPhysicalMaterial({
         // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음
@@ -110,7 +113,8 @@ export const glassMat = () =>
         metalness: 0,
         ior: 1.5,
         reflectivity: 0.6,
-        clearcoat: 1,
+        specularIntensity: night ? 0.2 : 1,
+        clearcoat: night ? 0.1 : 1,
         clearcoatRoughness: 0.03,
         transparent: true,
         opacity: 0.1,

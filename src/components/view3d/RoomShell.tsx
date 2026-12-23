@@ -222,6 +222,7 @@ function SkyPane({ hole }: { hole: Hole }) {
 /** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·이중 유리·창틀 홈·잠금장치·손잡이·창대·몰딩 */
 function WindowUnit({ hole }: { hole: Hole }) {
   const m = useMemo(() => windowMembers(hole), [hole]);
+  const night = useLayoutStore((st) => computeSun(st.hour, st.facing).isNight);
   const pvc = paintMat('#f7f7f5', 0.35);
   const { a0, a1, b0, b1, ww, cx } = m;
   // 통창(창대 10cm 이하): 선반·앞판 없이 옆 몰딩이 바닥까지
@@ -250,7 +251,7 @@ function WindowUnit({ hole }: { hole: Hole }) {
         </group>
       ))}
       {m.glass.map((g, i) => (
-        <mesh key={`g${i}`} position={g.pos} material={glassMat()} renderOrder={1}>
+        <mesh key={`g${i}`} position={g.pos} material={glassMat(night)} renderOrder={1}>
           <planeGeometry args={[g.size[0], g.size[1]]} />
         </mesh>
       ))}
