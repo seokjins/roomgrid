@@ -3,6 +3,10 @@ import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
+import { isFloorDecor } from '../../data/furnitureCatalog';
+import { floorShownColor } from '../../data/interiorCatalog';
+import { planFloorTint } from '../../lib/colors';
+import { rugLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { footprintSize } from '../../lib/geometry';
 import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
@@ -10,8 +14,9 @@ import { planLayout } from '../../lib/planLayout';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { Furniture, Opening, Point, Room, Wall } from '../../types/layout';
+import type { Furniture, Opening, Point, Room, Wall, WallFrame } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
+import { FrameSymbol } from './plan/FrameSymbol';
 import { MoveGuides } from './plan/MoveGuides';
 import { OpeningSymbol } from './plan/OpeningSymbol';
 import { PlanBase } from './plan/PlanBase';
@@ -30,8 +35,8 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 
 type DragState =
   | { kind: 'furniture'; id: string; dx: number; dy: number }
-  /** grab: 잡은 지점이 개구부 시작점에서 벽을 따라 떨어진 거리 */
-  | { kind: 'opening'; id: string; wall: Wall; grab: number };
+  /** grab: 잡은 지점이 개구부·액자 시작점에서 벽을 따라 떨어진 거리 */
+  | { kind: 'opening' | 'frame'; id: string; wall: Wall; grab: number };
 
 /** 누르고 있는 동안의 상태. 임계값을 넘기 전까지는 drag 가 null (= 아직 탭) */
 interface Press {
@@ -40,7 +45,7 @@ interface Press {
   startX: number;
   startY: number;
   time: number;
-  target: { kind: 'furniture' | 'opening'; id: string };
+  target: { kind: 'furniture' | 'opening' | 'frame'; id: string };
   /** 누르기 전부터 선택돼 있던 가구인지 (다시 탭 → 회전) */
   wasSelected: boolean;
   drag: DragState | null;
@@ -116,9 +121,12 @@ export function Editor2D() {
   const moveFurniture = useLayoutStore((s) => s.moveFurniture);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const moveOpening = useLayoutStore((s) => s.moveOpening);
+  const wallFrames = useLayoutStore((s) => s.wallFrames);
+  const moveWallFrame = useLayoutStore((s) => s.moveWallFrame);
   const nudgeFurniture = useLayoutStore((s) => s.nudgeFurniture);
   const facing = useLayoutStore((s) => s.facing);
   const hour = useLayoutStore((s) => s.hour);
+  const floor = useLayoutStore((s) => planFloorTint(floorShownColor(s.interior)));
   const { conflicts, conflictIds } = useConflicts();
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
@@ -234,6 +242,17 @@ export function Editor2D() {
     [beginPress],
   );
 
+  const handleFrameDown = useCallback(
+    (e: PointerEvent<SVGGElement>, frame: WallFrame) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const repeat = repeatTarget(e);
+      if (repeat) beginPress(e, 'furniture', repeat);
+      else beginPress(e, 'frame', frame.id);
+    },
+    [beginPress],
+  );
+
   /** 임계값을 넘은 순간의 화면 기준으로 잡은 위치 계산 → 선택 직후 미니 바가 떠서 평면이 움직였어도 가구가 튀지 않음 */
   const beginDrag = (e: PointerEvent<SVGSVGElement>, pr: Press): DragState | null => {
     const p = toLocal(e);
@@ -242,8 +261,8 @@ export function Editor2D() {
       const f = s.furniture.find((x) => x.id === pr.target.id);
       return f ? { kind: 'furniture', id: f.id, dx: p.x - f.x, dy: p.y - f.y } : null;
     }
-    const op = s.openings.find((o) => o.id === pr.target.id);
-    return op ? { kind: 'opening', id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset } : null;
+    const op = (pr.target.kind === 'frame' ? s.wallFrames : s.openings).find((o) => o.id === pr.target.id);
+    return op ? { kind: pr.target.kind, id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset } : null;
   };
 
   const handleMove = (e: PointerEvent<SVGSVGElement>) => {
@@ -276,18 +295,20 @@ export function Editor2D() {
       moveFurniture(d.id, p.x - d.dx, p.y - d.dy);
       return;
     }
-    const op = useLayoutStore.getState().openings.find((o) => o.id === d.id);
+    const { openings: ops, wallFrames: frames } = useLayoutStore.getState();
+    const op = (d.kind === 'frame' ? frames : ops).find((o) => o.id === d.id);
     if (!op) return;
+    const move = d.kind === 'frame' ? moveWallFrame : moveOpening;
     // 같은 벽에서는 좌우로 밀고, 다른 벽에 더 가까워지면 그 벽으로 옮김 (잡은 지점은 가운데로)
     const target = pickWall(p, d.wall, room);
     if (target !== d.wall) {
       const grab = op.width / 2;
-      if (moveOpening(d.id, target, snapOffset(alongOf(target, p) - grab))) {
+      if (move(d.id, target, snapOffset(alongOf(target, p) - grab))) {
         pr.drag = { ...d, wall: target, grab };
         return;
       }
     }
-    moveOpening(d.id, d.wall, snapOffset(alongOf(d.wall, p) - d.grab));
+    move(d.id, d.wall, snapOffset(alongOf(d.wall, p) - d.grab));
   };
 
   const endPress = (e: PointerEvent<SVGSVGElement>) => {
@@ -321,6 +342,10 @@ export function Editor2D() {
 
   const movingItem = furniture.find((f) => f.id === draggingId || (f.id === nudgedId && f.id === selectedId)) ?? null;
 
+  // 러그는 다른 가구 아래, 상판에 올린 미니 화분은 받치는 가구 위에
+  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : surfaceUnder(f, furniture) ? 2 : 1);
+  const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
+
   return (
     <svg
       ref={svgRef}
@@ -344,7 +369,7 @@ export function Editor2D() {
       onPointerUp={endPress}
       onPointerCancel={endPress}
     >
-      <PlanBase room={room} unit={unit} />
+      <PlanBase room={room} unit={unit} floor={floor} />
       <PlanDimensions room={room} openings={openings} layout={layout} selectedId={selectedId} northAngle={northAngle} />
 
       {openings.map((op) => (
@@ -360,7 +385,7 @@ export function Editor2D() {
         />
       ))}
 
-      {furniture.map((f) => (
+      {drawOrder.map(({ f }) => (
         <FurnitureItem
           key={f.id}
           item={f}
@@ -368,9 +393,25 @@ export function Editor2D() {
           conflict={conflictIds.has(f.id)}
           coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
+          labelSpot={isFloorDecor(f.type) ? rugLabelSpot(f, furniture, 58 * unit, 30 * unit) : undefined}
           unit={unit}
           onPointerDown={handleItemDown}
           onDoubleClick={handleItemDoubleClick}
+        />
+      ))}
+
+      {wallFrames.map((f) => (
+        <FrameSymbol
+          key={f.id}
+          frame={f}
+          siblings={wallFrames.filter((o) => o.wall === f.wall && o.id !== f.id)}
+          openings={openings}
+          room={room}
+          selected={f.id === selectedId}
+          conflict={conflictIds.has(f.id)}
+          dragging={f.id === draggingId}
+          unit={unit}
+          onPointerDown={handleFrameDown}
         />
       ))}
 

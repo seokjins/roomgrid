@@ -1,3 +1,4 @@
+import { isFloorDecor } from '../data/furnitureCatalog';
 import { DOORWAY_DEPTH } from './diagnostics';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
 import type { DoorOpening, Furniture, Opening, Rect, Room, Wall } from '../types/layout';
@@ -44,7 +45,7 @@ export function pickPlantSpot(room: Room, openings: Opening[], furniture: Furnit
     { x: room.width - WALL_INSET, y: WALL_INSET },
   );
 
-  const rects = furniture.map((f) => {
+  const rects = furniture.filter((f) => !isFloorDecor(f.type)).map((f) => {
     const r = footprint(f);
     return { x: r.x - 3, y: r.y - 3, w: r.w + 6, h: r.h + 6 };
   });

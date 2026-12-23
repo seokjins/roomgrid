@@ -1,7 +1,8 @@
 import { memo, type PointerEvent } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { planFill } from '../../lib/colors';
 import { footprintSize } from '../../lib/geometry';
-import type { Furniture } from '../../types/layout';
+import type { Furniture, Rect } from '../../types/layout';
 import { FurnitureSymbol, labelArea } from './plan/FurnitureSymbol';
 import { ACCENT, DANGER, textEm } from './plan/planStyle';
 
@@ -12,6 +13,8 @@ interface Props {
   /** 환경 코칭 대상 (눈부심·외풍) */
   coached?: boolean;
   dragging: boolean;
+  /** 글자를 놓을 자리 (방 방향, 가구 중심 기준). null 이면 글자를 숨기고, 없으면 가구 종류별 기본 자리 */
+  labelSpot?: Rect | null;
   /** 화면 1px 이 몇 cm 인지 (글자·선 굵기를 화면 기준으로 유지) */
   unit: number;
   onPointerDown: (e: PointerEvent<SVGGElement>, item: Furniture) => void;
@@ -21,6 +24,8 @@ interface Props {
 /** 읽을 수 있는 최소 글자 크기 (화면 px) */
 const MIN_NAME_PX = 7;
 const MIN_SIZE_PX = 6.8;
+/** 이름을 줄여 쓰기 전에 허용하는 가장 작은 글자 */
+const TIGHT_NAME_PX = 6.2;
 
 interface LabelLine {
   text: string;
@@ -33,7 +38,7 @@ interface LabelLine {
 
 /**
  * 가로 w × 세로 h (cm) 안에 이름과 W×D 를 넣는 방법을 고름:
- * 두 줄 → 한 줄(이름 + 치수) → 이름만(축소) → 말줄임 → 표시 안 함
+ * 두 줄 → 한 줄(이름 + 치수) → 이름만(축소) → 이름을 띄어쓰기에서 두 줄로 → 더 작은 이름 → 말줄임 → 표시 안 함
  */
 export function fitLabel(name: string, size: string, areaW: number, h: number, unit: number): LabelLine[] {
   const w = areaW * 0.95; // 글자 폭은 추정값이라 조금 여유를 둠
@@ -54,8 +59,13 @@ export function fitLabel(name: string, size: string, areaW: number, h: number, u
   if (one >= min) return [{ text: name, tail: ` ${size}`, font: one, dy: 0, sub: false }];
   const only = Math.min(want, w / textEm(name), h / 1.1);
   if (only >= min) return [{ text: name, font: only, dy: 0, sub: false }];
+  const words = name.split(' ');
+  const split = Math.min(want, w / Math.max(...words.map(textEm)), h / 2.2);
+  if (words.length === 2 && split >= min) return words.map((text, i) => ({ text, font: split, dy: (i - 0.5) * split * 1.14, sub: false }));
+  if (only >= TIGHT_NAME_PX * unit) return [{ text: name, font: only, dy: 0, sub: false }];
   if (h / 1.1 >= min) {
-    for (let n = name.length - 1; n > 0; n--) {
+    // 한 글자만 남으면 알아볼 수 없으므로 두 글자까지만 줄임
+    for (let n = name.length - 1; n > 1; n--) {
       const cut = `${name.slice(0, n)}…`;
       if (textEm(cut) * min <= w) return [{ text: cut, font: min, dy: 0, sub: false }];
     }
@@ -83,6 +93,7 @@ export const FurnitureItem = memo(function FurnitureItem({
   conflict,
   coached = false,
   dragging,
+  labelSpot,
   unit,
   onPointerDown,
   onDoubleClick,
@@ -90,15 +101,15 @@ export const FurnitureItem = memo(function FurnitureItem({
   const meta = FURNITURE_CATALOG[item.type];
   const { fw, fd } = footprintSize(item);
   const stroke = conflict ? DANGER : selected ? ACCENT : '#334155';
-  const fill = conflict ? '#fee2e2' : meta.fill;
+  const fill = conflict ? '#fee2e2' : planFill(item);
 
   // 글자는 회전하지 않고, 놓을 영역만 가구와 함께 회전
-  const area = labelArea(item);
-  const center = turn(area.x + area.w / 2, area.y + area.h / 2, item.rotation);
-  const sideways = item.rotation % 180 !== 0;
+  const area = labelSpot ?? labelArea(item);
+  const center = turn(area.x + area.w / 2, area.y + area.h / 2, labelSpot ? 0 : item.rotation);
+  const sideways = !labelSpot && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const lines = fitLabel(meta.label, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
+  const lines = labelSpot === null ? [] : fitLabel(meta.label, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
 
@@ -115,6 +126,7 @@ export const FurnitureItem = memo(function FurnitureItem({
           type={item.type}
           w={item.w}
           d={item.d}
+          plantStyle={item.plantStyle}
           fill={fill}
           stroke={stroke}
           strokeWidth={(selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8)}

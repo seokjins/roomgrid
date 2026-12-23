@@ -4,7 +4,7 @@ import type { Room } from '../../../types/layout';
 import { DANGER, INK, PLAN_ID } from './planStyle';
 
 /** 바닥 그리드(10cm 보조 · 50cm 주)와 두께 있는 벽체(이중선 + 솔리드 필 + 미세 해칭) */
-export const PlanBase = memo(function PlanBase({ room, unit }: { room: Room; unit: number }) {
+export const PlanBase = memo(function PlanBase({ room, unit, floor }: { room: Room; unit: number; /** 바닥 배경색 (3D 바닥 색을 옅게) */ floor: string }) {
   const { width: W, depth: D } = room;
   const T = WALL_T;
   // 바깥 사각형 - 안쪽 사각형 = 벽 단면
@@ -29,7 +29,7 @@ export const PlanBase = memo(function PlanBase({ room, unit }: { room: Room; uni
         </clipPath>
       </defs>
 
-      <rect x={0} y={0} width={W} height={D} fill="#ffffff" />
+      <rect x={0} y={0} width={W} height={D} fill={floor} />
       <rect x={0} y={0} width={W} height={D} fill={`url(#${PLAN_ID.gridMinor})`} />
       <rect x={0} y={0} width={W} height={D} fill={`url(#${PLAN_ID.gridMajor})`} />
 

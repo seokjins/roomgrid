@@ -108,13 +108,15 @@ export const PlanDimensions = memo(function PlanDimensions({ room, openings, lay
   const { unit: u, base, metrics } = layout;
   const k = metrics.padSide < 28 ? 0.86 : 1;
   const rad = (northAngle * Math.PI) / 180;
+  // 북쪽이 왼쪽이면 N 글자가 위쪽 치수 숫자와 겹치지 않게 오른쪽으로 조금 옮김
+  const shift = 8 + 9 * Math.max(0, -Math.sin(rad));
   return (
     <g pointerEvents="none" style={{ fontVariantNumeric: 'tabular-nums' }}>
       {WALLS.map((w) => (
         <WallDims key={w} wall={w} room={room} openings={openings} layout={layout} selectedId={selectedId} />
       ))}
       {/* 방위표: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
-      <g transform={`translate(${room.width + base.E + 8 * u} ${-base.N - 25 * u * k}) scale(${u * k})`}>
+      <g transform={`translate(${room.width + base.E + shift * u} ${-base.N - 25 * u * k}) scale(${u * k})`}>
         <circle r={8} fill="#ffffff" stroke={DIM_LINE} strokeWidth={0.9} />
         <g transform={`rotate(${northAngle})`}>
           <path d="M 0 -8 L 3.6 5 L 0 2.4 Z" fill="#334155" />

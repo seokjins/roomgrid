@@ -7,7 +7,7 @@ import { SheetButton } from './SheetButton';
 import { ViewToggle } from './ViewToggle';
 
 export function TopBar() {
-  const count = useLayoutStore((s) => s.furniture.length);
+  const count = useLayoutStore((s) => s.furniture.length + s.wallFrames.length);
   const reset = useLayoutStore((s) => s.reset);
 
   const handleReset = () => {

@@ -1,4 +1,6 @@
 import type { Furniture, Point, Rect, Room } from '../types/layout';
+import { isFloorDecor } from '../data/furnitureCatalog';
+import { footprintParts } from './footprints';
 import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 
 /**
@@ -9,6 +11,9 @@ import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 const EPS = 0.05;
 /** 다른 가구·벽 정렬선에 끌려가는 최대 거리 (10cm 그리드 반 칸) */
 const ALIGN_SNAP = 5;
+
+/** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그는 제외) */
+const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && !isFloorDecor(f.type));
 
 type Axis = 'x' | 'y';
 const startOf = (r: Rect, a: Axis) => (a === 'x' ? r.x : r.y);
@@ -42,7 +47,7 @@ function snapAxis(raw: number, len: number, roomLen: number, others: Rect[], axi
 /** 드래그 위치 보정: 벽·다른 가구 모서리·중심선에 맞추고, 없으면 10cm 그리드 */
 export function snapMove(item: Furniture, cx: number, cy: number, room: Room, furniture: Furniture[]): Point {
   const { fw, fd } = footprintSize(item);
-  const others = furniture.filter((f) => f.id !== item.id).map(footprint);
+  const others = neighbours(item, furniture).map(footprint);
   return {
     x: snapAxis(cx - fw / 2, fw, room.width, others, 'x') + fw / 2,
     y: snapAxis(cy - fd / 2, fd, room.depth, others, 'y') + fd / 2,
@@ -75,7 +80,7 @@ export interface GuideLine {
 /** 지금 위치에서 벽·다른 가구와 정확히 맞는 정렬선. 같은 선은 하나로 합치고 가장 가까운 상대까지만 그음 */
 export function alignmentGuides(item: Furniture, room: Room, furniture: Furniture[]): GuideLine[] {
   const me = footprint(item);
-  const others = furniture.filter((f) => f.id !== item.id).map(footprint);
+  const others = neighbours(item, furniture).map(footprint);
   const guides: GuideLine[] = [];
 
   for (const axis of ['x', 'y'] as Axis[]) {
@@ -143,7 +148,8 @@ export interface Clearance {
 /** 가구 네 면에서 가장 먼저 만나는 벽·가구까지의 빈 거리 (붙어 있는 면은 제외) */
 export function clearances(item: Furniture, room: Room, furniture: Furniture[]): Clearance[] {
   const me = footprint(item);
-  const others = furniture.filter((f) => f.id !== item.id).map(footprint);
+  // 러그는 가구 밑에 깔리므로 벽까지의 거리만 잼
+  const others = isFloorDecor(item.type) ? [] : neighbours(item, furniture).flatMap(footprintParts);
   const list: Clearance[] = [];
 
   for (const axis of ['x', 'y'] as Axis[]) {

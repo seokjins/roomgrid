@@ -42,7 +42,8 @@ export interface SheetCell {
 
 export interface SheetInfo {
   dimensions: string;
-  finishes: string;
+  /** 적용한 마감재. color 가 있으면 글자 앞에 색 견본을 그림 */
+  finishes: { text: string; color?: string }[];
   context: string;
   diagnosis: { ok: boolean; text: string };
   passage: { value: string; detail: string; color: 'green' | 'amber' | 'red' | 'muted' };
@@ -201,12 +202,43 @@ function drawHeader(ctx: CanvasRenderingContext2D, info: SheetInfo, font: string
   ctx.fillStyle = C.ink;
   ctx.font = `700 30px ${font}`;
   ctx.fillText(info.dimensions, rx, y + 56);
-  ctx.fillStyle = C.sub;
-  ctx.font = `500 21px ${font}`;
-  ctx.fillText(info.finishes, rx, y + 92);
   ctx.fillStyle = C.muted;
+  ctx.font = `500 21px ${font}`;
   ctx.fillText(info.context, rx, y + 124);
   ctx.textAlign = 'left';
+  drawFinishes(ctx, info.finishes, rx, y + 92, w - 620, font);
+}
+
+/** 마감재 줄: ● 바닥 … ● 벽 … 오른쪽 정렬. 길면 글자를 줄여 로고와 겹치지 않게 */
+function drawFinishes(ctx: CanvasRenderingContext2D, finishes: SheetInfo['finishes'], right: number, y: number, maxWidth: number, font: string) {
+  const CHIP = 24;
+  const SPACE = 22;
+  let size = 21;
+  const measure = () => {
+    ctx.font = `500 ${size}px ${font}`;
+    return finishes.map((f) => (f.color ? CHIP : 0) + ctx.measureText(f.text).width);
+  };
+  let widths = measure();
+  const total = () => widths.reduce((a, b) => a + b, SPACE * (finishes.length - 1));
+  while (total() > maxWidth && size > 15) {
+    size -= 1;
+    widths = measure();
+  }
+  let x = right - total();
+  finishes.forEach((f, i) => {
+    if (f.color) {
+      ctx.beginPath();
+      ctx.arc(x + 8, y - 7, 8, 0, Math.PI * 2);
+      ctx.fillStyle = f.color;
+      ctx.fill();
+      ctx.strokeStyle = C.muted;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = C.sub;
+    ctx.fillText(f.text, x + (f.color ? CHIP : 0), y);
+    x += widths[i] + SPACE;
+  });
 }
 
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {

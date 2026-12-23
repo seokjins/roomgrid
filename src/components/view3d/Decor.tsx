@@ -69,15 +69,18 @@ interface Props {
   openings: Opening[];
   furniture: Furniture[];
   interior: InteriorSettings;
+  /** 직접 건 액자가 있는지 */
+  hasFrames: boolean;
 }
 
-/** 가구 배치를 피해 자동으로 놓이는 러그·화분·액자 */
-export function Decor({ room, openings, furniture, interior }: Props) {
+/** 가구 배치를 피해 자동으로 놓이는 러그·화분·액자. 같은 종류를 직접 놓으면 자동 소품은 치움 */
+export function Decor({ room, openings, furniture, interior, hasFrames }: Props) {
   const rug = useMemo(() => pickRugRect(room, furniture), [room, furniture]);
   const plant = useMemo(() => pickPlantSpot(room, openings, furniture), [room, openings, furniture]);
   const frames = useMemo(() => pickFrameSpots(room, openings, furniture), [room, openings, furniture]);
-  const showRug = rug && getFloor(interior.floorId).pattern !== 'carpet';
-  const plantPos = plant ? toWorld(plant.x, plant.y, room) : null;
+  const own = (type: Furniture['type']) => furniture.some((f) => f.type === type);
+  const showRug = rug && getFloor(interior.floorId).pattern !== 'carpet' && !own('rug');
+  const plantPos = plant && !own('plant') ? toWorld(plant.x, plant.y, room) : null;
 
   return (
     <>
@@ -89,9 +92,7 @@ export function Decor({ room, openings, furniture, interior }: Props) {
           </Merged>
         </group>
       )}
-      {frames.map((f, i) => (
-        <WallFrame key={`${f.wall}-${i}`} spot={f} room={room} />
-      ))}
+      {!hasFrames && frames.map((f, i) => <WallFrame key={`${f.wall}-${i}`} spot={f} room={room} />)}
     </>
   );
 }

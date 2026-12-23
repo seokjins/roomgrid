@@ -1,20 +1,22 @@
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
-  SIZE_KEYS,
-  SIZE_LABEL,
   SIZE_PRESETS,
   SIZE_STEP,
   activePresetId,
   clampSize,
   defaultSize,
+  sizeKeysOf,
+  sizeLabel,
   sizeRange,
   type SizeKey,
   type SizePreset,
 } from '../../lib/furnitureSize';
+import { furnitureTint, planFill } from '../../lib/colors';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
+import { ColorBar } from './ColorBar';
 import { NumberStepper } from './NumberStepper';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
@@ -44,9 +46,10 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
       type="button"
       onClick={onApply}
       aria-pressed={active}
-      className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
+      className={`min-w-0 rounded-md border px-0.5 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
     >
-      <span className="block truncate text-[11px] font-semibold">{preset.label}</span>
+      {/* 화분 종류는 "크기 + 식물 이름"이라 좁은 칸에서 두 줄로 */}
+      <span className={`block text-[11px] font-semibold ${preset.plantStyle ? 'break-keep' : 'truncate'}`}>{preset.label}</span>
       <span className="block truncate text-[9.5px] tabular-nums opacity-70">{presetSize(preset)}</span>
     </button>
   );
@@ -136,17 +139,19 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   if (!item) return null;
 
   const meta = FURNITURE_CATALOG[item.type];
-  const def = defaultSize(item.type);
+  // 화분은 고른 종류마다 기본 크기가 다름
+  const styleDef = item.type === 'plant' ? SIZE_PRESETS.plant.find((p) => p.plantStyle === (item.plantStyle ?? 'medium')) : undefined;
+  const def = styleDef ? { w: styleDef.w, d: styleDef.d, h: styleDef.h as number } : defaultSize(item.type);
   const isDefault = item.w === def.w && item.d === def.d && item.h === def.h;
   const presets = SIZE_PRESETS[item.type];
   const activeId = activePresetId(item);
   const sheet = variant !== 'panel';
 
   /** 프리셋·초기화: 방에 안 들어가면 줄여서 적용하고 알려 줌 */
-  const applySize = (target: Partial<Pick<Furniture, 'w' | 'd' | 'h'>>, label: string) => {
+  const applySize = (target: Partial<Pick<Furniture, 'w' | 'd' | 'h' | 'plantStyle'>>, label: string) => {
     resizeFurniture(item.id, target);
-    const fitted = (Object.keys(target) as SizeKey[]).some(
-      (k) => clampSize(item.type, k, target[k] as number, item.rotation, room) !== target[k],
+    const fitted = (['w', 'd', 'h'] as SizeKey[]).some(
+      (k) => target[k] !== undefined && clampSize(item.type, k, target[k] as number, item.rotation, room) !== target[k],
     );
     const after = useLayoutStore.getState().furniture.find((f) => f.id === item.id);
     if (fitted && after) {
@@ -154,11 +159,11 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     }
   };
 
-  const steppers = SIZE_KEYS.map((k) => (
+  const steppers = sizeKeysOf(item.type).map((k) => (
     <NumberStepper
       key={`${item.id}-${k}`}
-      name={SIZE_LABEL[k].name}
-      short={SIZE_LABEL[k].short}
+      name={sizeLabel(item.type, k).name}
+      short={sizeLabel(item.type, k).short}
       value={item[k]}
       range={sizeRange(item.type, k, item.rotation, room)}
       step={SIZE_STEP}
@@ -172,17 +177,20 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       preset={p}
       active={p.id === activeId}
       chip={sheet}
-      onApply={() => applySize({ w: p.w, d: p.d, ...(p.h ? { h: p.h } : {}) }, `${meta.label} ${p.label}`)}
+      onApply={() => applySize({ w: p.w, d: p.d, ...(p.h ? { h: p.h } : {}), ...(p.plantStyle ? { plantStyle: p.plantStyle } : {}) }, `${meta.label} ${p.label}`)}
     />
   ));
+  const cols = steppers.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
+  const colors = <ColorBar id={item.id} color={item.color} shown={furnitureTint(item)} part={item.type === 'plant' ? '화분 색' : '색상'} layout={sheet ? 'line' : 'panel'} />;
   const resetLabel = `${def.w}×${def.d}×${def.h}`;
 
   if (variant === 'body') {
     // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
     return (
       <div className={className}>
-        <div className="grid grid-cols-3 gap-x-2 gap-y-1.5">{steppers}</div>
-        <div className="mt-1.5 flex items-center gap-1.5">
+        <div className={`grid ${cols} gap-x-2 gap-y-1.5`}>{steppers}</div>
+        <div className="mt-1">{colors}</div>
+        <div className="mt-1 flex items-center gap-1.5">
           <RotateButton item={item} look="chip" />
           <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200" />
           <div className="-mr-3 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-3 [scrollbar-width:none]">
@@ -208,7 +216,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
         className={`shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2.5 shadow-[0_-6px_16px_rgba(15,23,42,0.06)] ${className}`}
       >
         <div className="flex items-center gap-2">
-          <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: meta.fill }} />
+          <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
           <span className="shrink-0 text-sm font-bold text-slate-800">{meta.label} 크기</span>
           <span className="truncate text-xs tabular-nums text-slate-500">
             {item.w}×{item.d}×{item.h}cm
@@ -232,18 +240,19 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             ✕
           </button>
         </div>
-        <div className="mt-2 grid grid-cols-3 gap-2">{steppers}</div>
+        <div className={`mt-2 grid ${cols} gap-2`}>{steppers}</div>
+        <div className="mt-1.5">{colors}</div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
       </section>
     );
   }
 
   return (
-    <section aria-label={`${meta.label} 크기 조정`} className={`shrink-0 space-y-2.5 border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
+    <section aria-label={`${meta.label} 크기 조정`} className={`max-h-[70%] shrink-0 space-y-2.5 overflow-y-auto border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
       <div className="flex items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">가구 크기</span>
         <span className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: meta.fill }} />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
           <span className="truncate text-[11px] font-semibold text-slate-700">{meta.label}</span>
         </span>
       </div>
@@ -251,17 +260,19 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
         {steppers}
         <RotateButton item={item} look="row" />
       </div>
+      {colors}
       <div>
-        <p className="mb-1 text-[10px] font-semibold text-slate-400">빠른 규격</p>
+        <p className="mb-1 text-[10px] font-semibold text-slate-400">{item.type === 'plant' ? '식물 종류' : '빠른 규격'}</p>
         <div className={`grid gap-1 ${presets.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>{presetButtons}</div>
       </div>
       <button
         type="button"
         onClick={() => applySize(def, '기본 크기')}
         disabled={isDefault}
-        className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
+        aria-label="기본 크기로 초기화"
+        className="flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
       >
-        <span aria-hidden>↺</span> 기본 크기로 초기화
+        <span aria-hidden>↺</span> 기본 크기
         <span className="tabular-nums text-slate-400">{resetLabel}</span>
       </button>
     </section>

@@ -1,16 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Source, type Texture } from 'three';
-import type { FloorPreset, WallPreset } from '../data/interiorCatalog';
 import { CPU_CANVAS, anisoNoise, fbm, fieldFromContext, grayCanvas, normalCanvas, type Field } from './relief';
 
 /**
- * 외부 이미지 없이 캔버스에 직접 그리는 절차적 텍스처.
- * 마감재는 색(Color) + 노멀(Normal) + 거칠기(Roughness) 3종 세트이며 한 장은 512px.
+ * 외부 이미지 없이 캔버스에 직접 그리는 절차적 텍스처: 공용 도구와 가구·소품용 텍스처 (벽·바닥 마감재는 finishes.ts).
+ * 재질은 색(Color) + 노멀(Normal) + 거칠기(Roughness) 3종 세트이며 한 장은 512px.
  * 캔버스는 키별로 한 번만 그리고 캐시하고, GPU 텍스처는 훅(useMemo)에서 만들고 언마운트 때 해제한다.
  */
 
 /** 텍스처 한 장의 해상도 (px): 휴대폰에서도 부담 없는 크기 */
-const SIZE = 512;
+export const SIZE = 512;
 
 export interface ReliefCanvases {
   normal: HTMLCanvasElement;
@@ -19,7 +18,7 @@ export interface ReliefCanvases {
 
 export interface TextureSpec {
   key: string;
-  /** 색 맵 (UI 견본에도 그대로 사용) */
+  /** 색 맵 */
   canvas: HTMLCanvasElement;
   /** 텍스처 한 장이 덮는 실제 크기 (m) */
   tileW: number;
@@ -28,10 +27,9 @@ export interface TextureSpec {
   relief?: () => ReliefCanvases;
 }
 
-type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+export type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
-const urlCache = new Map<string, string>();
 const specCache = new Map<string, TextureSpec>();
 
 function cached(key: string, w: number, h: number, draw: Draw) {
@@ -54,7 +52,7 @@ function spec(key: string, make: () => TextureSpec): TextureSpec {
   return s;
 }
 
-function makeSpec(key: string, size: [number, number], tile: [number, number], draw: Draw, relief?: () => ReliefCanvases): TextureSpec {
+export function makeSpec(key: string, size: [number, number], tile: [number, number], draw: Draw, relief?: () => ReliefCanvases): TextureSpec {
   return spec(key, () => {
     let maps: ReliefCanvases | null = null;
     return {
@@ -68,7 +66,7 @@ function makeSpec(key: string, size: [number, number], tile: [number, number], d
 }
 
 /** 임시 캔버스에 그린 뒤 밝기(0~1)만 읽어 높이·거칠기 값으로 사용 */
-function fieldOf(w: number, h: number, draw: Draw): Field {
+export function fieldOf(w: number, h: number, draw: Draw): Field {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -79,7 +77,7 @@ function fieldOf(w: number, h: number, draw: Draw): Field {
 }
 
 /** 픽셀마다 밝기 배율(0~1.x)을 계산해 기본색에 곱해 칠함 */
-function paintTone(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, tone: (i: number, x: number, y: number) => number) {
+export function paintTone(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, tone: (i: number, x: number, y: number) => number) {
   const n = parseInt(base.slice(1), 16);
   const rgb = [n >> 16, (n >> 8) & 255, n & 255];
   const img = ctx.createImageData(w, h);
@@ -112,7 +110,7 @@ export function shade(hex: string, amt: number): string {
 }
 
 /** 미세한 점 노이즈 (재질 표면 질감) */
-function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, count: number, colors: string[], alpha: [number, number], size = 1) {
+export function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () => number, count: number, colors: string[], alpha: [number, number], size = 1) {
   for (let i = 0; i < count; i++) {
     ctx.globalAlpha = alpha[0] + rand() * (alpha[1] - alpha[0]);
     ctx.fillStyle = colors[Math.floor(rand() * colors.length)];
@@ -122,7 +120,7 @@ function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, rand: () =
 }
 
 /** 판재 한 장의 나뭇결: 길게 흐르는 결 + 가끔 무늬결(캐서드럴) + 옹이 */
-function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, hgt: number, base: string, dark: string, rand: () => number) {
+export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, hgt: number, base: string, dark: string, rand: () => number) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, len, hgt);
@@ -192,155 +190,8 @@ function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, len: num
   ctx.restore();
 }
 
-/** 마루 한 장이 덮는 크기 (m): 결 방향으로 길게 잡아 같은 무늬가 자주 반복되지 않게 */
-const PLANK_TILE: [number, number] = [1.92, 0.96];
-/** 0.96m 에 6줄 → 판재 폭 16cm */
-const PLANK_ROWS = 6;
-
-interface Plank {
-  x: number;
-  y: number;
-  len: number;
-  /** 판재별 명도 차이 (-0.5~0.5) */
-  tone: number;
-  /** 판재별 광택 차이 (0~1) */
-  gloss: number;
-  seed: number;
-}
-
-/** 판재 배치: 색·높이·거칠기 맵이 같은 배치를 공유해 이음새와 결이 정확히 겹침 */
-function plankLayout(w: number, h: number, seed: number): Plank[] {
-  const rand = rng(seed);
-  const rowH = h / PLANK_ROWS;
-  const out: Plank[] = [];
-  for (let r = 0; r < PLANK_ROWS; r++) {
-    // 줄마다 시작점을 어긋나게, 두세 장이 한 바퀴(w)를 정확히 채우도록 (좌우 반복 시 이음새 없음)
-    const cuts = rand() > 0.5 ? [0, 0.36 + rand() * 0.28] : [0, 0.28 + rand() * 0.1, 0.62 + rand() * 0.12];
-    const start = rand() * w;
-    cuts.forEach((c, i) => {
-      const next = i + 1 < cuts.length ? cuts[i + 1] : 1;
-      out.push({ x: (start + c * w) % w, y: r * rowH, len: (next - c) * w, tone: rand() - 0.5, gloss: rand(), seed: rand() * 1e6 });
-    });
-  }
-  return out;
-}
-
-/** 좌우 경계에 걸친 판재는 반대편에도 그림 */
-function eachPlank(planks: Plank[], w: number, draw: (p: Plank, x: number) => void) {
-  for (const p of planks) {
-    draw(p, p.x);
-    if (p.x + p.len > w) draw(p, p.x - w);
-  }
-}
-
-/** 원목 마루 색: 판재별 명도 차이 + 나뭇결 + 줄눈(이음새) */
-function drawPlanks(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, accent: string, seed: number) {
-  const rowH = h / PLANK_ROWS;
-  eachPlank(plankLayout(w, h, seed), w, (p, x) => {
-    woodGrain(ctx, x, p.y, p.len, rowH, shade(base, p.tone * 0.2), accent, rng(p.seed));
-    ctx.fillStyle = shade(accent, -0.35);
-    ctx.globalAlpha = 0.7;
-    ctx.fillRect(x + p.len - 1.2, p.y, 1.2, rowH);
-    ctx.fillRect(x, p.y, p.len, 1.4);
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.1;
-    ctx.fillRect(x, p.y, 1, rowH);
-    ctx.fillRect(x, p.y + 1.4, p.len, 1);
-    ctx.globalAlpha = 1;
-  });
-  speckle(ctx, w, h, rng(seed + 1), 5000, [accent, '#ffffff'], [0.02, 0.06]);
-}
-
-/** 원목 마루 노멀·거칠기: 결은 얕게, 줄눈은 깊게, 광택은 판재마다 조금씩 다르게 */
-function plankRelief(key: string, seed: number, roughness: number): ReliefCanvases {
-  const height = fieldOf(SIZE, SIZE, (ctx, w, h) => {
-    const rowH = h / PLANK_ROWS;
-    eachPlank(plankLayout(w, h, seed), w, (p, x) => {
-      woodGrain(ctx, x, p.y, p.len, rowH, shade('#c4c4c4', p.tone * 0.06), '#6a6a6a', rng(p.seed));
-      // 모서리 면취(완만한 경사) → 줄눈(깊은 홈)
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(x, p.y, p.len, 3);
-      ctx.fillRect(x, p.y + rowH - 1.5, p.len, 1.5);
-      ctx.fillRect(x + p.len - 2, p.y, 3, rowH);
-      ctx.fillStyle = '#141414';
-      ctx.fillRect(x, p.y, p.len, 1.4);
-      ctx.fillRect(x + p.len - 1.2, p.y, 1.2, rowH);
-    });
-  });
-  const smudge = fbm(SIZE, 5, 3, seed + 9);
-  const rough = fieldOf(SIZE, SIZE, (ctx, w, h) => {
-    const rowH = h / PLANK_ROWS;
-    eachPlank(plankLayout(w, h, seed), w, (p, x) => {
-      const g = Math.round(255 * Math.min(0.95, Math.max(0.2, roughness - 0.1 + p.gloss * 0.2)));
-      ctx.fillStyle = `rgb(${g},${g},${g})`;
-      ctx.fillRect(x, p.y, p.len, rowH);
-      ctx.fillStyle = '#f2f2f2';
-      ctx.fillRect(x, p.y, p.len, 1.4);
-      ctx.fillRect(x + p.len - 1.2, p.y, 1.2, rowH);
-    });
-  });
-  for (let i = 0; i < rough.length; i++) rough[i] += (smudge[i] - 0.5) * 0.12 + (0.72 - height[i]) * 0.25;
-  // 결 방향(가로)은 텍스처가 2배로 늘어나 있으므로 기울기도 절반
-  return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 1.1, 2.2), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
-}
-
-/** 포세린 타일: 600각 격자 줄눈 + 미세 석재 질감 */
-function drawTile(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, accent: string, seed: number) {
-  const rand = rng(seed);
-  const half = w / 2;
-  for (let ty = 0; ty < 2; ty++) {
-    for (let tx = 0; tx < 2; tx++) {
-      ctx.fillStyle = shade(base, (rand() - 0.5) * 0.04);
-      ctx.fillRect(tx * half, ty * half, half, half);
-    }
-  }
-  // 은은한 구름 무늬
-  for (let i = 0; i < 380; i++) {
-    const r = 6 + rand() * 30;
-    const x = rand() * w;
-    const y = rand() * h;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const c = rand() > 0.5 ? '255,255,255' : '120,124,130';
-    g.addColorStop(0, `rgba(${c},0.07)`);
-    g.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  speckle(ctx, w, h, rand, 14000, ['#ffffff', shade(base, -0.25)], [0.04, 0.12]);
-  // 줄눈: 어두운 홈 + 양옆 밝은 모서리
-  for (const p of [0, half]) {
-    ctx.fillStyle = accent;
-    ctx.fillRect(p - 2, 0, 4, h);
-    ctx.fillRect(0, p - 2, w, 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(p + 2, 0, 1.5, h);
-    ctx.fillRect(0, p + 2, w, 1.5);
-  }
-  // 반복 경계(오른쪽·아래)의 반쪽 줄눈
-  ctx.fillStyle = accent;
-  ctx.fillRect(w - 2, 0, 2, h);
-  ctx.fillRect(0, h - 2, w, 2);
-}
-
-/** 타일 노멀·거칠기: 줄눈은 낮고 거칠게, 타일 면은 은은한 반광 */
-function tileRelief(key: string, seed: number, roughness: number): ReliefCanvases {
-  const half = SIZE / 2;
-  const wave = fbm(SIZE, 4, 3, seed + 3);
-  const height = new Float32Array(SIZE * SIZE);
-  const rough = new Float32Array(SIZE * SIZE);
-  for (let y = 0, i = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++, i++) {
-      const edge = Math.min(x % half, half - (x % half), y % half, half - (y % half));
-      const k = Math.min(1, Math.max(0, (edge - 1) / 2.5));
-      height[i] = k * 0.9 + wave[i] * 0.1;
-      rough[i] = k > 0.5 ? roughness + (wave[i] - 0.5) * 0.16 : 0.92;
-    }
-  }
-  return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 1.6, 1.6), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
-}
-
 /** 평직(plain weave) 높이: 가로·세로 실이 번갈아 위로 올라오는 둥근 실 단면 */
-function weaveField(size: number, cell: number, seed: number): Field {
+export function weaveField(size: number, cell: number, seed: number): Field {
   const f = new Float32Array(size * size);
   const slub = anisoNoise(size, 6, 48, seed);
   const slub2 = anisoNoise(size, 48, 6, seed + 1);
@@ -362,7 +213,7 @@ function weaveField(size: number, cell: number, seed: number): Field {
 }
 
 /** 직조 색: 실 사이 골은 살짝 어둡게 + 보풀 */
-function drawWeave(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, seed: number, cell: number) {
+export function drawWeave(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, seed: number, cell: number) {
   const f = weaveField(w, cell, seed);
   const mottled = fbm(w, 4, 3, seed + 5);
   paintTone(ctx, w, h, base, (i) => 0.84 + f[i] * 0.2 + (mottled[i] - 0.5) * 0.08);
@@ -370,7 +221,7 @@ function drawWeave(ctx: CanvasRenderingContext2D, w: number, h: number, base: st
 }
 
 /** 패브릭 노멀·거칠기: 직조 범프 + (침구) 천이 흐르며 생기는 완만한 구김. 거칠기 0.9 이상으로 광택 제거 */
-function weaveRelief(key: string, seed: number, cell: number, bump: number, wrinkle = 0): ReliefCanvases {
+export function weaveRelief(key: string, seed: number, cell: number, bump: number, wrinkle = 0): ReliefCanvases {
   const f = weaveField(SIZE, cell, seed);
   const height = new Float32Array(f.length);
   const rough = new Float32Array(f.length);
@@ -381,65 +232,6 @@ function weaveRelief(key: string, seed: number, cell: number, bump: number, wrin
     rough[i] = 0.99 - f[i] * 0.07;
   }
   return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 1, 1), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
-}
-
-/** 바닥 전체 카펫 (아이보리 러그 프리셋) */
-function drawCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, base: string, accent: string, seed: number) {
-  drawWeave(ctx, w, h, base, seed, 8);
-  speckle(ctx, w, h, rng(seed + 1), 9000, [accent, shade(base, 0.3)], [0.05, 0.14], 1.5);
-}
-
-/** 도장·회벽: 흙손 자국의 완만한 굴곡 + 롤러 도장의 잔 요철 */
-const plasterField = (seed: number) => {
-  const trowel = fbm(SIZE, 5, 3, seed);
-  const grit = fbm(SIZE, 90, 2, seed + 7);
-  const f = new Float32Array(SIZE * SIZE);
-  for (let i = 0; i < f.length; i++) f[i] = trowel[i] * 0.8 + grit[i] * 0.2;
-  return f;
-};
-
-/** 패브릭 벽지: 굵기가 고르지 않은 가로·세로 실의 엠보싱 */
-const linenField = (seed: number) => {
-  const a = anisoNoise(SIZE, 170, 10, seed);
-  const b = anisoNoise(SIZE, 10, 170, seed + 3);
-  const f = new Float32Array(SIZE * SIZE);
-  for (let i = 0; i < f.length; i++) f[i] = a[i] * 0.5 + b[i] * 0.5;
-  return f;
-};
-
-/** 템바보드: 폭 3cm 반원 슬랫. -1~1 로 정규화한 슬랫 안 위치에서 높이(0~1) */
-const SLATS = 16;
-const slatProfile = (x: number) => {
-  const pitch = SIZE / SLATS;
-  const t = ((((x % pitch) + 0.5) / pitch) * 2 - 1) / 0.92;
-  return Math.abs(t) >= 1 ? 0 : 0.18 + 0.82 * Math.sqrt(1 - t * t);
-};
-
-/** 템바보드 색: 슬랫별 나무색 차이 + 세로 결 + 슬랫 사이 골의 깊은 그늘(AO) */
-function drawTambour(ctx: CanvasRenderingContext2D, w: number, h: number, color: string) {
-  const rand = rng(99);
-  const tones = Array.from({ length: SLATS }, () => (rand() - 0.5) * 0.16);
-  const grain = anisoNoise(w, 128, 3, 17);
-  const fine = anisoNoise(w, 250, 8, 18);
-  paintTone(ctx, w, h, color, (i, x) => {
-    const p = slatProfile(x);
-    const ao = 0.22 + 0.78 * Math.min(1, Math.pow(p, 0.8) * 1.12);
-    return ao * (1.06 + tones[Math.floor((x / w) * SLATS)] + (grain[i] - 0.5) * 0.22 + (fine[i] - 0.5) * 0.16);
-  });
-}
-
-function tambourRelief(key: string): ReliefCanvases {
-  const grain = anisoNoise(SIZE, 128, 3, 17);
-  const height = new Float32Array(SIZE * SIZE);
-  const rough = new Float32Array(SIZE * SIZE);
-  for (let y = 0, i = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++, i++) {
-      const p = slatProfile(x);
-      height[i] = p + grain[i] * 0.03;
-      rough[i] = p < 0.3 ? 0.95 : 0.5 + (grain[i] - 0.5) * 0.25;
-    }
-  }
-  return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 9, 1), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
 }
 
 /** 가구용 원목 무늬목 (흰 바탕에 결만 그려 재질 색으로 물들임) */
@@ -582,6 +374,33 @@ function drawRug(ctx: CanvasRenderingContext2D, w: number, h: number, base: stri
   }
 }
 
+/** 직접 놓는 러그의 무채색 무늬 (재질 색을 곱해 씀). 크기를 조절할 때마다 새로 그리므로 캐시에 쌓지 않음 */
+export function drawRugPattern(wCm: number, hCm: number, round: boolean): HTMLCanvasElement {
+  const px = Math.min(3, SIZE / Math.max(wCm, hCm));
+  const canvas = document.createElement('canvas');
+  const w = (canvas.width = Math.max(32, Math.round(wCm * px)));
+  const h = (canvas.height = Math.max(32, Math.round(hCm * px)));
+  const ctx = canvas.getContext('2d', CPU_CANVAS);
+  if (!ctx) return canvas;
+  if (!round) {
+    drawRug(ctx, w, h, '#f4f4f4', '#a29d96', px);
+    return canvas;
+  }
+  ctx.fillStyle = '#f4f4f4';
+  ctx.fillRect(0, 0, w, h);
+  speckle(ctx, w, h, rng(31), Math.round((w * h) / 10), ['#ffffff', '#9e9e9e'], [0.04, 0.14]);
+  ctx.strokeStyle = '#a29d96';
+  for (const [inset, width, alpha] of [[7, 2.5, 0.85], [11, 0.9, 0.5]]) {
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width * px;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w / 2 - inset * px, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  return canvas;
+}
+
 /** 미니멀 포스터 아트 (기하 도형) */
 function drawPoster(ctx: CanvasRenderingContext2D, w: number, h: number, variant: number) {
   const palettes = [
@@ -682,49 +501,41 @@ function drawEdgeFade(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillRect(0, 0, w, h);
 }
 
-/* ---------- 공개 API ---------- */
-
-/** 프리셋별로 항상 같은 객체를 돌려줘 텍스처가 매 렌더마다 재생성되지 않게 함 */
-export function floorTexture(p: FloorPreset): TextureSpec {
-  const seed = seedOf(p.id);
-  const size: [number, number] = [SIZE, SIZE];
-  switch (p.pattern) {
-    case 'planks':
-      return makeSpec(p.id, size, PLANK_TILE, (c, w, h) => drawPlanks(c, w, h, p.base, p.accent, seed), () => plankRelief(p.id, seed, p.roughness));
-    case 'tile':
-      return makeSpec(p.id, size, [1.2, 1.2], (c, w, h) => drawTile(c, w, h, p.base, p.accent, seed), () => tileRelief(p.id, seed, p.roughness));
-    case 'carpet':
-      return makeSpec(p.id, size, [0.5, 0.5], (c, w, h) => drawCarpet(c, w, h, p.base, p.accent, seed), () => weaveRelief(p.id, seed, 8, 3.2));
+/** 거울면: 위는 밝은 벽, 아래는 바닥이 비친 듯한 옅은 명암 + 비스듬한 빛줄기 */
+function drawMirror(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const g = ctx.createLinearGradient(0, 0, w * 0.25, h);
+  g.addColorStop(0, '#f3f7f9');
+  g.addColorStop(0.5, '#dde5e9');
+  g.addColorStop(0.78, '#c3c9ca');
+  g.addColorStop(1, '#b9ad9c');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  // 가운데를 지나는 빛줄기: 작은 화장대 거울에도 한 줄은 걸림
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-0.62);
+  for (const [y, width, alpha] of [[-h * 0.24, h * 0.07, 0.4], [-h * 0.03, h * 0.045, 0.5], [h * 0.03, h * 0.014, 0.42], [h * 0.25, h * 0.06, 0.3]]) {
+    const band = ctx.createLinearGradient(0, y - width / 2, 0, y + width / 2);
+    band.addColorStop(0, 'rgba(255,255,255,0)');
+    band.addColorStop(0.22, `rgba(255,255,255,${alpha})`);
+    band.addColorStop(0.78, `rgba(255,255,255,${alpha})`);
+    band.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(-h, y - width / 2, h * 2, width);
   }
 }
 
-/** 포인트월 전용 무늬 (템바보드). 단색 포인트월은 null → 벽 공통 마감을 색만 바꿔 사용 */
-export function accentWallTexture(p: WallPreset): TextureSpec | null {
-  const accent = p.accent;
-  if (accent?.pattern !== 'tambour') return null;
-  return makeSpec(p.id, [SIZE, SIZE], [0.48, 1.2], (c, w, h) => drawTambour(c, w, h, accent.color), () => tambourRelief(p.id));
+/** 가운데가 진하고 가장자리로 사라지는 둥근 점 (알파맵: 액자 둘레 그림자) */
+function drawSoftSpot(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  for (let i = 0; i <= 8; i++) {
+    const v = Math.round(255 * (0.5 + 0.5 * Math.cos((Math.PI * i) / 8)));
+    g.addColorStop(i / 8, `rgb(${v},${v},${v})`);
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
 }
 
-/** 벽 공통 마감 (흰 바탕 → 재질 색으로 물들임): 도장 회벽 / 패브릭 벽지 */
-export function wallTexture(finish: WallPreset['finish'] = 'plaster'): TextureSpec {
-  const linen = finish === 'linen';
-  const field = () => (linen ? linenField(37) : plasterField(53));
-  return makeSpec(
-    `wall-${finish}`,
-    [SIZE, SIZE],
-    linen ? [0.7, 0.7] : [1.3, 1.3],
-    (c, w, h) => {
-      const f = field();
-      paintTone(c, w, h, '#ffffff', (i) => (linen ? 0.88 + f[i] * 0.2 : 0.95 + f[i] * 0.08));
-    },
-    () => {
-      const f = field();
-      const rough = f.map((v) => 0.98 - v * (linen ? 0.12 : 0.16));
-      const k = linen ? 1.6 : 1.9;
-      return { normal: normalCanvas(`wall-${finish}-n`, SIZE, SIZE, f, k, k), rough: grayCanvas(`wall-${finish}-r`, SIZE, SIZE, rough) };
-    },
-  );
-}
+/* ---------- 공개 API ---------- */
 
 export const veneerTexture = () => makeSpec('veneer', [SIZE, SIZE], [0.9, 0.9], drawVeneer, () => veneerRelief('veneer'));
 /** 의자·쿠션·헤드보드용 촘촘한 직조 (실 간격 약 3mm) */
@@ -741,6 +552,8 @@ export const skyTexture = (night: boolean) => makeSpec(`sky-${night ? 'night' : 
 export const screenTexture = () => makeSpec('screen', [320, 200], [1, 1], drawScreen);
 export const lampShadeTexture = () => makeSpec('lamp-shade', [8, 64], [1, 1], drawLampShade);
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);
+export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);
+export const softSpotTexture = () => makeSpec('soft-spot', [64, 64], [1, 1], drawSoftSpot);
 export const posterTexture = (variant: number) =>
   makeSpec(`poster-${variant % 3}`, [240, 300], [1, 1], (c, w, h) => drawPoster(c, w, h, variant));
 
@@ -750,15 +563,6 @@ export function rugTexture(wCm: number, hCm: number, base: string, band: string)
   const w = Math.max(32, Math.round(wCm * pxPerCm));
   const h = Math.max(32, Math.round(hCm * pxPerCm));
   return makeSpec(`rug-${w}x${h}-${base}-${band}`, [w, h], [1, 1], (c, cw, ch) => drawRug(c, cw, ch, base, band, pxPerCm));
-}
-
-/** UI 스와치용 data URL (캔버스 그대로 재사용) */
-export function textureDataUrl(s: TextureSpec): string {
-  const hit = urlCache.get(s.key);
-  if (hit) return hit;
-  const url = s.canvas.toDataURL('image/png');
-  urlCache.set(s.key, url);
-  return url;
 }
 
 interface Upload {

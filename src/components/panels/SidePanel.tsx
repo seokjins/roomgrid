@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import { FrameInspector } from '../editor2d/FrameInspector';
 import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { OpeningInspector } from '../editor2d/OpeningInspector';
 import { Palette } from '../editor2d/Palette';
@@ -107,7 +108,7 @@ export function MobileDrawer() {
         ))}
       </div>
       <div role="tabpanel" id="mobile-drawer-tabpanel" aria-labelledby={`mtab-${tab}`} className="min-h-0 flex-1 overflow-y-auto p-3">
-        {tab === 'furniture' ? <Palette gridClass="grid-cols-2 min-[360px]:grid-cols-3 min-[600px]:grid-cols-6" /> : <InteriorSearch />}
+        {tab === 'furniture' ? <Palette gridClass="grid-cols-2 min-[360px]:grid-cols-3 min-[600px]:grid-cols-6" /> : <InteriorSearch wide />}
       </div>
     </div>
   );
@@ -204,6 +205,7 @@ export function SidePanel() {
           {/* 선택한 가구·문·창문 편집 (태블릿·데스크톱). 휴대폰과 서랍을 접었을 때는 화면 하단 시트로 표시 */}
           <FurnitureInspector variant="panel" className="hidden sm:block" />
           <OpeningInspector variant="panel" className="hidden sm:block" />
+          <FrameInspector variant="panel" className="hidden sm:block" />
         </>
       )}
     </aside>

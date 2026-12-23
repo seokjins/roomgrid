@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
+import { FrameInspector } from './components/editor2d/FrameInspector';
 import { FurnitureInspector } from './components/editor2d/FurnitureInspector';
 import { HistoryControls } from './components/editor2d/HistoryControls';
 import { MobileSelectionBar } from './components/editor2d/MobileSelectionBar';
@@ -140,6 +141,7 @@ export default function App() {
         <>
           <FurnitureInspector variant="sheet" className={sheetClass} />
           <OpeningInspector variant="sheet" className={sheetClass} />
+          <FrameInspector variant="sheet" className={sheetClass} />
         </>
       )}
       <DiagnosticsBar />

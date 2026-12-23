@@ -1,4 +1,5 @@
 import type { Facing, Furniture, Opening, Rect, Room } from '../types/layout';
+import { footprintParts, rectGap } from './footprints';
 import { footprint, wallFrame } from './geometry';
 import { WALL_PLAN_LABEL } from './openings';
 import { FACING_LABEL, wallFacing } from './sun';
@@ -7,11 +8,12 @@ import { FACING_LABEL, wallFacing } from './sun';
  * 환경 코칭 (순수 함수, 외부 API 미사용).
  * - 책상: 창문을 정면으로 보거나 창을 등지면(역광·화면 반사) 직사광선 눈부심 경고
  * - 침대: 헤드가 창문 바로 아래 붙어 있으면 외풍·아침 햇빛 경고
+ * - 냉장고: 침대(매트리스·소파베드 포함)와 80cm 이내면 컴프레서 소음 경고
  */
 
 export interface Coaching {
   id: string;
-  kind: 'glare' | 'draft';
+  kind: 'glare' | 'draft' | 'noise';
   ids: string[];
   title: string;
   tip: string;
@@ -50,6 +52,9 @@ function distanceToWall(rect: Rect, wall: Opening['wall'], room: Room) {
   }
 }
 
+/** 냉장고 소음이 잠자리에 거슬리기 시작하는 거리 (cm) */
+const NOISE_RANGE = 80;
+
 /** 창 방위별 직사광이 드는 시간대 (북향은 직사광 거의 없음) */
 const GLARE_WHEN: Record<Facing, string | null> = { E: '오전', S: '한낮', W: '오후', N: null };
 /** 침대 헤드 쪽 창 방위별 수면 방해 요인 */
@@ -68,7 +73,9 @@ export function getCoaching(room: Room, openings: Opening[], furniture: Furnitur
   const result = new Map<string, Coaching>();
 
   for (const f of furniture) {
-    if (f.type !== 'desk' && f.type !== 'bed') continue;
+    const isDesk = f.type === 'desk' || f.type === 'cornerDesk';
+    const isBed = f.type === 'bed' || f.type === 'mattress';
+    if (!isDesk && !isBed) continue;
     const rect = footprint(f);
     const heading = headingOf(f.rotation);
 
@@ -83,7 +90,7 @@ export function getCoaching(room: Room, openings: Opening[], furniture: Furnitur
       const dist = distanceToWall(rect, win.wall, room);
       const label = `${WALL_PLAN_LABEL[win.wall].replace(' 벽', '')} ${FACING_LABEL[winFacing]} 창`;
 
-      if (f.type === 'desk') {
+      if (isDesk) {
         // 북향 창은 직사광선이 거의 들지 않으므로 제외
         const when = GLARE_WHEN[winFacing];
         if (!when) continue;
@@ -109,10 +116,24 @@ export function getCoaching(room: Room, openings: Opening[], furniture: Furnitur
           kind: 'draft',
           ids: [f.id],
           title: text.title,
-          tip: `침대 헤드가 ${label} 바로 아래에 있어요. ${text.light} 수면을 방해할 수 있으니 헤드를 창이 없는 벽 쪽으로 옮겨 보세요.`,
+          tip: `${f.type === 'bed' ? '침대 헤드가' : '매트리스 머리맡이'} ${label} 바로 아래에 있어요. ${text.light} 수면을 방해할 수 있으니 헤드를 창이 없는 벽 쪽으로 옮겨 보세요.`,
         });
       }
     }
+  }
+
+  const beds = furniture.filter((f) => f.type === 'bed' || f.type === 'mattress' || f.type === 'sofabed');
+  for (const f of furniture) {
+    if (f.type !== 'fridge') continue;
+    const near = beds.map((b) => rectGap(footprintParts(f)[0], footprintParts(b)[0])).sort((a, b) => a - b)[0];
+    if (near === undefined || near > NOISE_RANGE) continue;
+    result.set(`noise:${f.id}`, {
+      id: `noise:${f.id}`,
+      kind: 'noise',
+      ids: [f.id],
+      title: '냉장고 컴프레서 소음 주의',
+      tip: `냉장고와 잠자리 사이가 ${Math.round(near)}cm예요. 컴프레서 소리가 밤에 거슬릴 수 있으니 ${NOISE_RANGE}cm보다 멀리 떼어 놓아 보세요.`,
+    });
   }
 
   return [...result.values()];

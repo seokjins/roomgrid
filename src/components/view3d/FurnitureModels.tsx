@@ -1,13 +1,16 @@
 import { memo, useEffect, useMemo } from 'react';
 import { BoxGeometry, ClampToEdgeWrapping, MeshBasicMaterial, type BufferGeometry } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { mixColor, toneColor } from '../../lib/colors';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
-import type { FurnitureType } from '../../types/layout';
+import type { FurnitureType, PlantStyle } from '../../types/layout';
+import { CATALOG_MODELS } from './CatalogModels';
 import { M } from './coords';
-import { beddingMat, ceramicMat, fabricMat, gapMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
+import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { RBox, type V3 } from './parts';
+import { Bedding, Keyboard, Monitor, Mug } from './pieces';
 import { Plant } from './Plant';
 import { SoftBox } from './soft';
 
@@ -16,17 +19,27 @@ import { SoftBox } from './soft';
  * 책상·의자에 앉은 사람은 -z 를 바라보고, 침대 머리맡은 -z.
  */
 
+interface SizeProps {
+  w: number;
+  d: number;
+  h: number;
+  /** 직접 고른 색. 없으면 종류별 기본 색. 무늬(나뭇결·직조)와 요철은 그대로 두고 색만 곱함 */
+  tint?: string;
+}
+
 interface ModelProps {
   type: FurnitureType;
   w: number;
   d: number;
   h: number;
   seed: string;
+  color?: string;
+  plantStyle?: PlantStyle;
 }
 
 /* ---------- 침대 ---------- */
-function Bed({ w, d, h }: { w: number; d: number; h: number }) {
-  const { color, accent } = FURNITURE_CATALOG.bed;
+function Bed({ w, d, h, tint }: SizeProps) {
+  const { color } = FURNITURE_CATALOG.bed;
   const wood = woodMat(color);
   const legH = 0.05;
   const top = h; // 매트리스 윗면
@@ -35,20 +48,7 @@ function Bed({ w, d, h }: { w: number; d: number; h: number }) {
   const mBottom = top - mThick;
   const frameH = Math.max(0.08, mBottom + 0.03 - legH);
   const headH = top + 0.47; // 매트리스 위로 47cm 올라오는 헤드보드
-  const mW = w - 0.05;
-  const mD = d - 0.07;
-  // 이불은 베개 아래에서 시작해 발치까지 (침대 길이에 맞춰 늘어남, 접힌 폭·늘어지는 길이는 실제 치수 유지)
-  const duvetColor = '#c3cfda';
-  const duvetStart = -d / 2 + 0.56;
-  const duvetEnd = d / 2 + 0.012;
-  const duvetLen = duvetEnd - duvetStart;
-  const drape = Math.min(0.2, mThick + 0.02);
-  const duvetW = w + 0.03;
-  const loft = 0.045;
-  const runnerDrape = Math.min(0.15, drape - 0.02);
-  // 싱글·슈퍼싱글은 베개 1개, 퀸(125cm 이상)부터 2개. 베개 자체는 실제 크기(최대 66cm)를 넘지 않음
-  const pillows = w >= 1.25 ? 2 : 1;
-  const pw = Math.min(0.66, (w - 0.14) / pillows - 0.03);
+  const panels = w >= 1.25 ? 3 : 2;
 
   return (
     <>
@@ -59,66 +59,30 @@ function Bed({ w, d, h }: { w: number; d: number; h: number }) {
       )}
       {/* 하단 프레임 + 매트리스가 얹히는 안쪽 턱 그늘 */}
       <RBox args={[w, frameH, d]} radius={0.024} position={[0, legH + frameH / 2, 0]} material={wood} />
-      <RBox args={[mW + 0.012, 0.012, mD + 0.012]} radius={0.004} position={[0, legH + frameH + 0.002, 0.02]} material={gapMat()} />
+      <RBox args={[w - 0.038, 0.012, d - 0.058]} radius={0.004} position={[0, legH + frameH + 0.002, 0.02]} material={gapMat()} />
       {/* 원목 헤드보드 + 세로로 나뉜 패브릭 쿠션 패널 */}
       <RBox args={[w + 0.03, headH, 0.05]} radius={0.022} position={[0, headH / 2, -d / 2 + 0.025]} material={wood} />
-      {Array.from({ length: pillows + 1 }, (_, i) => {
-        const cw = (w - 0.08) / (pillows + 1);
+      {Array.from({ length: panels }, (_, i) => {
+        const cw = (w - 0.08) / panels;
         return (
           <SoftBox
             key={i}
             args={[cw - 0.006, 0.4, 0.05]}
             radius={0.024}
             position={[-(w - 0.08) / 2 + cw * (i + 0.5), top + 0.21, -d / 2 + 0.07]}
-            material={fabricMat('#d9cfbf')}
+            material={fabricMat(tint ? mixColor(tint, '#d9cfbf', 0.6) : '#d9cfbf')}
           />
         );
       })}
-      {/* 둥근 매트리스 + 둘레 파이핑 */}
-      <SoftBox args={[mW, mThick, mD]} radius={0.055} puff={0.006} position={[0, mBottom + mThick / 2, 0.02]} material={beddingMat(accent)} />
-      {[0.028, mThick - 0.028].map((y) => (
-        <RBox key={y} args={[mW + 0.006, 0.008, mD + 0.006]} radius={0.0035} position={[0, mBottom + y, 0.02]} material={beddingMat('#e3ddd2')} castShadow={false} />
-      ))}
-      {/* 베개: 가운데가 볼록하고 네 귀가 얇은 솜 베개 */}
-      {Array.from({ length: pillows }, (_, i) => {
-        const side = pillows === 1 ? 0 : i === 0 ? -1 : 1;
-        return (
-          <SoftBox
-            key={i}
-            args={[pw, 0.17, 0.42]}
-            radius={0.06}
-            pillow
-            wrinkle={0.005}
-            seed={i * 2.7 + 1}
-            position={[side * (pw / 2 + 0.02), top + 0.075, -d / 2 + 0.31]}
-            rotation={[0.2, side * -0.04, 0]}
-            material={beddingMat('#fbfaf6')}
-          />
-        );
-      })}
-      {/* 이불: 매트리스를 감싸며 양옆·발치로 늘어지고, 끝단은 잔잔하게 물결침 */}
-      <SoftBox
-        args={[duvetW, drape + loft, duvetLen]}
-        radius={0.05}
-        puff={0.018}
-        wrinkle={0.011}
-        drape={0.009}
-        seed={2.4}
-        position={[0, top + loft - (drape + loft) / 2, (duvetStart + duvetEnd) / 2]}
-        material={beddingMat(duvetColor)}
-      />
-      {/* 머리맡에서 한 번 접어 넘긴 이불 안감 (두 겹) */}
-      <SoftBox args={[duvetW + 0.012, drape * 0.8 + loft, 0.3]} radius={0.03} wrinkle={0.007} drape={0.008} seed={5.1} position={[0, top + loft + 0.012 - (drape * 0.8 + loft) / 2, duvetStart + 0.13]} material={beddingMat('#f4f1ea')} />
-      <SoftBox args={[duvetW - 0.03, 0.03, 0.17]} radius={0.014} puff={0.006} wrinkle={0.006} seed={7.7} position={[0, top + loft + 0.014, duvetStart + 0.075]} material={beddingMat('#f4f1ea')} />
-      {/* 발치 블랭킷(러너) */}
-      <SoftBox args={[duvetW + 0.018, runnerDrape + loft + 0.02, 0.4]} radius={0.03} puff={0.01} wrinkle={0.008} drape={0.008} seed={3.6} position={[0, top + loft + 0.02 - (runnerDrape + loft + 0.02) / 2, d / 2 - 0.36]} material={fabricMat('#bd8256')} />
+      <Bedding w={w} d={d} top={top} thick={mThick} duvet={tint} runner />
     </>
   );
 }
 
 /* ---------- 책상 ---------- */
-function Desk({ w, d, h }: { w: number; d: number; h: number }) {
-  const { color, accent } = FURNITURE_CATALOG.desk;
+function Desk({ w, d, h, tint }: SizeProps) {
+  const { accent, color: base } = FURNITURE_CATALOG.desk;
+  const color = tint ?? base;
   const frame = metalMat(accent);
   const topT = 0.03;
   const legH = h - topT;
@@ -154,22 +118,8 @@ function Desk({ w, d, h }: { w: number; d: number; h: number }) {
 
       {monitor && (
         <>
-          {/* 모니터: 받침 + 목 + 얇은 베젤 화면 */}
-          <group position={[0, y0, -d / 2 + 0.14]}>
-            <RBox args={[0.24, 0.012, 0.17]} radius={0.005} position={[0, 0.006, 0]} material={metalMat('#2b2f36')} />
-            <RBox args={[0.045, 0.2, 0.025]} radius={0.008} position={[0, 0.11, -0.04]} material={metalMat('#2b2f36')} />
-            <group position={[0, 0.2 + monW * 0.29, -0.025]} rotation={[-0.06, 0, 0]}>
-              <RBox args={[monW, monW * 0.58, 0.022]} radius={0.006} material={plasticMat('#1f2328', 0.45)} />
-              <mesh position={[0, 0.006, 0.0115]} material={screenMat()}>
-                <planeGeometry args={[monW - 0.02, monW * 0.58 - 0.03]} />
-              </mesh>
-            </group>
-          </group>
-          {/* 키보드 */}
-          <RBox args={[0.44, 0.02, 0.14]} radius={0.006} position={[-0.04, y0 + 0.01, 0.08]} material={plasticMat('#2b2f36', 0.6)} />
-          <mesh position={[-0.04, y0 + 0.0205, 0.08]} material={plasticMat('#4b5563', 0.7)} receiveShadow>
-            <boxGeometry args={[0.41, 0.002, 0.11]} />
-          </mesh>
+          <Monitor w={monW} position={[0, y0, -d / 2 + 0.14]} />
+          <Keyboard position={[-0.04, y0, 0.08]} />
         </>
       )}
 
@@ -198,20 +148,7 @@ function Desk({ w, d, h }: { w: number; d: number; h: number }) {
           <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[padX + 0.03, y0 + 0.017, 0.07]} material={plasticMat('#e5e7eb', 0.35)} />
         </>
       )}
-      {/* 커피 머그 */}
-      {showMug && (
-        <group position={[w / 2 - 0.09, y0, -0.13]}>
-          <mesh position={[0, 0.048, 0]} material={ceramicMat('#ece6dc')} castShadow receiveShadow>
-            <cylinderGeometry args={[0.04, 0.037, 0.095, 28]} />
-          </mesh>
-          <mesh position={[0, 0.0957, 0]} rotation={[-Math.PI / 2, 0, 0]} material={paintMat('#3b2416', 0.25)}>
-            <circleGeometry args={[0.034, 24]} />
-          </mesh>
-          <mesh position={[0.046, 0.05, 0]} material={ceramicMat('#ece6dc')} castShadow>
-            <torusGeometry args={[0.022, 0.006, 10, 20]} />
-          </mesh>
-        </group>
-      )}
+      {showMug && <Mug position={[w / 2 - 0.09, y0, -0.13]} />}
       {/* 연필꽂이 */}
       {showCup && (
         <group position={[w / 2 - 0.08, y0, -d / 2 + 0.08]}>
@@ -267,8 +204,9 @@ function useCurvedPanel(w: number, h: number, t: number, bend: number, lumbar: n
 }
 
 /* ---------- 의자 ---------- */
-function Chair({ w, d, h }: { w: number; d: number; h: number }) {
-  const { color, accent } = FURNITURE_CATALOG.chair;
+function Chair({ w, d, h, tint }: SizeProps) {
+  const { accent } = FURNITURE_CATALOG.chair;
+  const color = tint ?? FURNITURE_CATALOG.chair.color;
   const base = metalMat('#33383f');
   const reach = Math.min(w, d) / 2 - 0.015;
   // 의자가 커져도 좌판·등받이는 사람 체형 크기(폭 56·깊이 52cm)를 넘지 않고, 다리(5발)만 넓어짐
@@ -329,9 +267,10 @@ function Chair({ w, d, h }: { w: number; d: number; h: number }) {
 }
 
 /* ---------- 옷장 (슬라이딩 도어) ---------- */
-function Wardrobe({ w, d, h }: { w: number; d: number; h: number }) {
+function Wardrobe({ w, d, h, tint }: SizeProps) {
   const { color, accent } = FURNITURE_CATALOG.wardrobe;
-  const body = paintMat(color, 0.5);
+  const body = boardMat(tint ?? color, 0.5, true);
+  const trim = boardMat(tint ? toneColor(tint, 0.14) : '#f1ece4', 0.45);
   const groove = paintMat('#7d776e', 0.8);
   const rail = metalMat('#b9bcc1');
   const front = d / 2 - 0.04;
@@ -355,15 +294,15 @@ function Wardrobe({ w, d, h }: { w: number; d: number; h: number }) {
 
   return (
     <>
-      <RBox args={[w - 0.03, plinth, d - 0.09]} radius={0.004} position={[0, plinth / 2, -0.035]} material={paintMat('#8b857c', 0.8)} />
+      <RBox args={[w - 0.03, plinth, d - 0.09]} radius={0.004} position={[0, plinth / 2, -0.035]} material={paintMat(tint ? toneColor(tint, -0.4) : '#8b857c', 0.8)} />
       <RBox args={[w, h - plinth - 0.03, d - 0.04]} radius={0.01} position={[0, plinth + (h - plinth - 0.03) / 2, -0.02]} material={body} />
       {/* 문짝 뒤 어두운 안쪽 면: 문과 문, 문과 몸통 사이 틈새가 그늘로 보임 */}
       <mesh position={[0, doorBottom + dh / 2, front + 0.0012]} material={gapMat()}>
         <planeGeometry args={[w - 0.012, dh + 0.012]} />
       </mesh>
       {/* 상단 몰딩 */}
-      <RBox args={[w + 0.03, 0.04, d + 0.005]} radius={0.01} position={[0, h - 0.02, 0]} material={paintMat('#f1ece4', 0.45)} />
-      <RBox args={[w + 0.012, 0.016, d - 0.012]} radius={0.005} position={[0, h - 0.048, -0.004]} material={paintMat('#f1ece4', 0.45)} />
+      <RBox args={[w + 0.03, 0.04, d + 0.005]} radius={0.01} position={[0, h - 0.02, 0]} material={trim} />
+      <RBox args={[w + 0.012, 0.016, d - 0.012]} radius={0.005} position={[0, h - 0.048, -0.004]} material={trim} />
       {/* 위·아래 슬라이딩 레일 (두 줄 홈) — 여닫이 1문에는 없음 */}
       {sliding && [doorBottom - 0.012, doorBottom + dh + 0.012].map((y) => (
         <group key={y}>
@@ -402,8 +341,9 @@ function Wardrobe({ w, d, h }: { w: number; d: number; h: number }) {
 }
 
 /* ---------- 협탁 ---------- */
-function Nightstand({ w, d, h }: { w: number; d: number; h: number }) {
-  const { color, accent } = FURNITURE_CATALOG.nightstand;
+function Nightstand({ w, d, h, tint }: SizeProps) {
+  const color = tint ?? FURNITURE_CATALOG.nightstand.color;
+  const accent = tint ? toneColor(tint, 0.3) : FURNITURE_CATALOG.nightstand.accent;
   const legH = 0.08;
   const topT = 0.022;
   const bodyH = h - legH - topT;
@@ -461,8 +401,8 @@ interface DecoPiece {
 }
 
 /* ---------- 책장 ---------- */
-function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: string }) {
-  const { color } = FURNITURE_CATALOG.bookshelf;
+function Bookshelf({ w, d, h, tint, seed }: SizeProps & { seed: string }) {
+  const color = tint ?? FURNITURE_CATALOG.bookshelf.color;
   const side = 0.022;
   const shelfT = 0.022;
   const baseH = 0.06;
@@ -540,8 +480,8 @@ function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: s
         <RBox key={s} args={[side, h, d]} radius={0.006} position={[s * (w / 2 - side / 2), h / 2, 0]} material={wood} />
       ))}
       <RBox args={[w, topT, d]} radius={0.008} position={[0, h - topT / 2, 0]} material={woodMat(color)} />
-      <RBox args={[innerW, baseH, d - 0.03]} radius={0.004} position={[0, baseH / 2, -0.012]} material={woodMat('#b39d7d')} />
-      <RBox args={[innerW, h - baseH - topT, 0.008]} radius={0.003} position={[0, baseH + (h - baseH - topT) / 2, -d / 2 + 0.004]} material={woodMat('#c9b593', true)} />
+      <RBox args={[innerW, baseH, d - 0.03]} radius={0.004} position={[0, baseH / 2, -0.012]} material={woodMat(tint ? toneColor(tint, -0.18) : '#b39d7d')} />
+      <RBox args={[innerW, h - baseH - topT, 0.008]} radius={0.003} position={[0, baseH + (h - baseH - topT) / 2, -d / 2 + 0.004]} material={woodMat(tint ? toneColor(tint, -0.08) : '#c9b593', true)} />
       {Array.from({ length: gaps }, (_, k) => (
         <RBox key={k} args={[innerW, shelfT, d - 0.012]} radius={0.005} position={[0, baseH + k * gap + shelfT / 2, 0.004]} material={woodMat(color)} />
       ))}
@@ -595,24 +535,29 @@ function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: s
   );
 }
 
-/** 타입별 모델. 크기·종류가 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
-export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed }: ModelProps) {
-  return <Merged>{modelOf(type, M(w), M(d), M(h), seed)}</Merged>;
+/** 타입별 모델. 종류·크기·색이 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
+export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle }: ModelProps) {
+  const size = { w: M(w), d: M(d), h: M(h), tint: color };
+  return <Merged>{modelOf(type, size, seed, plantStyle)}</Merged>;
 });
 
-function modelOf(type: FurnitureType, w: number, d: number, h: number, seed: string) {
+function modelOf(type: FurnitureType, size: SizeProps, seed: string, plantStyle?: PlantStyle) {
   switch (type) {
     case 'bed':
-      return <Bed w={w} d={d} h={h} />;
+      return <Bed {...size} />;
     case 'desk':
-      return <Desk w={w} d={d} h={h} />;
+      return <Desk {...size} />;
     case 'chair':
-      return <Chair w={w} d={d} h={h} />;
+      return <Chair {...size} />;
     case 'wardrobe':
-      return <Wardrobe w={w} d={d} h={h} />;
+      return <Wardrobe {...size} />;
     case 'nightstand':
-      return <Nightstand w={w} d={d} h={h} />;
+      return <Nightstand {...size} />;
     case 'bookshelf':
-      return <Bookshelf w={w} d={d} h={h} seed={seed} />;
+      return <Bookshelf {...size} seed={seed} />;
+    default: {
+      const Model = CATALOG_MODELS[type];
+      return <Model {...size} plantStyle={plantStyle} />;
+    }
   }
 }

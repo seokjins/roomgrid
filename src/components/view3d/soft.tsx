@@ -240,16 +240,16 @@ export function SoftBox({ args: [w, h, d], material, position, rotation, radius,
 }
 
 /**
- * UV 가 미터 단위인 평면 (u0, v0 = 시작 위치 m).
+ * UV 가 미터 단위인 평면 (u0, v0 = 시작 위치 m, stretch = 가로 무늬를 늘이고 줄이는 배율).
  * 문·창 구멍으로 나뉜 벽 조각들이 텍스처 하나를 함께 쓰면서도 무늬가 끊기지 않고 이어진다.
  */
-export function useMeterPlane(w: number, h: number, u0 = 0, v0 = 0): BufferGeometry {
+export function useMeterPlane(w: number, h: number, u0 = 0, v0 = 0, stretch = 1): BufferGeometry {
   const geo = useMemo(() => {
     const g = new PlaneGeometry(Math.max(w, 0.0001), Math.max(h, 0.0001));
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * w, v0 + uv.getY(i) * h);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * w * stretch, v0 + uv.getY(i) * h);
     return g;
-  }, [w, h, u0, v0]);
+  }, [w, h, u0, v0, stretch]);
   useEffect(() => () => geo.dispose(), [geo]);
   return geo;
 }

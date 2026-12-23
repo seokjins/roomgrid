@@ -1,6 +1,33 @@
 /** 모든 2D 좌표/치수 단위는 cm. 방 원점은 좌상단(북서쪽 모서리), x→동쪽, y→남쪽. */
 
-export type FurnitureType = 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf';
+export type FurnitureType =
+  | 'bed'
+  | 'desk'
+  | 'chair'
+  | 'wardrobe'
+  | 'nightstand'
+  | 'bookshelf'
+  | 'mattress'
+  | 'sofabed'
+  | 'cornerDesk'
+  | 'trolley'
+  | 'hanger'
+  | 'drawers'
+  | 'sofa'
+  | 'cafeTable'
+  | 'floorTable'
+  | 'tvStand'
+  | 'fridge'
+  | 'microwaveRack'
+  | 'vanity'
+  | 'mirror'
+  | 'dryingRack'
+  | 'floorLamp'
+  | 'rug'
+  | 'plant';
+
+/** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
+export type PlantStyle = 'mini' | 'medium' | 'large';
 
 export type Rotation = 0 | 90 | 180 | 270;
 
@@ -19,6 +46,10 @@ export interface Furniture {
   h: number;
   /** 시계 방향 회전 각도 */
   rotation: Rotation;
+  /** 직접 고른 색 (#rrggbb). 없으면 가구 기본 색 */
+  color?: string;
+  /** 화분 종류 (type 이 plant 일 때만). 없으면 중형 */
+  plantStyle?: PlantStyle;
 }
 
 export type Wall = 'N' | 'E' | 'S' | 'W';
@@ -55,6 +86,19 @@ export interface DoorOpening extends OpeningBase {
 
 export type Opening = WindowOpening | DoorOpening;
 
+export type ArtStyle = 'abstract' | 'botanical' | 'architecture' | 'landscape';
+
+/** 벽걸이 액자. 문·창문처럼 벽 위 위치(offset)로 다룬다 */
+export interface WallFrame extends OpeningBase {
+  /** 액자 높이 (cm) */
+  height: number;
+  /** 바닥에서 액자 아랫변까지 (cm) */
+  mountHeight: number;
+  /** 프레임 색 (#rrggbb). 없으면 매트 차콜 */
+  color?: string;
+  artStyle: ArtStyle;
+}
+
 export interface Room {
   width: number;
   depth: number;
@@ -75,12 +119,25 @@ export type OptionName = 'A' | 'B' | 'C';
  */
 export type Facing = 'S' | 'E' | 'W' | 'N';
 
+/** 포인트월: 한 면에만 다른 마감재·색 */
+export interface AccentWall {
+  wall: Wall;
+  wallId: string;
+  /** 직접 고른 색 (#rrggbb). 없으면 마감재 기본 색 */
+  color?: string;
+}
+
 /** 인테리어 서치 패널에서 고른 마감재·조명 */
 export interface InteriorSettings {
   floorId: string;
   wallId: string;
   lightId: string;
   lampOn: boolean;
+  /** 직접 고른 바닥·벽 색 (#rrggbb). 없으면 마감재 기본 색 */
+  floorColor?: string;
+  wallColor?: string;
+  /** null 이면 네 벽 동일 */
+  accentWall: AccentWall | null;
 }
 
 /** Supabase layouts.room_data 에 저장되는 JSON (interior/facing 은 이전 저장본 호환을 위해 선택 항목) */
@@ -89,7 +146,10 @@ export interface LayoutSnapshot {
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
-  interior?: InteriorSettings;
+  /** 벽걸이 액자 (이전 저장본에는 없음) */
+  wallFrames?: WallFrame[];
+  /** 색·포인트월은 이전 저장본에 없음 → normalizeInterior 가 기본값으로 채움 */
+  interior?: Partial<InteriorSettings>;
   facing?: Facing;
 }
 

@@ -22,6 +22,7 @@ import { SceneLighting } from './SceneLighting';
 import { ShaderWarmup } from './ShaderWarmup';
 import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
+import { WallFrames3D } from './WallFrames3D';
 
 /** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
 const MAX_DPR: Record<Quality, { touch: number; desktop: number }> = {
@@ -105,6 +106,7 @@ export function Scene3D() {
   const room = useLayoutStore((s) => s.room);
   const openings = useLayoutStore((s) => s.openings);
   const furniture = useLayoutStore((s) => s.furniture);
+  const wallFrames = useLayoutStore((s) => s.wallFrames);
   const selectedId = useLayoutStore((s) => s.selectedId);
   const select = useLayoutStore((s) => s.select);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
@@ -165,7 +167,8 @@ export function Scene3D() {
             onSelect={select}
             showGuides={!sheetBusy}
           />
-          <Decor room={room} openings={openings} furniture={furniture} interior={interior} />
+          <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
+          <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />
           {furniture.map((f) => (
             <Furniture3D
               key={f.id}

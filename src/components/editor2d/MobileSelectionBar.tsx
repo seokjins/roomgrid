@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { frameColor, planFill } from '../../lib/colors';
 import { OPENING_LABEL } from '../../lib/openings';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { FurnitureInspector, RotateIcon } from './FurnitureInspector';
+import { FrameInspector } from './FrameInspector';
 import { OpeningInspector } from './OpeningInspector';
 
 const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
@@ -21,21 +23,23 @@ export function MobileSelectionBar() {
   const selectedId = useLayoutStore((s) => s.selectedId);
   const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
+  const frame = useLayoutStore((s) => s.wallFrames.find((f) => f.id === s.selectedId) ?? null);
+  const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
   const rotateTap = useRotateTap(item?.id);
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
   const select = useLayoutStore((s) => s.select);
   // 펼친 대상 id: 다른 항목을 고르면 자동으로 1줄 바로 돌아감
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
 
-  if (!selectedId || (!item && !opening)) return null;
+  if (!selectedId || (!item && !opening && !frame)) return null;
   const expanded = expandedFor === selectedId;
   const toggle = () => setExpandedFor(expanded ? null : selectedId);
   const close = () => (expanded ? setExpandedFor(null) : select(null));
 
-  const name = item ? FURNITURE_CATALOG[item.type].label : OPENING_LABEL[opening!.kind];
-  const swatch = item ? FURNITURE_CATALOG[item.type].fill : KIND_COLOR[opening!.kind];
-  const dims = item ? `${item.w}×${item.d}` : `${opening!.width}×${opening!.height}`;
-  const sizeLabel = item ? '크기' : '크기/위치';
+  const name = item ? FURNITURE_CATALOG[item.type].label : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
+  const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : frameColor(frame!);
+  const dims = item ? `${item.w}×${item.d}` : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
+  const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : '편집';
 
   return (
     <section
@@ -72,10 +76,10 @@ export function MobileSelectionBar() {
         >
           {sizeLabel}
         </button>
-        {item && (
+        {(item || frame) && (
           <button
             type="button"
-            onClick={() => removeFurniture(item.id)}
+            onClick={() => (item ? removeFurniture(item.id) : removeWallFrame(frame!.id))}
             className={`${BTN} border-red-200 bg-white text-red-600 hover:bg-red-50`}
           >
             삭제
@@ -92,7 +96,7 @@ export function MobileSelectionBar() {
       </div>
       {expanded && (
         <div id="mobile-size-panel" className="max-h-[44dvh] overflow-y-auto border-t border-slate-100 px-3 pb-2 pt-2">
-          {item ? <FurnitureInspector variant="body" /> : <OpeningInspector variant="body" />}
+          {item ? <FurnitureInspector variant="body" /> : opening ? <OpeningInspector variant="body" /> : <FrameInspector variant="body" />}
         </div>
       )}
     </section>

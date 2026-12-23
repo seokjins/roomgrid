@@ -17,6 +17,7 @@ import {
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getLight } from '../../data/interiorCatalog';
+import { floorLampShade } from '../../lib/furnitureSize';
 import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture } from '../../lib/textures';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -32,7 +33,7 @@ RectAreaLightUniformsLib.init();
 
 const SUN_DISTANCE = 10;
 /** 스탠드·데스크 조명: 아늑한 전구색 2700K */
-const LAMP_COLOR = '#ffb873';
+export const LAMP_COLOR = '#ffb873';
 /** 천장 간접등: 3000K */
 export const COVE_COLOR = '#ffce9c';
 
@@ -104,6 +105,13 @@ function DeskLamp({ on }: { on: boolean }) {
       </group>
     </>
   );
+}
+
+/** 장스탠드 불빛 (갓·전구의 발광은 가구 모델이 맡음) */
+function FloorLampLight({ host, room, on }: { host: Furniture; room: Room; on: boolean }) {
+  const [x, z] = toWorld(host.x, host.y, room);
+  const shade = floorLampShade(M(host.w), M(host.h));
+  return <pointLight position={[x, shade.y - shade.height * 0.15, z]} color={LAMP_COLOR} intensity={on ? 3.2 : 0} distance={6} decay={2} />;
 }
 
 /**
@@ -225,7 +233,13 @@ export function SceneLighting() {
   const night = sun.isNight;
   const lampOn = interior.lampOn || night;
   const nightstand = furniture.find((f) => f.type === 'nightstand');
-  const desk = furniture.find((f) => f.type === 'desk');
+  const desk = furniture.find((f) => f.type === 'desk') ?? furniture.find((f) => f.type === 'cornerDesk');
+  // 장스탠드 불빛 자리는 하나. 협탁·책상이 없어 비는 자리에는 두 번째·세 번째 장스탠드가 들어감
+  const floorLamps = furniture.filter((f) => f.type === 'floorLamp');
+  const lampSlot = () => {
+    const host = floorLamps.shift();
+    return host ? <FloorLampLight host={host} room={room} on={lampOn} /> : <pointLight intensity={0} />;
+  };
   // 창 확산광은 가장 큰 창 하나만 계산 (면광원은 비싸서 개수를 늘리면 노트북·휴대폰 프레임이 크게 떨어짐)
   const mainWindow = openings
     .filter((o): o is WindowOpening => o.kind === 'window')
@@ -273,7 +287,7 @@ export function SceneLighting() {
         shadow-normalBias={0.02}
       />
 
-      {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상이 없으면 밝기 0인 광원으로 개수를 유지 */}
+      {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상·장스탠드가 없으면 밝기 0인 광원으로 개수를 유지 */}
       {mainWindow ? <WindowSkyLight win={mainWindow} room={room} color={sun.sky} intensity={sun.windowIntensity} /> : <rectAreaLight intensity={0} />}
 
       {/* 메인 천장등: 색은 인테리어 서치의 조명 색온도를 따름. 낮에는 은은한 보조광 */}
@@ -301,19 +315,23 @@ export function SceneLighting() {
         </mesh>
       </DecorLayer>
 
+      {lampSlot()}
       {nightstand ? (
         <OnFurniture host={nightstand} room={room} local={[-M(nightstand.w) * 0.18, M(nightstand.h), -M(nightstand.d) * 0.12]}>
           <StandLamp on={lampOn} />
         </OnFurniture>
       ) : (
-        <pointLight intensity={0} />
+        lampSlot()
       )}
       {desk ? (
-        <OnFurniture host={desk} room={room} local={[-M(desk.w) / 2 + 0.12, M(desk.h), -M(desk.d) / 2 + 0.12]}>
-          <DeskLamp on={lampOn} />
+        // ㄱ자 책상은 두 상판이 만나는 구석에 놓고 갓이 앉는 쪽을 향하게 함
+        <OnFurniture host={desk} room={room} local={[(desk.type === 'desk' ? -1 : 1) * (M(desk.w) / 2 - 0.12), M(desk.h), -M(desk.d) / 2 + 0.12]}>
+          <group rotation={[0, desk.type === 'desk' ? 0 : (-Math.PI * 3) / 4, 0]}>
+            <DeskLamp on={lampOn} />
+          </group>
         </OnFurniture>
       ) : (
-        <pointLight intensity={0} />
+        lampSlot()
       )}
     </>
   );

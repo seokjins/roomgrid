@@ -7,11 +7,12 @@ export function useConflicts() {
   const room = useLayoutStore((s) => s.room);
   const openings = useLayoutStore((s) => s.openings);
   const furniture = useLayoutStore((s) => s.furniture);
+  const wallFrames = useLayoutStore((s) => s.wallFrames);
 
   return useMemo(() => {
-    const conflicts = getConflicts(room, openings, furniture);
+    const conflicts = getConflicts(room, openings, furniture, wallFrames);
     const conflictIds = new Set(conflicts.flatMap((c) => c.ids));
     const doorBlocked = conflicts.some((c) => c.type === 'door');
     return { conflicts, conflictIds, doorBlocked };
-  }, [room, openings, furniture]);
+  }, [room, openings, furniture, wallFrames]);
 }

@@ -3,7 +3,6 @@ import {
   DOOR_PRESETS,
   OPENING_LABEL,
   OPENING_STEP,
-  WALLS,
   WALL_PLAN_LABEL,
   WINDOW_PRESETS,
   activeOpeningPreset,
@@ -18,17 +17,16 @@ import {
   widthRange,
   type OpeningPreset,
 } from '../../lib/openings';
-import { FACING_LABEL, FACING_SHORT, wallFacing } from '../../lib/sun';
+import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore, type OpeningPatch } from '../../store/layoutStore';
 import type { DoorOpening, Opening, Wall } from '../../types/layout';
-import { NumberStepper, stepDownBy, stepUpBy } from './NumberStepper';
+import { NumberStepper } from './NumberStepper';
+import { WallPicker, WallPosition } from './WallControls';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기/위치]로 펼치는 본문(머리줄 없음) */
 type Variant = 'panel' | 'sheet' | 'body';
 
-const WALL_ARROW: Record<Wall, string> = { N: '↑', E: '→', S: '↓', W: '←' };
-const WALL_SHORT: Record<Wall, string> = { N: '위', E: '오른쪽', S: '아래', W: '왼쪽' };
 const KIND_COLOR: Record<Opening['kind'], string> = { window: '#0ea5e9', door: '#f59e0b' };
 
 const toast = (text: string) => useCloudStore.getState().showToast('info', text);
@@ -104,16 +102,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
     if (after && after.width !== op.width) toast(`${WALL_PLAN_LABEL[wall]} 길이에 맞춰 폭을 ${after.width}cm로 줄였어요`);
   };
 
-  // ── 위치 ──
-  const pos = offsetRange(op, op.wall, room);
-  const L = wallLength(op.wall, room);
   const [startName, endName] = wallEnds(op.wall);
-  const startGap = Math.round(op.offset);
-  const endGap = Math.round(L - op.offset - op.width);
-  const nudge = (dir: 1 | -1) => {
-    const target = dir > 0 ? stepUpBy(op.offset, OPENING_STEP) : stepDownBy(op.offset, OPENING_STEP);
-    moveOpening(op.id, op.wall, Math.min(Math.max(target, pos.min), pos.max));
-  };
 
   // ── 치수 ──
   const apply = (patch: OpeningPatch, label?: string) => {
@@ -241,77 +230,8 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
   const isDefault = (Object.keys(def) as (keyof Opening)[]).every((k) => def[k] === op[k]);
 
   // ── 공통 조각 ──
-  const wallButtons = (
-    <div role="radiogroup" aria-label={`${kindLabel}을 놓을 벽면`} className="grid grid-cols-4 gap-1">
-      {WALLS.map((w) => {
-        const active = w === op.wall;
-        return (
-          <button
-            key={w}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={`${WALL_PLAN_LABEL[w]} (${FACING_LABEL[wallFacing(w, facing)]})`}
-            onClick={() => changeWall(w)}
-            className={`flex min-h-[40px] min-w-0 flex-col coarse:min-h-11 items-center justify-center rounded-md border px-0.5 py-1 leading-none transition ${
-              active
-                ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/50'
-            }`}
-          >
-            <span className="text-[13px] font-bold">{WALL_ARROW[w]}</span>
-            <span className="mt-0.5 truncate text-[10px] font-semibold">
-              {WALL_SHORT[w]}
-              <span className="font-normal opacity-60"> {FACING_SHORT[wallFacing(w, facing)]}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  const positionControl = (
-    <div>
-      <div className="mb-1 flex items-baseline gap-1">
-        <span className="text-xs font-semibold text-slate-700">위치</span>
-        <span className="ml-auto truncate text-[10px] tabular-nums text-slate-500">
-          {startName} {startGap}cm · {endName} {endGap}cm
-        </span>
-      </div>
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => nudge(-1)}
-          disabled={op.offset <= pos.min}
-          aria-label={`${startName}으로 ${OPENING_STEP}cm`}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 coarse:h-11 coarse:w-11 hover:bg-slate-50 disabled:opacity-30"
-        >
-          −
-        </button>
-        <input
-          type="range"
-          min={pos.min}
-          max={pos.max}
-          step={OPENING_STEP}
-          value={op.offset}
-          disabled={pos.max <= pos.min}
-          onChange={(e) => moveOpening(op.id, op.wall, Number(e.target.value))}
-          aria-label={`${kindLabel} 벽 위 위치 (${startName} 모서리에서 cm)`}
-          aria-valuetext={`${startName} ${startGap}cm, ${endName} ${endGap}cm`}
-          className="h-8 min-w-0 flex-1 accent-indigo-600 coarse:h-11"
-        />
-        <button
-          type="button"
-          onClick={() => nudge(1)}
-          disabled={op.offset >= pos.max}
-          aria-label={`${endName}으로 ${OPENING_STEP}cm`}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-slate-600 coarse:h-11 coarse:w-11 hover:bg-slate-50 disabled:opacity-30"
-        >
-          +
-        </button>
-      </div>
-    </div>
-  );
+  const wallButtons = <WallPicker wall={op.wall} label={`${kindLabel}을 놓을 벽면`} onChange={changeWall} />;
+  const positionControl = <WallPosition item={op} range={offsetRange(op, op.wall, room)} label={kindLabel} onMove={(offset) => moveOpening(op.id, op.wall, offset)} />;
 
   const summary =
     op.kind === 'window'

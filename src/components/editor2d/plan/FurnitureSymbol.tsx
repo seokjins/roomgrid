@@ -1,5 +1,6 @@
 import { bookshelfColumns, wardrobeDoorCount } from '../../../lib/furnitureSize';
 import type { Furniture, Rect } from '../../../types/layout';
+import { CATALOG_SYMBOLS, catalogLabelArea, type SymbolProps } from './CatalogSymbols';
 import { LINE, THIN } from './planStyle';
 
 /**
@@ -8,16 +9,6 @@ import { LINE, THIN } from './planStyle';
  * 소품은 실제 크기를 유지해 가구가 커져도 늘어나 보이지 않게 한다.
  */
 
-interface SymbolProps {
-  w: number;
-  d: number;
-  /** 외곽 채움·선 (충돌·선택 색 포함) */
-  fill: string;
-  stroke: string;
-  strokeWidth: number;
-  /** 세부 선 굵기 (cm) */
-  thin: number;
-}
 
 /** 이 폭 이상이면 책상 소품을 왼쪽에 두고 글자는 오른쪽에 */
 const DESK_SPLIT = 100;
@@ -30,7 +21,7 @@ export function labelArea({ type, w, d }: Pick<Furniture, 'type' | 'w' | 'd'>): 
     return { x: left, y: -d / 2 + 3, w: w / 2 - 3 - left, h: d - 11 };
   }
   if (type === 'chair') return { x: -w / 2 + 5, y: -d / 2 + 2, w: w - 10, h: d - 13 };
-  return { x: -w / 2 + 3, y: -d / 2 + 3, w: w - 6, h: d - 6 };
+  return catalogLabelArea({ type, w, d }) ?? { x: -w / 2 + 3, y: -d / 2 + 3, w: w - 6, h: d - 6 };
 }
 
 const hasMonitor = (w: number, d: number) => w >= 140 && d >= 60;
@@ -255,7 +246,7 @@ function Bookshelf({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   );
 }
 
-const SYMBOLS = { bed: Bed, desk: Desk, chair: Chair, wardrobe: Wardrobe, nightstand: Nightstand, bookshelf: Bookshelf };
+const SYMBOLS = { bed: Bed, desk: Desk, chair: Chair, wardrobe: Wardrobe, nightstand: Nightstand, bookshelf: Bookshelf, ...CATALOG_SYMBOLS };
 
 export function FurnitureSymbol({ type, ...rest }: SymbolProps & Pick<Furniture, 'type'>) {
   const Symbol = SYMBOLS[type];

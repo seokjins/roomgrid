@@ -1,14 +1,18 @@
 import { useEffect } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { frameColor, planFill } from '../../lib/colors';
 import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
 import { FACING_LABEL, wallFacing } from '../../lib/sun';
+import { frameSummary } from '../../lib/wallFrames';
 import { useLayoutStore } from '../../store/layoutStore';
 
 /** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
 export function SelectionToolbar() {
   const selected = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
+  const frame = useLayoutStore((s) => s.wallFrames.find((f) => f.id === s.selectedId) ?? null);
+  const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
   const facing = useLayoutStore((s) => s.facing);
   const room = useLayoutStore((s) => s.room);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
@@ -19,10 +23,15 @@ export function SelectionToolbar() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      const { selectedId: id, furniture } = useLayoutStore.getState();
+      const { selectedId: id, furniture, wallFrames } = useLayoutStore.getState();
       if (e.key === 'Escape') return select(null);
+      if (!id) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && wallFrames.some((f) => f.id === id)) {
+        e.preventDefault();
+        return removeWallFrame(id);
+      }
       // 회전·삭제는 가구에만 (문·창문은 삭제하지 않음)
-      if (!id || !furniture.some((f) => f.id === id)) return;
+      if ( !furniture.some((f) => f.id === id)) return;
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         rotateFurniture(id);
@@ -33,7 +42,7 @@ export function SelectionToolbar() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rotateFurniture, removeFurniture, select]);
+  }, [rotateFurniture, removeFurniture, removeWallFrame, select]);
 
   if (opening) {
     const [startName, endName] = wallEnds(opening.wall);
@@ -55,6 +64,24 @@ export function SelectionToolbar() {
     );
   }
 
+  if (frame) {
+    return (
+      <div className="flex h-9 items-center gap-2 whitespace-nowrap coarse:h-12">
+        <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: frameColor(frame) }} />
+        <span className="shrink-0 text-sm font-semibold text-slate-800">벽걸이 액자</span>
+        <span className="truncate text-xs tabular-nums text-slate-500">{frameSummary(frame)}</span>
+        <button
+          type="button"
+          onClick={() => removeWallFrame(frame.id)}
+          className="touch-target ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 shadow-sm hover:bg-red-50"
+        >
+          <span aria-hidden>✕</span> 삭제
+          <kbd className="hidden rounded bg-red-50 px-1 text-[10px] text-red-400 xl:inline">Del</kbd>
+        </button>
+      </div>
+    );
+  }
+
   if (!selected) {
     return (
       <div className="flex h-9 items-center truncate whitespace-nowrap text-xs text-slate-400 coarse:h-12">
@@ -69,7 +96,7 @@ export function SelectionToolbar() {
   return (
     <div className="flex h-9 items-center gap-3 whitespace-nowrap coarse:h-12">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: meta.fill }} />
+        <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(selected) }} />
         <span className="shrink-0 text-sm font-semibold text-slate-800">{meta.label}</span>
         <span className="truncate text-xs tabular-nums text-slate-500" title="가로×세로×높이 · 회전 · 왼쪽 위 모서리 위치">
           {selected.w}×{selected.d}×{selected.h}cm · {selected.rotation}° · ({Math.round(fp.x)}, {Math.round(fp.y)})

@@ -52,7 +52,7 @@ export function DiagnosticsBar() {
               onClick={() => select(c.ids[0])}
               className="touch-target inline-flex shrink-0 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
             >
-              <span aria-hidden>{c.type === 'door' ? '🚪' : '⚠'}</span>
+              <span aria-hidden>{c.type === 'door' ? '🚪' : c.type === 'frame' ? '🖼️' : '⚠'}</span>
               {c.message}
             </button>
           ))
@@ -73,7 +73,7 @@ export function DiagnosticsBar() {
 
         {coaching.length === 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
-            ✓ 채광·외풍 양호
+            ✓ 채광·외풍·소음 양호
           </span>
         ) : (
           coaching.map((c) => (
@@ -87,7 +87,7 @@ export function DiagnosticsBar() {
               }}
               className="touch-target inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200"
             >
-              <span aria-hidden>{c.kind === 'glare' ? '☀️' : '🌬️'}</span>
+              <span aria-hidden>{c.kind === 'glare' ? '☀️' : c.kind === 'draft' ? '🌬️' : '🔊'}</span>
               {c.title}
               <span className="font-normal text-amber-700/80">· {labelOf(c.ids[0])}</span>
             </button>

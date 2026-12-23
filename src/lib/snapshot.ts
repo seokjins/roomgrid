@@ -1,5 +1,6 @@
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
-import type { LayoutSnapshot, OptionName } from '../types/layout';
+import type { Furniture, LayoutSnapshot, OptionName, PlantStyle } from '../types/layout';
+import { normalizeColor } from './colors';
 
 type Obj = Record<string, unknown>;
 
@@ -41,6 +42,16 @@ export function isSnapshot(v: unknown): v is LayoutSnapshot {
     Array.isArray(v.furniture) &&
     v.furniture.every(isFurniture)
   );
+}
+
+const PLANT_STYLES: PlantStyle[] = ['mini', 'medium', 'large'];
+
+/** 이전 저장본에 없는 색·화분 종류는 비워 두고(기본값으로 그려짐), 잘못된 값은 버림 */
+export function sanitizeFurniture(f: Furniture): Furniture {
+  const { color: rawColor, plantStyle: rawStyle, ...rest } = f;
+  const color = normalizeColor(rawColor);
+  const plantStyle = f.type === 'plant' && PLANT_STYLES.includes(rawStyle as PlantStyle) ? rawStyle : undefined;
+  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }) };
 }
 
 export const toOptionName = (v: unknown): OptionName => (v === 'B' || v === 'C' ? v : 'A');

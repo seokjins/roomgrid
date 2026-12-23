@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { CategoryId } from '../data/furnitureCatalog';
 import { isTouchDevice } from '../hooks/useMediaQuery';
 
 /** 화면 구성: 2D만 · 2D+3D 분할 · 3D만 */
@@ -14,6 +15,9 @@ interface UiState {
   /** 모바일 [+ 가구 / 인테리어] 서랍 펼침 여부 (기본 접힘, 저장하지 않음) */
   mobileDrawerOpen: boolean;
   quality: Quality;
+  /** 가구 팔레트에서 보고 있는 종류 (저장하지 않음) */
+  paletteTab: CategoryId | 'all';
+  setPaletteTab: (tab: CategoryId | 'all') => void;
   setView: (view: ViewMode) => void;
   setDrawerOpen: (open: boolean) => void;
   setMobileDrawerOpen: (open: boolean) => void;
@@ -61,6 +65,8 @@ function savePrefs(s: Prefs) {
 export const useUiStore = create<UiState>()((set, get) => ({
   ...loadPrefs(),
   mobileDrawerOpen: false,
+  paletteTab: 'all',
+  setPaletteTab: (paletteTab) => set({ paletteTab }),
   setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
   setView: (view) => {
     set({ view });

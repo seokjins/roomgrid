@@ -1,5 +1,5 @@
-import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
-import type { Furniture, FurnitureType, Room } from '../types/layout';
+import { FURNITURE_CATALOG, isFloorDecor, isRoundType } from '../data/furnitureCatalog';
+import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
 
 /** 개별 가구 치수(가로 w · 세로 d · 높이 h) 편집 규칙. 단위 cm */
@@ -27,6 +27,11 @@ export const SIZE_LABEL: Record<SizeKey, { name: string; short: string }> = {
   h: { name: '높이', short: 'H' },
 };
 
+/** 치수창에 보여 줄 칸: 원형 가구는 지름 하나, 러그는 두께를 바꾸지 않음 */
+export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) ? ['w', 'd'] : SIZE_KEYS);
+
+export const sizeLabel = (type: FurnitureType, key: SizeKey) => (key === 'w' && isRoundType(type) ? { name: '지름', short: 'Ø' } : SIZE_LABEL[key]);
+
 /** 가구 종류별 안전 범위 (실제 상한은 방 크기·천장고로 한 번 더 제한) */
 export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 'byRoom'>>> = {
   bed: { w: { min: 80, max: 200 }, d: { min: 180, max: 220 }, h: { min: 30, max: 70 } },
@@ -35,6 +40,24 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   wardrobe: { w: { min: 40, max: 240 }, d: { min: 40, max: 70 }, h: { min: 120, max: 240 } },
   nightstand: { w: { min: 30, max: 70 }, d: { min: 30, max: 60 }, h: { min: 35, max: 80 } },
   bookshelf: { w: { min: 40, max: 200 }, d: { min: 20, max: 45 }, h: { min: 60, max: 240 } },
+  mattress: { w: { min: 80, max: 200 }, d: { min: 180, max: 220 }, h: { min: 15, max: 45 } },
+  sofabed: { w: { min: 90, max: 220 }, d: { min: 70, max: 110 }, h: { min: 60, max: 100 } },
+  cornerDesk: { w: { min: 110, max: 200 }, d: { min: 95, max: 180 }, h: { min: 60, max: 110 } },
+  trolley: { w: { min: 30, max: 60 }, d: { min: 25, max: 50 }, h: { min: 55, max: 110 } },
+  hanger: { w: { min: 60, max: 180 }, d: { min: 30, max: 60 }, h: { min: 120, max: 200 } },
+  drawers: { w: { min: 40, max: 160 }, d: { min: 30, max: 60 }, h: { min: 40, max: 140 } },
+  sofa: { w: { min: 100, max: 240 }, d: { min: 65, max: 110 }, h: { min: 60, max: 100 } },
+  cafeTable: { w: { min: 45, max: 120 }, d: { min: 45, max: 120 }, h: { min: 50, max: 110 } },
+  floorTable: { w: { min: 50, max: 150 }, d: { min: 40, max: 100 }, h: { min: 25, max: 45 } },
+  tvStand: { w: { min: 80, max: 220 }, d: { min: 30, max: 55 }, h: { min: 30, max: 70 } },
+  fridge: { w: { min: 45, max: 95 }, d: { min: 50, max: 80 }, h: { min: 80, max: 200 } },
+  microwaveRack: { w: { min: 45, max: 120 }, d: { min: 35, max: 60 }, h: { min: 95, max: 200 } },
+  vanity: { w: { min: 50, max: 130 }, d: { min: 35, max: 60 }, h: { min: 110, max: 170 } },
+  mirror: { w: { min: 30, max: 90 }, d: { min: 25, max: 60 }, h: { min: 120, max: 200 } },
+  dryingRack: { w: { min: 60, max: 180 }, d: { min: 40, max: 80 }, h: { min: 70, max: 140 } },
+  floorLamp: { w: { min: 22, max: 50 }, d: { min: 22, max: 50 }, h: { min: 110, max: 190 } },
+  rug: { w: { min: 60, max: 300 }, d: { min: 60, max: 300 }, h: { min: 1, max: 1 } },
+  plant: { w: { min: 20, max: 70 }, d: { min: 20, max: 70 }, h: { min: 30, max: 180 } },
 };
 
 export interface SizePreset {
@@ -44,14 +67,30 @@ export interface SizePreset {
   d: number;
   /** 없으면 현재 높이 유지 */
   h?: number;
+  /** 화분: 크기와 함께 바뀌는 식물 종류 */
+  plantStyle?: PlantStyle;
 }
 
 /** 가구 종류별 빠른 규격 */
 export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
   bed: [
+    { id: 'single', label: '싱글', w: 100, d: 200, h: 45 },
+    { id: 'super-single', label: '슈퍼싱글', w: 110, d: 200, h: 45 },
+    { id: 'queen', label: '퀸', w: 150, d: 200, h: 45 },
+  ],
+  mattress: [
     { id: 'single', label: '싱글', w: 100, d: 200 },
     { id: 'super-single', label: '슈퍼싱글', w: 110, d: 200 },
     { id: 'queen', label: '퀸', w: 150, d: 200 },
+  ],
+  sofabed: [
+    { id: 'one', label: '1인', w: 110, d: 90 },
+    { id: 'two', label: '2~3인', w: 180, d: 90 },
+  ],
+  nightstand: [
+    { id: 'small', label: '소형', w: 35, d: 35, h: 45 },
+    { id: 'standard', label: '표준', w: 40, d: 40, h: 50 },
+    { id: 'large', label: '대형', w: 50, d: 45, h: 60 },
   ],
   desk: [
     { id: 'compact', label: '컴팩트', w: 100, d: 60 },
@@ -59,25 +98,96 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'wide', label: '와이드', w: 140, d: 70 },
     { id: 'gaming', label: '게이밍', w: 160, d: 80 },
   ],
+  cornerDesk: [
+    { id: 'compact', label: '컴팩트', w: 120, d: 100 },
+    { id: 'standard', label: '표준', w: 140, d: 120 },
+    { id: 'wide', label: '와이드', w: 160, d: 120 },
+  ],
+  chair: [
+    { id: 'dining', label: '식탁', w: 42, d: 42, h: 80 },
+    { id: 'standard', label: '표준', w: 45, d: 45, h: 85 },
+    { id: 'office', label: '오피스', w: 60, d: 60, h: 115 },
+  ],
+  trolley: [
+    { id: 'slim', label: '슬림', w: 35, d: 30 },
+    { id: 'standard', label: '표준', w: 45, d: 35 },
+  ],
   wardrobe: [
     { id: 'door1', label: '1문', w: 60, d: 60 },
     { id: 'door2', label: '2문', w: 100, d: 60 },
     { id: 'door3', label: '3문', w: 150, d: 60 },
   ],
   bookshelf: [
-    { id: 'small', label: '소형', w: 60, d: 30, h: 120 },
-    { id: 'standard', label: '표준', w: 80, d: 30, h: 180 },
-    { id: 'large', label: '대형', w: 120, d: 35, h: 200 },
+    { id: 'slim', label: '슬림', w: 60, d: 30 },
+    { id: 'standard', label: '5단 표준', w: 80, d: 30 },
+    { id: 'wide', label: '와이드', w: 120, d: 30 },
   ],
-  nightstand: [
-    { id: 'small', label: '소형', w: 35, d: 35, h: 45 },
-    { id: 'standard', label: '표준', w: 40, d: 40, h: 50 },
-    { id: 'large', label: '대형', w: 50, d: 45, h: 60 },
+  hanger: [
+    { id: 'single', label: '1단', w: 80, d: 40 },
+    { id: 'standard', label: '표준', w: 100, d: 40 },
+    { id: 'wide', label: '와이드', w: 120, d: 40 },
   ],
-  chair: [
-    { id: 'small', label: '소형', w: 42, d: 42, h: 80 },
-    { id: 'standard', label: '표준', w: 45, d: 45, h: 85 },
-    { id: 'large', label: '대형', w: 60, d: 60, h: 115 },
+  drawers: [
+    { id: 'three', label: '3단', w: 80, d: 40, h: 80 },
+    { id: 'five', label: '5단', w: 80, d: 40, h: 115 },
+    { id: 'wide', label: '와이드', w: 120, d: 40, h: 80 },
+  ],
+  sofa: [
+    { id: 'compact', label: '컴팩트', w: 120, d: 75 },
+    { id: 'two', label: '2인', w: 140, d: 80 },
+    { id: 'two-half', label: '2.5인', w: 165, d: 85 },
+  ],
+  cafeTable: [
+    { id: 'd60', label: '지름 60', w: 60, d: 60 },
+    { id: 'd70', label: '지름 70', w: 70, d: 70 },
+    { id: 'd80', label: '지름 80', w: 80, d: 80 },
+  ],
+  floorTable: [
+    { id: 'small', label: '소형', w: 70, d: 50 },
+    { id: 'standard', label: '표준', w: 90, d: 55 },
+    { id: 'large', label: '대형', w: 110, d: 60 },
+  ],
+  tvStand: [
+    { id: 'studio', label: '원룸', w: 100, d: 38 },
+    { id: 'standard', label: '표준', w: 120, d: 40 },
+    { id: 'wide', label: '와이드', w: 150, d: 40 },
+  ],
+  fridge: [
+    { id: 'small', label: '소형', w: 50, d: 55, h: 120 },
+    { id: 'studio', label: '원룸표준', w: 55, d: 60, h: 155 },
+    { id: 'regular', label: '일반', w: 60, d: 65, h: 175 },
+  ],
+  microwaveRack: [
+    { id: 'standard', label: '표준', w: 60, d: 45, h: 120 },
+    { id: 'cafe', label: '홈카페', w: 80, d: 45, h: 120 },
+  ],
+  vanity: [
+    { id: 'mini', label: '미니', w: 60, d: 40 },
+    { id: 'standard', label: '표준', w: 70, d: 40 },
+    { id: 'wide', label: '와이드', w: 90, d: 40 },
+  ],
+  mirror: [
+    { id: 'slim', label: '슬림', w: 40, d: 35 },
+    { id: 'standard', label: '표준', w: 45, d: 40 },
+    { id: 'wide', label: '와이드', w: 60, d: 40 },
+  ],
+  dryingRack: [
+    { id: 'compact', label: '컴팩트', w: 80, d: 55 },
+    { id: 'standard', label: '표준', w: 110, d: 60 },
+  ],
+  floorLamp: [
+    { id: 'mini', label: '미니', w: 30, d: 30, h: 135 },
+    { id: 'standard', label: '표준', w: 35, d: 35, h: 155 },
+  ],
+  rug: [
+    { id: 'round', label: '원형', w: 120, d: 120 },
+    { id: 'medium', label: '중형', w: 120, d: 170 },
+    { id: 'large', label: '대형', w: 150, d: 200 },
+  ],
+  plant: [
+    { id: 'mini', label: '미니 선반형', w: 25, d: 25, h: 45, plantStyle: 'mini' },
+    { id: 'medium', label: '중형 몬스테라', w: 35, d: 35, h: 100, plantStyle: 'medium' },
+    { id: 'large', label: '대형 여인초', w: 45, d: 45, h: 155, plantStyle: 'large' },
   ],
 };
 
@@ -86,6 +196,35 @@ export const wardrobeDoorCount = (wCm: number) => (wCm < 75 ? 1 : wCm < 125 ? 2 
 
 /** 책장 세로 칸막이로 나뉘는 칸 수 (약 70cm마다 한 칸) */
 export const bookshelfColumns = (wCm: number) => (wCm > 100 ? Math.max(2, Math.round(wCm / 70)) : 1);
+
+/** 서랍장 단 수 (한 단 약 22cm)와 열 수 */
+export const drawerRows = (hCm: number) => Math.min(6, Math.max(2, Math.round((hCm - 8) / 22)));
+export const drawerColumns = (wCm: number) => (wCm >= 110 ? 2 : 1);
+
+/** 소파 좌방석 수 */
+export const sofaSeats = (wCm: number) => (wCm < 110 ? 1 : wCm < 190 ? 2 : 3);
+
+/** 러그는 가로·세로가 같으면 원형 */
+export const isRoundRug = (f: Pick<Furniture, 'w' | 'd'>) => f.w === f.d;
+
+/**
+ * ㄱ자 책상 상판: 뒤쪽을 가로지르는 본 상판(main) + 오른쪽에서 앞으로 나온 보조 상판(side).
+ * 회전 전 로컬 좌표, 중심 원점, cm
+ */
+export function cornerDeskParts(w: number, d: number): { main: Rect; side: Rect } {
+  const depth = Math.min(60, d * 0.52);
+  const arm = Math.min(55, w * 0.42);
+  return {
+    main: { x: -w / 2, y: -d / 2, w, h: depth },
+    side: { x: w / 2 - arm, y: -d / 2 + depth, w: arm, h: d - depth },
+  };
+}
+
+/** 장스탠드 갓: 아래 지름은 가구 폭과 같고 높이는 전체의 1/6 안팎. 단위는 넣은 값 그대로 */
+export function floorLampShade(w: number, h: number) {
+  const height = Math.min(h * 0.18, w * 0.8);
+  return { bottom: w / 2, top: w * 0.38, height, y: h - height / 2 };
+}
 
 export function defaultSize(type: FurnitureType): FurnitureSize {
   const { w, d, h } = FURNITURE_CATALOG[type];
@@ -100,7 +239,7 @@ export function sizeRange(type: FurnitureType, key: SizeKey, rotation: Furniture
   const base = SIZE_LIMITS[type][key];
   const sideways = rotation % 180 !== 0;
   const roomMax =
-    key === 'h' ? room.wallHeight - CEILING_GAP : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
+    key === 'h' ? room.wallHeight - CEILING_GAP : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
   return { min: base.min, max: Math.max(base.min, Math.min(base.max, roomMax)), byRoom: roomMax < base.max };
 }
 
@@ -114,7 +253,7 @@ export function clampSize(type: FurnitureType, key: SizeKey, value: number, rota
 /** 세 치수를 모두 범위 안으로 (바뀐 게 없으면 같은 객체 반환) */
 export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'rotation'>>(f: T, room: Room): T {
   const w = clampSize(f.type, 'w', f.w, f.rotation, room);
-  const d = clampSize(f.type, 'd', f.d, f.rotation, room);
+  const d = isRoundType(f.type) ? w : clampSize(f.type, 'd', f.d, f.rotation, room);
   const h = clampSize(f.type, 'h', f.h, f.rotation, room);
   return w === f.w && d === f.d && h === f.h ? f : { ...f, w, d, h };
 }
@@ -123,8 +262,11 @@ export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h'
 export const stepUp = (v: number) => Math.floor(v / SIZE_STEP) * SIZE_STEP + SIZE_STEP;
 export const stepDown = (v: number) => Math.ceil(v / SIZE_STEP) * SIZE_STEP - SIZE_STEP;
 
-export function activePresetId(f: Pick<Furniture, 'type' | 'w' | 'd' | 'h'>): string | null {
-  const p = SIZE_PRESETS[f.type].find((p) => p.w === f.w && p.d === f.d && (p.h === undefined || p.h === f.h));
+/** 화분은 크기를 바꿔도 고른 식물 종류가 켜져 있게 */
+export function activePresetId(f: Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'plantStyle'>): string | null {
+  const p = SIZE_PRESETS[f.type].find((p) =>
+    p.plantStyle ? p.plantStyle === (f.plantStyle ?? 'medium') : p.w === f.w && p.d === f.d && (p.h === undefined || p.h === f.h),
+  );
   return p?.id ?? null;
 }
 

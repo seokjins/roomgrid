@@ -1,10 +1,13 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useRef } from 'react';
+import { isFloorDecor, isRoundType } from '../../data/furnitureCatalog';
+import { cornerDeskParts, isRoundRug } from '../../lib/furnitureSize';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import type { Furniture, Room } from '../../types/layout';
 import { M, toWorld } from './coords';
 import { FurnitureModel } from './FurnitureModels';
 import { DecorLayer } from './parts';
+import { Rug3D } from './Rug3D';
 
 interface Props {
   item: Furniture;
@@ -13,6 +16,36 @@ interface Props {
   conflict: boolean;
   onSelect: (id: string) => void;
   onRotate: (id: string) => void;
+}
+
+/** 선택·충돌 표시: 실제로 차지하는 바닥 모양 그대로 (원형 가구는 원, ㄱ자 책상은 ㄱ자) */
+function FloorMark({ item, color }: { item: Furniture; color: string }) {
+  const material = <meshBasicMaterial color={color} transparent opacity={0.38} depthWrite={false} toneMapped={false} />;
+  const margin = 0.08;
+  if (isRoundType(item.type) || (isFloorDecor(item.type) && isRoundRug(item))) {
+    return (
+      <mesh position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+        <circleGeometry args={[(M(item.w) + margin) / 2, 48]} />
+        {material}
+      </mesh>
+    );
+  }
+  const whole = { x: -item.w / 2, y: -item.d / 2, w: item.w, h: item.d };
+  const parts = item.type === 'cornerDesk' ? Object.values(cornerDeskParts(item.w, item.d)) : [whole];
+  return (
+    <>
+      {parts.map((r, i) => {
+        // 이어지는 두 번째 조각은 첫 조각과 겹쳐 진해지지 않게 맞닿는 쪽 여백을 뺌
+        const join = i ? margin / 2 : 0;
+        return (
+          <mesh key={i} position={[M(r.x + r.w / 2), 0.016, M(r.y + r.h / 2) + join / 2 + (i ? margin / 4 : 0)]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+            <planeGeometry args={[M(r.w) + margin, M(r.h) + (i ? 0 : margin)]} />
+            {material}
+          </mesh>
+        );
+      })}
+    </>
+  );
 }
 
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
@@ -50,13 +83,14 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   return (
     <group position={[x, 0, z]} rotation={[0, rotY, 0]} onPointerDown={handlePointerDown} onClick={handleClick}>
       {/* 위치만 바뀌는 드래그 중에는 모델을 다시 만들지 않음 */}
-      <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} />
+      {isFloorDecor(item.type) ? (
+        <Rug3D w={item.w} d={item.d} color={item.color} />
+      ) : (
+        <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} />
+      )}
       {(selected || conflict) && (
         <DecorLayer>
-          <mesh position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-            <planeGeometry args={[M(item.w) + 0.08, M(item.d) + 0.08]} />
-            <meshBasicMaterial color={conflict ? '#ef4444' : '#6366f1'} transparent opacity={0.38} depthWrite={false} toneMapped={false} />
-          </mesh>
+          <FloorMark item={item} color={conflict ? '#ef4444' : '#6366f1'} />
         </DecorLayer>
       )}
     </group>

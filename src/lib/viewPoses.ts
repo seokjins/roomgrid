@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Furniture, Opening, Room } from '../types/layout';
+import { isFloorDecor } from '../data/furnitureCatalog';
 import { footprint } from './geometry';
 
 /** 3D 시트 캡처용 시점 계산 (월드 좌표 m, 방 중심 원점). 모든 값은 방 크기에 비례해 계산 */
@@ -153,7 +154,7 @@ export function cornerPose(room: Room, openings: Opening[], furniture: Furniture
   const W = room.width;
   const D = room.depth;
   const insetCm = CORNER_INSET * 100;
-  const rects = furniture.map((f) => ({ f, r: footprint(f) }));
+  const rects = furniture.filter((f) => !isFloorDecor(f.type)).map((f) => ({ f, r: footprint(f) }));
   const windowWalls = new Set(openings.filter((o) => o.kind === 'window').map((o) => o.wall));
   const eye = Math.min(EYE_HEIGHT, M(room.wallHeight) - 0.35);
 

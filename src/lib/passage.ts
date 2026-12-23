@@ -1,12 +1,12 @@
-import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, isFloorDecor } from '../data/furnitureCatalog';
 import type { Furniture, Rect, Room, Wall } from '../types/layout';
-import { footprint } from './geometry';
+import { footprintParts, surfaceUnder } from './footprints';
 
 /**
  * 최소 통로 폭 (순수 함수).
  * 가구 각 면에서 바깥쪽으로 가장 먼저 닿는 가구·벽까지의 빈 거리를 5cm 간격으로 재고,
  * 사람이 지나갈 수 있는 구간(길이 40cm 이상, 폭 30cm 이상)만 통로로 본다.
- * 30cm 미만 틈은 붙여 놓은 배치·죽은 공간으로 보고 제외. 의자는 쉽게 옮기므로 장애물에서 제외.
+ * 30cm 미만 틈은 붙여 놓은 배치·죽은 공간으로 보고 제외. 의자는 쉽게 옮기므로, 러그는 밟고 지나가므로 장애물에서 제외.
  */
 
 const STEP = 5;
@@ -62,8 +62,8 @@ const SIDES: Side[] = [
 
 export function minPassage(room: Room, furniture: Furniture[]): Passage | null {
   const obstacles: Obstacle[] = furniture
-    .filter((f) => f.type !== 'chair')
-    .map((f) => ({ rect: footprint(f), label: FURNITURE_CATALOG[f.type].label }));
+    .filter((f) => f.type !== 'chair' && !isFloorDecor(f.type) && !surfaceUnder(f, furniture))
+    .flatMap((f) => footprintParts(f).map((rect) => ({ rect, label: FURNITURE_CATALOG[f.type].label })));
 
   let best: Passage | null = null;
 

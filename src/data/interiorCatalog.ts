@@ -1,8 +1,9 @@
-import type { InteriorSettings } from '../types/layout';
+import { normalizeColor } from '../lib/colors';
+import type { AccentWall, InteriorSettings, Wall } from '../types/layout';
 
 /**
  * 인테리어 마감재·조명 프리셋 (자체 JSON 데이터, 외부 API/CDN 미사용).
- * 바닥 무늬와 템바보드 결은 src/lib/textures.ts 에서 캔버스로 직접 그린다.
+ * 무늬와 요철은 src/lib/finishes.ts 에서 캔버스로 직접 그린다.
  */
 
 export type InteriorCategory = 'floor' | 'wall' | 'light';
@@ -16,26 +17,26 @@ export const CATEGORY_LABEL: Record<InteriorCategory, string> = {
 interface PresetBase {
   id: string;
   name: string;
+  /** 마감재 그리드 카드에 쓰는 짧은 이름 */
+  short?: string;
   description: string;
   keywords: string[];
 }
 
+export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'terrazzo' | 'microcement' | 'marble' | 'carpet';
+export type WallPattern = 'silk' | 'stucco' | 'tambour' | 'wainscot' | 'brick' | 'concrete' | 'subway' | 'linen';
+
 export interface FloorPreset extends PresetBase {
   category: 'floor';
-  pattern: 'planks' | 'tile' | 'carpet';
+  pattern: FloorPattern;
+  /** 색을 고르지 않았을 때의 기본 색 (무늬를 포함한 평균색) */
   base: string;
-  accent: string;
-  roughness: number;
 }
 
 export interface WallPreset extends PresetBase {
   category: 'wall';
-  /** 전체 벽 색 */
+  pattern: WallPattern;
   base: string;
-  /** 벽 표면 질감: 도장 회벽(기본) / 패브릭 벽지 */
-  finish?: 'plaster' | 'linen';
-  /** 포인트월(북쪽 벽 한 면) */
-  accent?: { color: string; pattern?: 'tambour'; grain?: string };
 }
 
 export interface LightPreset extends PresetBase {
@@ -45,90 +46,173 @@ export interface LightPreset extends PresetBase {
   color: string;
 }
 
-export type InteriorPreset = FloorPreset | WallPreset | LightPreset;
+export type FinishPreset = FloorPreset | WallPreset;
+export type InteriorPreset = FinishPreset | LightPreset;
 
+/** 바닥 8종. floor-oak · floor-walnut · floor-tile · floor-rug 는 이전 저장본과 같은 ID */
 export const FLOOR_PRESETS: FloorPreset[] = [
   {
     id: 'floor-oak',
     category: 'floor',
-    name: '내추럴 오크 마루',
-    description: '밝고 따뜻한 원목 마루',
+    name: '내추럴 오크 강마루',
+    short: '오크 강마루',
+    description: '밝고 따뜻한 판재와 미세 나뭇결',
     pattern: 'planks',
-    base: '#d4ad7d',
-    accent: '#8a6038',
-    roughness: 0.72,
-    keywords: ['오크', '마루', '우드', '원목', '나무', '내추럴', '밝은', 'oak', 'wood'],
+    base: '#C9A57A',
+    keywords: ['오크', '마루', '강마루', '우드', '원목', '나무', '내추럴', '밝은', 'oak', 'wood'],
+  },
+  {
+    id: 'floor-herringbone',
+    category: 'floor',
+    name: '헤링본 우드 마루',
+    short: '헤링본',
+    description: 'V자로 엮은 판재, 장마다 다른 광택',
+    pattern: 'herringbone',
+    base: '#BE9468',
+    keywords: ['헤링본', '마루', '우드', '원목', '나무', 'V자', '클래식', 'herringbone', 'wood'],
   },
   {
     id: 'floor-walnut',
     category: 'floor',
-    name: '월넛 우드 마루',
-    description: '깊고 차분한 다크 우드',
-    pattern: 'planks',
-    base: '#7d5538',
-    accent: '#3e2716',
-    roughness: 0.65,
-    keywords: ['월넛', '마루', '우드', '원목', '나무', '다크', '어두운', '고급', 'walnut', 'wood'],
+    name: '와이드 우드 플랭크',
+    short: '와이드 플랭크',
+    description: '폭 24cm 넓은 원목 판재',
+    pattern: 'widePlank',
+    base: '#79563D',
+    keywords: ['와이드', '플랭크', '월넛', '마루', '우드', '원목', '나무', '다크', '어두운', '고급', 'walnut', 'wood', 'plank'],
   },
   {
     id: 'floor-tile',
     category: 'floor',
-    name: '라이트 그레이 포세린 타일',
-    description: '600각 포세린, 모던하고 깔끔',
-    pattern: 'tile',
-    base: '#d9dadb',
-    accent: '#aeb2b6',
-    roughness: 0.35,
-    keywords: ['타일', '포세린', '그레이', '회색', '모던', '대리석', '시원', 'tile', 'gray', 'grey'],
+    name: '600각 포세린 타일',
+    short: '600각 포세린',
+    description: '매트한 스톤 질감과 격자 줄눈',
+    pattern: 'porcelain',
+    base: '#D4D5D6',
+    keywords: ['타일', '포세린', '600각', '그레이', '회색', '모던', '스톤', '시원', 'tile', 'gray', 'grey'],
+  },
+  {
+    id: 'floor-terrazzo',
+    category: 'floor',
+    name: '테라조 타일',
+    short: '테라조',
+    description: '잔잔한 스톤 칩 패턴',
+    pattern: 'terrazzo',
+    base: '#E1DDD6',
+    keywords: ['테라조', '타일', '스톤', '칩', '포인트', '화이트', 'terrazzo', 'tile'],
+  },
+  {
+    id: 'floor-microcement',
+    category: 'floor',
+    name: '마이크로시멘트',
+    short: '시멘트',
+    description: '이음새 없이 흙손 자국이 남은 콘크리트',
+    pattern: 'microcement',
+    base: '#B4B1AB',
+    keywords: ['마이크로시멘트', '콘크리트', '노출', '시멘트', '그레이', '회색', '모던', '미니멀', 'concrete', 'cement'],
+  },
+  {
+    id: 'floor-marble',
+    category: 'floor',
+    name: '비앙코 대리석 타일',
+    short: '비앙코 대리석',
+    description: '은은한 마블 베인과 부드러운 광택',
+    pattern: 'marble',
+    base: '#EAE9E7',
+    keywords: ['대리석', '비앙코', '마블', '타일', '화이트', '고급', '광택', 'marble', 'tile'],
   },
   {
     id: 'floor-rug',
     category: 'floor',
-    name: '아이보리 러그',
-    description: '포근한 패브릭 질감',
+    name: '우븐 타일 카펫',
+    short: '우븐 카펫',
+    description: '포근한 패브릭 직조, 광택 없음',
     pattern: 'carpet',
-    base: '#efe8da',
-    accent: '#cdbfa5',
-    roughness: 0.95,
-    keywords: ['러그', '카펫', '아이보리', '패브릭', '포근', '따뜻', '부드러운', 'rug', 'carpet'],
+    base: '#DFD8CB',
+    keywords: ['러그', '카펫', '우븐', '타일 카펫', '아이보리', '패브릭', '포근', '따뜻', '부드러운', 'rug', 'carpet'],
   },
 ];
 
+/** 벽면 8종. wall-white · wall-beige · wall-tambour 는 이전 저장본과 같은 ID (wall-sage 는 LEGACY_ACCENT 참고) */
 export const WALL_PRESETS: WallPreset[] = [
   {
     id: 'wall-white',
     category: 'wall',
-    name: '퓨어 화이트',
-    description: '가장 넓어 보이는 기본 벽',
-    base: '#f7f7f5',
-    keywords: ['화이트', '흰색', '하얀', '기본', '깔끔', '넓어', 'white'],
+    name: '매트 실크 벽지',
+    short: '실크 벽지',
+    description: '미세 직조 엠보싱, 가장 넓어 보이는 기본 벽',
+    pattern: 'silk',
+    base: '#F6F6F4',
+    keywords: ['실크', '벽지', '화이트', '흰색', '하얀', '기본', '깔끔', '넓어', 'white', 'silk'],
   },
   {
-    id: 'wall-beige',
+    id: 'wall-stucco',
     category: 'wall',
-    name: '웜 베이지',
-    description: '부드럽고 따뜻한 전체 벽',
-    base: '#ecdfca',
-    finish: 'linen',
-    keywords: ['베이지', '웜', '따뜻', '크림', '아늑', 'beige', 'warm'],
-  },
-  {
-    id: 'wall-sage',
-    category: 'wall',
-    name: '세이지 그린 포인트월',
-    description: '북쪽 벽 한 면을 차분한 그린으로',
-    base: '#f5f3ef',
-    accent: { color: '#9daf89' },
-    keywords: ['세이지', '그린', '초록', '포인트월', '포인트', '차분', 'green', 'sage'],
+    name: '유럽 미장 스타코',
+    short: '미장 스타코',
+    description: '손으로 바른 회벽의 자연스러운 요철',
+    pattern: 'stucco',
+    base: '#F3F1ED',
+    keywords: ['유럽', '미장', '스타코', '회벽', '세이지', '포인트월', '화이트', 'stucco', 'plaster'],
   },
   {
     id: 'wall-tambour',
     category: 'wall',
-    name: '우드 템바보드 포인트월',
-    description: '북쪽 벽에 세로 우드 슬랫 마감',
-    base: '#f5f3ef',
-    accent: { color: '#c09466', pattern: 'tambour', grain: '#7a5236' },
+    name: '세로 템바보드',
+    short: '템바보드',
+    description: '규칙적인 세로 입체 음영의 우드 루버',
+    pattern: 'tambour',
+    base: '#B88E62',
     keywords: ['템바보드', '우드', '나무', '포인트월', '포인트', '루버', '슬랫', 'tambour', 'wood'],
+  },
+  {
+    id: 'wall-wainscot',
+    category: 'wall',
+    name: '클래식 웨인스코팅',
+    short: '웨인스코팅',
+    description: '벽 하단 사각 몰딩 프레임',
+    pattern: 'wainscot',
+    base: '#F1EEE8',
+    keywords: ['웨인스코팅', '몰딩', '클래식', '프렌치', '화이트', 'wainscoting', 'molding'],
+  },
+  {
+    id: 'wall-brick',
+    category: 'wall',
+    name: '파벽돌 브릭 타일',
+    short: '파벽돌',
+    description: '벽돌 줄눈과 거친 표면',
+    pattern: 'brick',
+    base: '#B0806A',
+    keywords: ['파벽돌', '벽돌', '브릭', '빈티지', '포인트월', '포인트', '레드', 'brick'],
+  },
+  {
+    id: 'wall-concrete',
+    category: 'wall',
+    name: '노출 콘크리트',
+    description: '모던한 거푸집 자국과 타이홀',
+    pattern: 'concrete',
+    base: '#B7B7B5',
+    keywords: ['노출', '콘크리트', '시멘트', '그레이', '회색', '모던', '인더스트리얼', '포인트월', 'concrete'],
+  },
+  {
+    id: 'wall-subway',
+    category: 'wall',
+    name: '서브웨이 세라믹 타일',
+    short: '서브웨이 타일',
+    description: '엇갈린 가로 줄눈과 세미 글로스 광택',
+    pattern: 'subway',
+    base: '#EEF0EE',
+    keywords: ['서브웨이', '타일', '세라믹', '화이트', '광택', '주방', '포인트월', 'subway', 'tile'],
+  },
+  {
+    id: 'wall-beige',
+    category: 'wall',
+    name: '린넨 패브릭 월',
+    short: '린넨 패브릭',
+    description: '따뜻한 패브릭 짜임',
+    pattern: 'linen',
+    base: '#E9DCC7',
+    keywords: ['린넨', '패브릭', '베이지', '웜', '따뜻', '크림', '아늑', 'beige', 'warm', 'linen'],
   },
 ];
 
@@ -172,12 +256,18 @@ export const DEFAULT_INTERIOR: InteriorSettings = {
   wallId: 'wall-white',
   lightId: 'light-4000',
   lampOn: false,
+  accentWall: null,
 };
 
 export const getFloor = (id: string) => FLOOR_PRESETS.find((p) => p.id === id) ?? FLOOR_PRESETS[0];
 export const getWall = (id: string) => WALL_PRESETS.find((p) => p.id === id) ?? WALL_PRESETS[0];
 export const getLight = (id: string) =>
   LIGHT_PRESETS.find((p) => p.id === id) ?? LIGHT_PRESETS.find((p) => p.id === DEFAULT_INTERIOR.lightId)!;
+
+/** 화면에 보이는 색: 직접 고른 색이 있으면 그 색, 없으면 마감재 기본 색 */
+export const floorShownColor = (s: InteriorSettings) => s.floorColor ?? getFloor(s.floorId).base;
+export const wallShownColor = (s: Pick<InteriorSettings, 'wallId' | 'wallColor'>) => s.wallColor ?? getWall(s.wallId).base;
+export const accentShownColor = (a: AccentWall) => a.color ?? getWall(a.wallId).base;
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 
@@ -197,16 +287,43 @@ export function searchPresets(query: string, category: InteriorCategory | 'all')
   );
 }
 
+/**
+ * 포인트월 설정이 생기기 전 저장본(accentWall 항목이 없음)의 벽 마감.
+ * 그때 세이지·템바보드는 북쪽 벽 한 면에만 적용하는 마감이었으므로 같은 모습의 포인트월로 바꿔 연다.
+ */
+const LEGACY_SAGE = '#9DAF89';
+const LEGACY_ACCENT: Record<string, { wallId: string; accentWall: AccentWall }> = {
+  'wall-sage': { wallId: 'wall-stucco', accentWall: { wall: 'N', wallId: 'wall-stucco', color: LEGACY_SAGE } },
+  'wall-tambour': { wallId: 'wall-stucco', accentWall: { wall: 'N', wallId: 'wall-tambour' } },
+};
+
+const isWall = (v: unknown): v is Wall => v === 'N' || v === 'E' || v === 'S' || v === 'W';
+
+function normalizeAccent(v: unknown): AccentWall | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (!isWall(o.wall)) return null;
+  const sage = o.wallId === 'wall-sage';
+  const color = normalizeColor(o.color) ?? (sage ? LEGACY_SAGE : undefined);
+  return { wall: o.wall, wallId: sage ? 'wall-stucco' : getWall(o.wallId as string).id, ...(color && { color }) };
+}
+
 /** 저장된 JSON(또는 이전 버전 데이터)을 안전한 설정값으로 정규화 */
 export function normalizeInterior(v: unknown): InteriorSettings {
   if (typeof v !== 'object' || v === null) return { ...DEFAULT_INTERIOR };
   const o = v as Record<string, unknown>;
   const pick = (id: unknown, list: InteriorPreset[], fallback: string) =>
     typeof id === 'string' && list.some((p) => p.id === id) ? id : fallback;
+  const legacy = 'accentWall' in o ? undefined : LEGACY_ACCENT[o.wallId as string];
+  const floorColor = normalizeColor(o.floorColor);
+  const wallColor = normalizeColor(o.wallColor);
   return {
     floorId: pick(o.floorId, FLOOR_PRESETS, DEFAULT_INTERIOR.floorId),
-    wallId: pick(o.wallId, WALL_PRESETS, DEFAULT_INTERIOR.wallId),
+    wallId: legacy?.wallId ?? (o.wallId === 'wall-sage' ? 'wall-stucco' : pick(o.wallId, WALL_PRESETS, DEFAULT_INTERIOR.wallId)),
     lightId: pick(o.lightId, LIGHT_PRESETS, DEFAULT_INTERIOR.lightId),
     lampOn: typeof o.lampOn === 'boolean' ? o.lampOn : DEFAULT_INTERIOR.lampOn,
+    ...(floorColor && { floorColor }),
+    ...(wallColor && { wallColor }),
+    accentWall: legacy ? { ...legacy.accentWall } : normalizeAccent(o.accentWall),
   };
 }

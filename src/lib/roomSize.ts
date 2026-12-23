@@ -1,7 +1,8 @@
-import type { Furniture, Opening, Room } from '../types/layout';
+import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
+import { fitFrames } from './wallFrames';
 
 /** 방 크기 입력 범위 (cm) */
 export const ROOM_LIMITS = {
@@ -93,12 +94,14 @@ export function fitFurniture(f: Furniture, to: Room): Furniture {
   return sized === f && pos.x === f.x && pos.y === f.y ? f : { ...sized, ...pos };
 }
 
-export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[]) {
+export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[]) {
+  const fitted = fitOpenings(
+    openings.map((op) => fitOpening(sanitizeOpening(op), from, to)),
+    to,
+  );
   return {
-    openings: fitOpenings(
-      openings.map((op) => fitOpening(sanitizeOpening(op), from, to)),
-      to,
-    ),
+    openings: fitted,
     furniture: furniture.map((f) => fitFurniture(f, to)),
+    wallFrames: fitFrames(frames, from, to, fitted),
   };
 }

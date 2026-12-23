@@ -3,9 +3,12 @@ import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from '../lib/furnitureSize';
 import { placeFurniture } from '../lib/geometry';
+import { normalizeColor } from '../lib/colors';
 import { nudgeMove, snapMove } from '../lib/planGuides';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
+import { sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
+import { FRAME_DEFAULT, clampFrame, findFrameSpot, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
 import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset } from '../lib/openings';
 import type {
   DoorHinge,
@@ -17,9 +20,11 @@ import type {
   LayoutSnapshot,
   Opening,
   OptionName,
+  PlantStyle,
   Room,
   Rotation,
   Wall,
+  WallFrame,
 } from '../types/layout';
 
 export type OpeningPatch = Partial<{
@@ -39,6 +44,7 @@ interface LayoutState {
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
+  wallFrames: WallFrame[];
   selectedId: string | null;
 
   /** 클라우드 메타데이터 */
@@ -56,7 +62,7 @@ interface LayoutState {
   /** 시뮬레이션 시각 6~24 (보기 전용, 저장하지 않음) */
   hour: number;
 
-  /** 되돌리기/다시 실행 기록 (방·창문·가구 배치만 대상) */
+  /** 되돌리기/다시 실행 기록 (방·문·창문·가구·액자·마감재) */
   past: HistoryEntry[];
   future: HistoryEntry[];
   undo: () => void;
@@ -69,7 +75,9 @@ interface LayoutState {
   nudgeFurniture: (id: string, dirX: number, dirY: number, fine: boolean) => void;
   rotateFurniture: (id: string) => void;
   /** 가구 치수 변경 (종류별·방 크기 범위 보정, 벽 밖으로 나가지 않게 위치 보정) */
-  resizeFurniture: (id: string, patch: Partial<FurnitureSize>) => void;
+  resizeFurniture: (id: string, patch: Partial<FurnitureSize> & { plantStyle?: PlantStyle }) => void;
+  /** 가구·액자 색 변경 (null 이면 기본 색으로) */
+  setItemColor: (id: string, color: string | null) => void;
   removeFurniture: (id: string) => void;
   /**
    * 문·창문을 벽 위 원하는 위치로 (다른 벽으로 옮기기 포함).
@@ -78,6 +86,13 @@ interface LayoutState {
   moveOpening: (id: string, wall: Wall, offset: number) => boolean;
   /** 문·창문 치수·경첩·열림 방향 변경 (방·벽 범위로 보정, 폭은 가운데/붙은 모서리 기준으로 조정) */
   updateOpening: (id: string, patch: OpeningPatch) => void;
+  /** 벽걸이 액자 추가. 네 벽 모두 자리가 없으면 false */
+  addWallFrame: () => boolean;
+  /** 액자를 벽 위 원하는 위치로 (문·창문·다른 액자를 피한 가장 가까운 자리). 자리가 없으면 false */
+  moveWallFrame: (id: string, wall: Wall, offset: number) => boolean;
+  /** 액자 크기·설치 높이·그림 변경. 커진 액자가 들어갈 자리가 없으면 false */
+  updateWallFrame: (id: string, patch: FramePatch) => boolean;
+  removeWallFrame: (id: string) => void;
   /** 처음 위치·크기로 되돌림 */
   resetOpening: (id: string) => void;
   /** 가구 또는 문·창문 선택 (id 는 서로 겹치지 않음) */
@@ -86,7 +101,8 @@ interface LayoutState {
 
   setTitle: (title: string) => void;
   setOptionName: (name: OptionName) => void;
-  setInterior: (patch: Partial<InteriorSettings>) => void;
+  /** 마감재·색·조명 변경. merge 를 주면 짧은 시간 안의 연속 변경(색 끌어 고르기)을 되돌리기 기록 하나로 합침 */
+  setInterior: (patch: Partial<InteriorSettings>, merge?: string) => void;
   setFacing: (facing: Facing) => void;
   setHour: (hour: number) => void;
   /** 방 크기 변경 (범위·10cm 스냅 보정, 창문·문·가구 자동 보정) */
@@ -104,8 +120,10 @@ let resizeBase: {
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
+  wallFrames: WallFrame[];
   lastOpenings: Opening[];
   lastFurniture: Furniture[];
+  lastFrames: WallFrame[];
 } | null = null;
 
 /**
@@ -118,7 +136,11 @@ export interface HistoryEntry {
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
+  wallFrames: WallFrame[];
+  interior: InteriorSettings;
 }
+
+const entryOf = ({ room, openings, furniture, wallFrames, interior }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior });
 
 const HISTORY_LIMIT = 60;
 /** 같은 대상을 이 시간 안에 연속 편집하면(드래그·연속 클릭·슬라이더) 하나의 기록으로 합침 */
@@ -126,7 +148,7 @@ const MERGE_MS = 800;
 let lastRecord = { key: '', time: 0 };
 
 /** 변경 직전 상태를 기록하는 patch. key 가 같고 직전 기록과 가까우면 합침(null 이면 항상 새 기록) */
-function recordHistory(s: Pick<LayoutState, 'room' | 'openings' | 'furniture' | 'past'>, key: string | null) {
+function recordHistory(s: HistoryEntry & Pick<LayoutState, 'past'>, key: string | null) {
   const now = Date.now();
   if (key && key === lastRecord.key && now - lastRecord.time < MERGE_MS) {
     lastRecord.time = now;
@@ -134,7 +156,7 @@ function recordHistory(s: Pick<LayoutState, 'room' | 'openings' | 'furniture' | 
   }
   lastRecord = { key: key ?? '', time: now };
   return {
-    past: [...s.past, { room: s.room, openings: s.openings, furniture: s.furniture }].slice(-HISTORY_LIMIT),
+    past: [...s.past, entryOf(s)].slice(-HISTORY_LIMIT),
     future: [] as HistoryEntry[],
   };
 }
@@ -146,16 +168,17 @@ function pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Partial<P
 }
 
 let seq = 0;
-const newId = (type: FurnitureType) => `${type}-${Date.now().toString(36)}-${++seq}`;
+const newId = (type: FurnitureType | 'frame') => `${type}-${Date.now().toString(36)}-${++seq}`;
 
-/** 되돌리기 후에도 선택을 유지할지: 가구든 문·창문이든 아직 존재하면 유지 */
+/** 되돌리기 후에도 선택을 유지할지: 가구·문·창문·액자가 아직 존재하면 유지 */
 const keepSelection = (entry: HistoryEntry, id: string | null) =>
-  id && (entry.furniture.some((f) => f.id === id) || entry.openings.some((o) => o.id === id)) ? id : null;
+  id && [entry.furniture, entry.openings, entry.wallFrames].some((list) => list.some((x) => x.id === id)) ? id : null;
 
 const initialLayout = () => ({
   room: DEFAULT_ROOM,
   openings: DEFAULT_OPENINGS,
   furniture: createMockFurniture(),
+  wallFrames: [] as WallFrame[],
   past: [] as HistoryEntry[],
   future: [] as HistoryEntry[],
   selectedId: null,
@@ -179,7 +202,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     set({
       ...prev,
       past: s.past.slice(0, -1),
-      future: [{ room: s.room, openings: s.openings, furniture: s.furniture }, ...s.future].slice(0, HISTORY_LIMIT),
+      future: [entryOf(s), ...s.future].slice(0, HISTORY_LIMIT),
       selectedId: keepSelection(prev, s.selectedId),
       dirty: true,
     });
@@ -192,7 +215,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     lastRecord = { key: '', time: 0 };
     set({
       ...next,
-      past: [...s.past, { room: s.room, openings: s.openings, furniture: s.furniture }].slice(-HISTORY_LIMIT),
+      past: [...s.past, entryOf(s)].slice(-HISTORY_LIMIT),
       future: s.future.slice(1),
       selectedId: keepSelection(next, s.selectedId),
       dirty: true,
@@ -205,7 +228,7 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     const sized = normalizeSize({ type, ...defaultSize(type), rotation: 0 as Rotation }, room);
     const base = { w: sized.w, d: sized.d, h: sized.h, rotation: 0 as Rotation };
     const pos = placeFurniture(base, room.width / 2, room.depth / 2, room);
-    const item: Furniture = { id: newId(type), type, ...base, ...pos };
+    const item: Furniture = { id: newId(type), type, ...base, ...pos, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
   },
 
@@ -257,11 +280,71 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     if (!cur) return;
     if (!sizeBase || sizeBase.id !== id || sizeBase.last !== s.furniture) sizeBase = { id, item: cur, last: s.furniture };
     const size = normalizeSize({ ...cur, ...patch }, s.room);
-    if (size.w === cur.w && size.d === cur.d && size.h === cur.h) return;
+    if (size.w === cur.w && size.d === cur.d && size.h === cur.h && size.plantStyle === cur.plantStyle) return;
     const pos = resizedPosition(sizeBase.item, size, s.room);
-    const furniture = s.furniture.map((f) => (f.id === id ? { ...f, w: size.w, d: size.d, h: size.h, ...pos } : f));
+    const furniture = s.furniture.map((f) => (f.id === id ? { ...size, ...pos } : f));
     sizeBase.last = furniture;
     set({ furniture, dirty: true, ...recordHistory(s, `size:${id}`) });
+  },
+
+  setItemColor: (id, value) => {
+    const s = get();
+    const color = normalizeColor(value);
+    const paint = <T extends { id: string; color?: string }>(list: T[]): T[] => {
+      const cur = list.find((x) => x.id === id);
+      if (!cur || cur.color === color) return list;
+      return list.map((x) => {
+        if (x.id !== id) return x;
+        const next = { ...x, color };
+        if (!color) delete next.color;
+        return next;
+      });
+    };
+    const furniture = paint(s.furniture);
+    const wallFrames = paint(s.wallFrames);
+    if (furniture === s.furniture && wallFrames === s.wallFrames) return;
+    set({ furniture, wallFrames, dirty: true, ...recordHistory(s, `color:${id}`) });
+  },
+
+  addWallFrame: () => {
+    const s = get();
+    const frame = findFrameSpot({ id: newId('frame'), wall: 'N', offset: 0, ...FRAME_DEFAULT }, s.room, s.openings, s.wallFrames, s.furniture);
+    if (!frame) return false;
+    set({ wallFrames: [...s.wallFrames, frame], selectedId: frame.id, dirty: true, ...recordHistory(s, null) });
+    return true;
+  },
+
+  moveWallFrame: (id, wall, offset) => {
+    const s = get();
+    const cur = s.wallFrames.find((f) => f.id === id);
+    const next = cur && placeFrame(cur, wall, offset, s.room, s.openings, s.wallFrames);
+    if (!cur || !next) return false;
+    if (next.wall === cur.wall && next.offset === cur.offset && next.width === cur.width) return true;
+    set({ wallFrames: s.wallFrames.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, `frame-move:${id}`) });
+    return true;
+  },
+
+  updateWallFrame: (id, patch) => {
+    const s = get();
+    const cur = s.wallFrames.find((f) => f.id === id);
+    if (!cur) return false;
+    const sized = clampFrame({ ...cur, ...patch }, s.room);
+    const resized = sized.width !== cur.width || sized.height !== cur.height || sized.mountHeight !== cur.mountHeight;
+    const next = resized ? placeFrame(sized, cur.wall, resizedFrameOffset(cur, sized.width, s.room), s.room, s.openings, s.wallFrames) : sized;
+    if (!next) return false;
+    if ((Object.keys(next) as (keyof WallFrame)[]).every((k) => next[k] === cur[k])) return true;
+    set({ wallFrames: s.wallFrames.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, `frame-size:${id}`) });
+    return true;
+  },
+
+  removeWallFrame: (id) => {
+    const s = get();
+    set({
+      wallFrames: s.wallFrames.filter((f) => f.id !== id),
+      selectedId: s.selectedId === id ? null : s.selectedId,
+      dirty: true,
+      ...recordHistory(s, null),
+    });
   },
 
   removeFurniture: (id) => {
@@ -329,33 +412,38 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
 
   setTitle: (title) => set({ title, dirty: true }),
   setOptionName: (optionName) => set({ optionName, dirty: true }),
-  setInterior: (patch) => set((s) => ({ interior: { ...s.interior, ...patch }, dirty: true })),
+  setInterior: (patch, merge) => {
+    const s = get();
+    if ((Object.keys(patch) as (keyof InteriorSettings)[]).every((k) => patch[k] === s.interior[k])) return;
+    set({ interior: { ...s.interior, ...patch }, dirty: true, ...recordHistory(s, merge ? `interior:${merge}` : null) });
+  },
   setFacing: (facing) => set({ facing, dirty: true }),
   setHour: (hour) => set({ hour: Math.min(Math.max(hour, MIN_HOUR), MAX_HOUR) }),
 
   resizeRoom: (patch) => {
     const s = get();
-    const { room, openings, furniture } = s;
+    const { room, openings, furniture, wallFrames } = s;
     const next = normalizeRoom({ ...room, ...patch });
     if (next.width === room.width && next.depth === room.depth && next.wallHeight === room.wallHeight) return;
-    if (!resizeBase || resizeBase.lastOpenings !== openings || resizeBase.lastFurniture !== furniture) {
-      resizeBase = { room, openings, furniture, lastOpenings: openings, lastFurniture: furniture };
+    if (!resizeBase || resizeBase.lastOpenings !== openings || resizeBase.lastFurniture !== furniture || resizeBase.lastFrames !== wallFrames) {
+      resizeBase = { room, openings, furniture, wallFrames, lastOpenings: openings, lastFurniture: furniture, lastFrames: wallFrames };
     }
-    const fitted = fitLayout(resizeBase.room, next, resizeBase.openings, resizeBase.furniture);
+    const fitted = fitLayout(resizeBase.room, next, resizeBase.openings, resizeBase.furniture, resizeBase.wallFrames);
     resizeBase.lastOpenings = fitted.openings;
     resizeBase.lastFurniture = fitted.furniture;
+    resizeBase.lastFrames = fitted.wallFrames;
     set({ room: next, ...fitted, dirty: true, ...recordHistory(s, 'room') });
   },
 
   getSnapshot: () => {
-    const { room, openings, furniture, interior, facing } = get();
-    return { version: 1, room, openings, furniture, interior, facing };
+    const { room, openings, furniture, wallFrames, interior, facing } = get();
+    return { version: 1, room, openings, furniture, wallFrames, interior, facing };
   },
 
   applySnapshot: (snapshot, meta) => {
     // 범위를 벗어난 저장본(수동 편집 등)도 안전하게: 방 크기를 보정하고 벽 밖 요소를 안쪽으로
     const room = normalizeRoom(snapshot.room);
-    const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture);
+    const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture.map(sanitizeFurniture), sanitizeFrames(snapshot.wallFrames));
     lastRecord = { key: '', time: 0 };
     set({
       room,

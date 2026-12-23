@@ -1,7 +1,9 @@
 import { create } from 'zustand';
-import { getFloor, getLight, getWall } from '../data/interiorCatalog';
+import { accentShownColor, floorShownColor, getFloor, getLight, getWall, wallShownColor } from '../data/interiorCatalog';
 import { getCoaching } from '../lib/coaching';
+import { FLOOR_COLORS, WALL_COLORS, colorLabel } from '../lib/colors';
 import { getConflicts } from '../lib/diagnostics';
+import { WALL_PLAN_LABEL } from '../lib/openings';
 import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
 import { capturePlan } from '../lib/planCapture';
 import { roomArea } from '../lib/roomSize';
@@ -27,19 +29,27 @@ interface SheetState {
 
 function buildInfo(): SheetInfo {
   const s = useLayoutStore.getState();
-  const { room, openings, furniture, interior, facing, hour } = s;
+  const { room, openings, furniture, wallFrames, interior, facing, hour } = s;
+  const accent = interior.accentWall;
   const area = roomArea(room);
   const sun = computeSun(hour, facing);
   const now = new Date();
   const date = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
 
-  const conflicts = getConflicts(room, openings, furniture);
+  const conflicts = getConflicts(room, openings, furniture, wallFrames);
   const passage = minPassage(room, furniture);
   const coaching = getCoaching(room, openings, furniture, facing);
 
   return {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
-    finishes: `바닥 ${getFloor(interior.floorId).name} · 벽 ${getWall(interior.wallId).name} · 조명 ${getLight(interior.lightId).name}`,
+    finishes: [
+      { text: `바닥 ${getFloor(interior.floorId).name} (${colorLabel(interior.floorColor, FLOOR_COLORS)})`, color: floorShownColor(interior) },
+      { text: `벽 ${getWall(interior.wallId).name} (${colorLabel(interior.wallColor, WALL_COLORS)})`, color: wallShownColor(interior) },
+      ...(accent
+        ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, WALL_COLORS)})`, color: accentShownColor(accent) }]
+        : []),
+      { text: `조명 ${getLight(interior.lightId).name}` },
+    ],
     context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,
     diagnosis:
       conflicts.length === 0
@@ -54,7 +64,7 @@ function buildInfo(): SheetInfo {
       : { value: '제한 없음', detail: '통로를 막는 가구가 없어요', color: 'muted' },
     coaching:
       coaching.length === 0
-        ? { ok: true, title: '채광·외풍 양호', text: '창가 눈부심·외풍 위험 배치가 없어요' }
+        ? { ok: true, title: '채광·외풍·소음 양호', text: '창가 눈부심·외풍·소음 위험 배치가 없어요' }
         : {
             ok: false,
             title: coaching.length > 1 ? `${coaching[0].title} 외 ${coaching.length - 1}건` : coaching[0].title,
@@ -121,7 +131,7 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
       showToast('error', '시트를 만들지 못했어요. 다시 시도해 주세요.');
     } finally {
       const s = useLayoutStore.getState();
-      if (prevSelected && s.furniture.some((f) => f.id === prevSelected)) s.select(prevSelected);
+      if (prevSelected && [s.furniture, s.openings, s.wallFrames].some((list) => list.some((x) => x.id === prevSelected))) s.select(prevSelected);
       if (prevView !== 'split') useUiStore.getState().setView(prevView);
       set({ busy: false });
     }
