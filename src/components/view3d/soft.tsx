@@ -1,6 +1,108 @@
 import { useEffect, useMemo } from 'react';
-import { BoxGeometry, PlaneGeometry, type BufferGeometry, type Material } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, PlaneGeometry, Sphere, Vector3, type Material } from 'three';
 import type { V3 } from './parts';
+
+/** 이보다 작은 모서리는 화면에서 1픽셀 안팎이라 곡면 대신 평면 한 번으로 깎음 (m) */
+const CHAMFER_BELOW = 0.01;
+
+/**
+ * 모서리를 다듬은 상자. drei RoundedBox 와 크기·UV(미터 단위)는 같지만 법선을 식으로 바로 구해 만드는 시간이 거의 없고,
+ * 삼각형 수가 1/5 이하라 첫 로딩과 휴대폰 그림자 렌더가 가벼워진다.
+ *  - 1cm 미만: 모따기. 1픽셀보다 좁은 곡면에서 음영이 튀어 모서리가 점선처럼 보이는 현상이 없음
+ *  - 1cm 이상: 매끈한 둥근 모서리
+ */
+export function roundedBoxGeometry(w: number, h: number, d: number, r: number): BufferGeometry {
+  const core = [w / 2 - r, h / 2 - r, d / 2 - r];
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  // 앞뒤 면은 (가로, 세로), 옆·위아래 면은 (길이, 깊이) 방향으로 무늬가 흐름
+  const vertex = (p: number[], n: number[], axis: number) => {
+    position.push(p[0], p[1], p[2]);
+    normal.push(n[0], n[1], n[2]);
+    uv.push(axis === 0 ? p[1] + core[1] : p[0] + core[0], axis === 2 ? p[1] + core[1] : 1 - (p[2] + core[2]));
+  };
+
+  if (r < CHAMFER_BELOW) {
+    // 볼록 다각형 하나를 바깥쪽을 향하도록 추가 (면 전체가 같은 법선)
+    const polygon = (pts: number[][], out: number[], axis: number) => {
+      const len = Math.hypot(...out);
+      const n = out.map((v) => v / len);
+      const [a, b, c] = pts;
+      const u = b.map((v, i) => v - a[i]);
+      const v = c.map((x, i) => x - a[i]);
+      const facing = n[0] * (u[1] * v[2] - u[2] * v[1]) + n[1] * (u[2] * v[0] - u[0] * v[2]) + n[2] * (u[0] * v[1] - u[1] * v[0]);
+      const base = position.length / 3;
+      (facing < 0 ? [...pts].reverse() : pts).forEach((p) => vertex(p, n, axis));
+      for (let i = 2; i < pts.length; i++) index.push(base, base + i - 1, base + i);
+    };
+    const signs = [1, -1];
+    for (let axis = 0; axis < 3; axis++) {
+      const a1 = (axis + 1) % 3;
+      const a2 = (axis + 2) % 3;
+      const at = (x: number, y: number, z: number) => {
+        const p = [0, 0, 0];
+        p[axis] = x;
+        p[a1] = y;
+        p[a2] = z;
+        return p;
+      };
+      for (const s of signs) {
+        const [c0, c1, c2] = [core[axis], core[a1], core[a2]];
+        // 평평한 면
+        polygon([at(s * (c0 + r), -c1, -c2), at(s * (c0 + r), c1, -c2), at(s * (c0 + r), c1, c2), at(s * (c0 + r), -c1, c2)], at(s, 0, 0), axis);
+        // 이 축과 다음 축 사이의 모서리
+        for (const t of signs) {
+          polygon([at(s * (c0 + r), t * c1, -c2), at(s * (c0 + r), t * c1, c2), at(s * c0, t * (c1 + r), c2), at(s * c0, t * (c1 + r), -c2)], at(s, t, 0), axis);
+        }
+      }
+    }
+    // 여덟 꼭짓점
+    for (const x of signs) for (const y of signs) for (const z of signs) {
+      const [cx, cy, cz] = [x * core[0], y * core[1], z * core[2]];
+      polygon([[cx + x * r, cy, cz], [cx, cy + y * r, cz], [cx, cy, cz + z * r]], [x, y, z], 1);
+    }
+  } else {
+    const k = r < 0.03 ? 2 : 3;
+    const n = 2 * k + 2;
+    // 한 면을 가로지르는 눈금: 모서리 한가운데(45°) → 평면 → 반대쪽 모서리 한가운데
+    const tilt = Array.from({ length: n }, (_, i) => (i <= k ? -Math.tan((Math.PI / 4) * (1 - i / k)) : Math.tan((Math.PI / 4) * ((i - k - 1) / k))));
+    for (let axis = 0; axis < 3; axis++) {
+      const a1 = (axis + 1) % 3;
+      const a2 = (axis + 2) % 3;
+      for (const side of [1, -1]) {
+        const base = position.length / 3;
+        for (let i = 0; i < n; i++) {
+          for (let j = 0; j < n; j++) {
+            const len = Math.hypot(1, tilt[i], tilt[j]);
+            const dir = [0, 0, 0];
+            dir[axis] = side / len;
+            dir[a1] = tilt[i] / len;
+            dir[a2] = tilt[j] / len;
+            const p = [0, 0, 0];
+            p[axis] = side * core[axis] + dir[axis] * r;
+            p[a1] = (i <= k ? -1 : 1) * core[a1] + dir[a1] * r;
+            p[a2] = (j <= k ? -1 : 1) * core[a2] + dir[a2] * r;
+            vertex(p, dir, axis);
+            if (i === n - 1 || j === n - 1) continue;
+            const q = base + i * n + j;
+            if (side > 0) index.push(q, q + n, q + n + 1, q, q + n + 1, q + 1);
+            else index.push(q, q + n + 1, q + n, q, q + 1, q + n + 1);
+          }
+        }
+      }
+    }
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.boundingSphere = new Sphere(new Vector3(), Math.hypot(w, h, d) / 2);
+  return g;
+}
 
 /**
  * 쿠션·이불처럼 부드러운 물체용 형상.
@@ -45,16 +147,19 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
   // BoxGeometry 정점 순서: ±x 면, ±y 면, ±z 면
   const endX = 2 * (ny + 1) * (nz + 1);
   const endY = endX + 2 * (nx + 1) * (nz + 1);
-  const shared = new Map<string, number[]>();
+  // 두 면 이상이 만나는 모서리 정점 (같은 자리끼리 묶음)
+  const shared = new Map<number, number[]>();
 
   for (let i = 0; i < pos.count; i++) {
     const tx = pos.getX(i);
     const ty = pos.getY(i);
     const tz = pos.getZ(i);
-    const key = `${tx.toFixed(4)},${ty.toFixed(4)},${tz.toFixed(4)}`;
-    const twins = shared.get(key);
-    if (twins) twins.push(i);
-    else shared.set(key, [i]);
+    if (Number(Math.abs(tx) > 0.9999) + Number(Math.abs(ty) > 0.9999) + Number(Math.abs(tz) > 0.9999) > 1) {
+      const key = (Math.round((tx + 1) * 500) * 1001 + Math.round((ty + 1) * 500)) * 1001 + Math.round((tz + 1) * 500);
+      const twins = shared.get(key);
+      if (twins) twins.push(i);
+      else shared.set(key, [i]);
+    }
 
     const bx = crowd(tx) * hw;
     const by = crowd(ty) * hh;

@@ -1,8 +1,8 @@
-import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Vector3, type Group, type Material } from 'three';
 import { requestShadowUpdate } from './shadowUpdate';
+import { roundedBoxGeometry } from './soft';
 
 export type V3 = [number, number, number];
 
@@ -29,21 +29,11 @@ interface RBoxProps {
 }
 
 /** 모서리가 둥근 상자 (반지름은 가장 짧은 변에 맞춰 자동 제한) */
-export function RBox({ args, radius = 0.02, material, position, rotation, castShadow = true, receiveShadow = true }: RBoxProps) {
-  const r = Math.max(0.0008, Math.min(radius, Math.min(...args) / 2 - 0.0005));
-  return (
-    <RoundedBox
-      args={args}
-      radius={r}
-      smoothness={4}
-      bevelSegments={3}
-      material={material}
-      position={position}
-      rotation={rotation}
-      castShadow={castShadow}
-      receiveShadow={receiveShadow}
-    />
-  );
+export function RBox({ args: [w, h, d], radius = 0.02, material, position, rotation, castShadow = true, receiveShadow = true }: RBoxProps) {
+  const r = Math.max(0.0008, Math.min(radius, Math.min(w, h, d) / 2 - 0.0005));
+  const geo = useMemo(() => roundedBoxGeometry(w, h, d, r), [w, h, d, r]);
+  useEffect(() => () => geo.dispose(), [geo]);
+  return <mesh geometry={geo} material={material} position={position} rotation={rotation} castShadow={castShadow} receiveShadow={receiveShadow} />;
 }
 
 /** 하위 메시를 모두 장식 레이어로 옮김 (접지 그림자·클릭 대상에서 제외) */

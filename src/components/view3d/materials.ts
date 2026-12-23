@@ -1,4 +1,4 @@
-import { Color, CustomBlending, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, Vector2, type Texture } from 'three';
+import { Color, CustomBlending, DataTexture, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, Vector2, type Texture } from 'three';
 import {
   beddingTexture,
   brushedTexture,
@@ -16,7 +16,10 @@ import {
  * 가구·소품이 함께 쓰는 재질 캐시.
  * 같은 종류·색이면 하나의 재질을 공유해 셰이더 전환과 메모리를 줄인다.
  * 원목·패브릭·금속은 색 + 노멀 + 거칠기 3종 세트를 쓴다.
- * RoundedBox·SoftBox 는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
+ * RBox·SoftBox 는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
+ *
+ * 텍스처 구성이나 양면 여부가 다르면 셰이더도 따로 컴파일되어 첫 로딩이 길어진다.
+ * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리, 네 가지 구성 안에서만 만든다.
  */
 
 const cache = new Map<string, MeshStandardMaterial>();
@@ -94,9 +97,23 @@ export const plasticMat = (color: string, roughness = 0.4) =>
 export const ceramicMat = (color: string) =>
   memo(`ceramic-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.32 }));
 
-/** 잎사귀: 양면, 약간의 광택 */
-export const leafMat = (color: string) =>
-  memo(`leaf-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
+/** 1×1 흰색 발광맵. 빛나지 않는 양면 재질도 조명 갓과 같은 셰이더(구성 ③)를 쓰게 함 */
+export const blankMap = () =>
+  tex('blank', () => {
+    const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  });
+
+/** 양면으로 보이는 얇은 판(잎사귀·금속 갓) */
+const sheetMat = (key: string, color: string, roughness: number, metalness = 0) =>
+  memo(`${key}-${color}`, () => new MeshStandardMaterial({ color, roughness, metalness, side: DoubleSide, emissiveMap: blankMap() }));
+
+/** 잎사귀: 약간의 광택 */
+export const leafMat = (color: string) => sheetMat('leaf', color, 0.55);
+
+/** 데스크 조명의 금속 갓 */
+export const lampConeMat = (color: string) => sheetMat('cone', color, 0.35, 0.6);
 
 /**
  * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리.
@@ -111,11 +128,9 @@ export const glassMat = (night = false) =>
         color: '#10202c',
         roughness: 0.04,
         metalness: 0,
-        ior: 1.5,
-        reflectivity: 0.6,
-        specularIntensity: night ? 0.2 : 1,
-        clearcoat: night ? 0.1 : 1,
-        clearcoatRoughness: 0.03,
+        // 앞뒤 두 장의 유리 반사를 합친 세기 (코팅층을 따로 계산하지 않아 셰이더가 가벼움)
+        ior: 1.89,
+        specularIntensity: night ? 0.17 : 1,
         transparent: true,
         opacity: 0.1,
         blending: CustomBlending,
@@ -132,12 +147,16 @@ export const gapMat = () => memo('gap', () => new MeshStandardMaterial({ color: 
 export const screenMat = () =>
   memo('screen', () => {
     const map = tex('screen', () => createTexture(screenTexture()));
-    return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.9, roughness: 0.25 });
+    return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.9, roughness: 0.25, side: DoubleSide });
   });
 
-/** 액자 속 포스터 아트 */
+/** 액자 속 포스터 아트: 캔버스 천에 인쇄한 듯한 아주 옅은 결 */
 export const posterMat = (variant: number) =>
-  memo(`poster-${variant % 3}`, () => new MeshStandardMaterial({ map: tex(`poster-${variant % 3}`, () => createTexture(posterTexture(variant))), roughness: 0.7 }));
+  memo(`poster-${variant % 3}`, () => {
+    const { normalMap, roughnessMap } = pbr('fabric', () => createPbrMaps(fabricTexture()));
+    const map = tex(`poster-${variant % 3}`, () => createTexture(posterTexture(variant)));
+    return new MeshStandardMaterial({ map, normalMap, roughnessMap, normalScale: new Vector2(0.12, 0.12), roughness: 0.8 });
+  });
 
 /** 그림자 전용: 화면에는 안 보이고 햇빛 그림자만 드리움 */
 export const shadowOnlyMat = () =>

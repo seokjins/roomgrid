@@ -23,15 +23,13 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room, WindowOpening } from '../../types/layout';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
-import { metalMat } from './materials';
+import { lampConeMat, metalMat } from './materials';
 import { DecorLayer, RBox } from './parts';
 import { requestShadowUpdate } from './shadowUpdate';
 
 RectAreaLightUniformsLib.init();
 
 const SUN_DISTANCE = 10;
-/** 창 확산광을 계산하는 창 개수 상한 (큰 창부터, 모바일 부담 방지) */
-const MAX_SKY_WINDOWS = 2;
 /** 스탠드·데스크 조명: 아늑한 전구색 2700K */
 const LAMP_COLOR = '#ffb873';
 /** 천장 간접등: 3000K */
@@ -94,9 +92,8 @@ function DeskLamp({ on }: { on: boolean }) {
       <RBox args={[0.016, 0.34, 0.016]} radius={0.006} position={[0.03, 0.18, 0.02]} rotation={[0.12, 0, -0.18]} material={arm} />
       <RBox args={[0.016, 0.24, 0.016]} radius={0.006} position={[0.12, 0.38, 0.06]} rotation={[0.35, 0, -1.05]} material={arm} />
       <group position={[0.2, 0.37, 0.1]} rotation={[0.25, 0, -0.35]}>
-        <mesh position={[0, -0.02, 0]} castShadow>
+        <mesh position={[0, -0.02, 0]} material={lampConeMat('#2f343b')} castShadow>
           <cylinderGeometry args={[0.025, 0.065, 0.09, 28, 1, true]} />
-          <meshStandardMaterial color="#2f343b" metalness={0.6} roughness={0.35} side={DoubleSide} />
         </mesh>
         <mesh position={[0, -0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.058, 28]} />
@@ -175,25 +172,34 @@ function bakeEnvironment(gl: WebGLRenderer, night: boolean): Texture {
   return tex;
 }
 
-/** 목재·금속·유리·벽면에 은은한 간접광과 반사를 주는 환경 조명(IBL). 낮·밤 두 장을 한 번씩만 굽고 바꿔 끼움 */
+/**
+ * 목재·금속·유리·벽면에 은은한 간접광과 반사를 주는 환경 조명(IBL). 낮·밤 두 장을 한 번씩만 굽고 바꿔 끼움.
+ * 첫 화면에는 지금 시간대 것만 굽고, 나머지는 화면이 뜬 뒤 여유 있을 때 준비해 시간 슬라이더가 끊기지 않게 함
+ */
 function useInteriorEnvironment(night: boolean, intensity: number) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const maps = useMemo(() => ({ day: bakeEnvironment(gl, false), night: bakeEnvironment(gl, true) }), [gl]);
-
-  useEffect(
-    () => () => {
-      scene.environment = null;
-      maps.day.dispose();
-      maps.night.dispose();
-    },
-    [scene, maps],
-  );
+  const maps = useRef(new Map<boolean, Texture>());
 
   useLayoutEffect(() => {
-    scene.environment = night ? maps.night : maps.day;
+    const baked = maps.current;
+    if (!baked.has(night)) baked.set(night, bakeEnvironment(gl, night));
+    scene.environment = baked.get(night) ?? null;
     scene.environmentIntensity = intensity;
-  }, [scene, maps, night, intensity]);
+  }, [gl, scene, night, intensity]);
+
+  useEffect(() => {
+    const baked = maps.current;
+    const timer = window.setTimeout(() => {
+      for (const n of [false, true]) if (!baked.has(n)) baked.set(n, bakeEnvironment(gl, n));
+    }, 4000);
+    return () => {
+      window.clearTimeout(timer);
+      scene.environment = null;
+      baked.forEach((t) => t.dispose());
+      baked.clear();
+    };
+  }, [gl, scene]);
 }
 
 /**
@@ -219,10 +225,10 @@ export function SceneLighting() {
   const lampOn = interior.lampOn || night;
   const nightstand = furniture.find((f) => f.type === 'nightstand');
   const desk = furniture.find((f) => f.type === 'desk');
-  const skyWindows = openings
+  // 창 확산광은 가장 큰 창 하나만 계산 (면광원은 비싸서 개수를 늘리면 노트북·휴대폰 프레임이 크게 떨어짐)
+  const mainWindow = openings
     .filter((o): o is WindowOpening => o.kind === 'window')
-    .sort((a, b) => b.width * b.height - a.width * a.height)
-    .slice(0, MAX_SKY_WINDOWS);
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0] as WindowOpening | undefined;
   const H = M(room.wallHeight);
   const sunPos = sun.direction.map((v) => v * SUN_DISTANCE) as [number, number, number];
   // 태양 그림자 범위: 방 대각선 + 천장 높이만큼 (작은 방은 섀도맵 해상도를 더 촘촘하게)
@@ -266,9 +272,8 @@ export function SceneLighting() {
         shadow-normalBias={0.02}
       />
 
-      {skyWindows.map((w) => (
-        <WindowSkyLight key={w.id} win={w} room={room} color={sun.sky} intensity={sun.windowIntensity} />
-      ))}
+      {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상이 없으면 밝기 0인 광원으로 개수를 유지 */}
+      {mainWindow ? <WindowSkyLight win={mainWindow} room={room} color={sun.sky} intensity={sun.windowIntensity} /> : <rectAreaLight intensity={0} />}
 
       {/* 메인 천장등: 색은 인테리어 서치의 조명 색온도를 따름. 낮에는 은은한 보조광 */}
       <pointLight
@@ -295,15 +300,19 @@ export function SceneLighting() {
         </mesh>
       </DecorLayer>
 
-      {nightstand && (
+      {nightstand ? (
         <OnFurniture host={nightstand} room={room} local={[-M(nightstand.w) * 0.18, M(nightstand.h), -M(nightstand.d) * 0.12]}>
           <StandLamp on={lampOn} />
         </OnFurniture>
+      ) : (
+        <pointLight intensity={0} />
       )}
-      {desk && (
+      {desk ? (
         <OnFurniture host={desk} room={room} local={[-M(desk.w) / 2 + 0.12, M(desk.h), -M(desk.d) / 2 + 0.12]}>
           <DeskLamp on={lampOn} />
         </OnFurniture>
+      ) : (
+        <pointLight intensity={0} />
       )}
     </>
   );

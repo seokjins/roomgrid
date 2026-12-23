@@ -19,6 +19,7 @@ import { disposeSharedMaterials } from './materials';
 import { DECOR_LAYER, PICK_LAYER } from './parts';
 import { RoomShell } from './RoomShell';
 import { SceneLighting } from './SceneLighting';
+import { ShaderWarmup } from './ShaderWarmup';
 import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
 
@@ -110,7 +111,10 @@ export function Scene3D() {
   const hidden = useUiStore((s) => s.view === '2d');
   const quality = useUiStore((s) => s.quality);
   const setQuality = useUiStore((s) => s.setQuality);
-  const maxDpr = MAX_DPR[quality][useTouchDevice() ? 'touch' : 'desktop'];
+  // 셰이더 준비가 끝난 화질. 준비 중에는 렌더를 멈춰 첫 화면은 배경만, 화질 전환 때는 직전 화면을 그대로 보여 줌
+  const [compiled, setCompiled] = useState<Quality | null>(null);
+  const preparing = compiled !== quality;
+  const maxDpr = MAX_DPR[compiled ?? quality][useTouchDevice() ? 'touch' : 'desktop'];
   // 3D 화면이 사라지면 공유 재질·텍스처의 GPU 메모리 해제
   useEffect(() => disposeSharedMaterials, []);
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
@@ -119,7 +123,7 @@ export function Scene3D() {
     <div className="relative h-full w-full overflow-hidden">
       <SkyBackdrop />
       <Canvas
-        frameloop={hidden && !sheetBusy ? 'never' : 'always'}
+        frameloop={sheetBusy || !(hidden || preparing) ? 'always' : 'never'}
         shadows="soft"
         dpr={[1, maxDpr]}
         // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
@@ -184,7 +188,17 @@ export function Scene3D() {
           maxPolarAngle={Math.PI / 2.05}
         />
         <CameraRig mode={view.mode} nonce={view.nonce} width={room.width} depth={room.depth} />
+        <ShaderWarmup variant={quality} onReady={setCompiled} />
       </Canvas>
+
+      {preparing && !sheetBusy && (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-live="polite">
+          <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/90 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+            3D 화면 준비 중...
+          </div>
+        </div>
+      )}
 
       <div className="absolute right-3 top-3 flex gap-1 rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur">
         {(Object.keys(VIEWS) as ViewMode[]).map((m) => (
