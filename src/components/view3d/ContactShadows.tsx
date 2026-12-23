@@ -1,0 +1,180 @@
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { Color, DoubleSide, Matrix4, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+
+/**
+ * 가구 밑 접지 그림자(AO). drei ContactShadows 와 같은 방식(바닥에서 위를 올려다본 높이 맵을 흐리게)이되
+ *  - 바닥에 가장 가까운 면이 항상 이기도록 깊이 판정을 켜서, 다리·받침이 위쪽 상판에 덮여 옅어지지 않고
+ *  - 방 바닥 크기에 정확히 맞춰 받침 바깥으로 그림자가 새지 않으며, 번짐 폭을 실제 길이(m)로 지정하고
+ *  - 크기가 바뀌거나 사라질 때 렌더 타깃을 해제한다.
+ * 배치가 바뀔 때만 다시 구우므로 매 프레임 비용은 없다.
+ */
+
+const QUAD_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+/** 9×2 탭 가우시안. uStep = 한 탭의 UV 간격 (가로 또는 세로) */
+const BLUR_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec2 uStep;
+varying vec2 vUv;
+void main() {
+  float sum = texture2D(uMap, vUv).r * 0.12;
+  float total = 0.12;
+  for (int i = 1; i <= 9; i++) {
+    float f = float(i) / 9.0;
+    float w = 0.12 * exp(-f * f * 4.0);
+    sum += (texture2D(uMap, vUv + uStep * float(i)).r + texture2D(uMap, vUv - uStep * float(i)).r) * w;
+    total += 2.0 * w;
+  }
+  gl_FragColor = vec4(vec3(sum / total), 1.0);
+}`;
+
+/** 바닥에서 가까울수록 진하게 */
+const HEIGHT_VERT = /* glsl */ `varying float vY; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const HEIGHT_FRAG = /* glsl */ `
+uniform float uFloor;
+uniform float uReach;
+varying float vY;
+void main() {
+  float k = clamp(1.0 - (vY - uFloor) / uReach, 0.0, 1.0);
+  gl_FragColor = vec4(vec3(k * sqrt(k)), 1.0);
+}`;
+
+const SHOW_VERT = /* glsl */ `
+uniform mat4 uProject;
+varying vec2 vMap;
+void main() {
+  vec4 p = modelMatrix * vec4(position, 1.0);
+  vMap = (uProject * p).xy * 0.5 + 0.5;
+  gl_Position = projectionMatrix * viewMatrix * p;
+}`;
+const SHOW_FRAG = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec3 uColor;
+uniform float uOpacity;
+varying vec2 vMap;
+void main() {
+  gl_FragColor = vec4(uColor, texture2D(uMap, vMap).r * uOpacity);
+  #include <colorspace_fragment>
+}`;
+
+interface Props {
+  /** 바닥 높이 (월드 y) */
+  floorY: number;
+  /** 그림자 판을 띄우는 높이 (러그 위) */
+  lift: number;
+  /** 방 가로·세로 (m) */
+  width: number;
+  depth: number;
+  /** 바닥에서 이 높이(m)까지의 물체만 그늘을 만듦 */
+  reach: number;
+  /** 번짐 폭 (m) */
+  blur: number;
+  opacity: number;
+  resolution: number;
+  color?: string;
+}
+
+export function ContactShadows({ floorY, lift, width, depth, reach, blur, opacity, resolution, color = '#120e0a' }: Props) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  // 다시 렌더될 때마다(= 배치·방·화질이 바뀔 때) 두 프레임 동안 새로 구움
+  const pending = useRef(0);
+  pending.current = 2;
+
+  const kit = useMemo(() => {
+    const quad = new Mesh(new PlaneGeometry(2, 2));
+    quad.frustumCulled = false;
+    const quadScene = new Scene();
+    quadScene.add(quad);
+    const camera = new OrthographicCamera();
+    camera.up.set(0, 0, 1);
+    return {
+      quad,
+      quadScene,
+      camera,
+      height: new ShaderMaterial({ vertexShader: HEIGHT_VERT, fragmentShader: HEIGHT_FRAG, side: DoubleSide, uniforms: { uFloor: { value: 0 }, uReach: { value: 1 } } }),
+      blur: new ShaderMaterial({ vertexShader: QUAD_VERT, fragmentShader: BLUR_FRAG, depthTest: false, depthWrite: false, uniforms: { uMap: { value: null }, uStep: { value: new Vector2() } } }),
+      show: new ShaderMaterial({
+        vertexShader: SHOW_VERT,
+        fragmentShader: SHOW_FRAG,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        uniforms: { uMap: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uProject: { value: new Matrix4() } },
+      }),
+    };
+  }, []);
+  const targets = useMemo(
+    () => [0, 1].map((i) => new WebGLRenderTarget(resolution, resolution, { depthBuffer: i === 0, generateMipmaps: false })),
+    [resolution],
+  );
+  useEffect(
+    () => () => {
+      kit.quad.geometry.dispose();
+      kit.height.dispose();
+      kit.blur.dispose();
+      kit.show.dispose();
+    },
+    [kit],
+  );
+  useEffect(() => () => targets.forEach((t) => t.dispose()), [targets]);
+
+  kit.show.uniforms.uColor.value.set(color);
+  kit.show.uniforms.uOpacity.value = opacity;
+
+  useFrame(() => {
+    if (pending.current <= 0) return;
+    pending.current--;
+
+    const { camera, quad, quadScene } = kit;
+    camera.left = -width / 2;
+    camera.right = width / 2;
+    camera.top = depth / 2;
+    camera.bottom = -depth / 2;
+    camera.near = 0;
+    camera.far = reach;
+    camera.position.set(0, floorY + 0.0005, 0);
+    camera.lookAt(0, floorY + 1, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    kit.show.uniforms.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    kit.height.uniforms.uFloor.value = floorY;
+    kit.height.uniforms.uReach.value = reach;
+
+    const prevTarget = gl.getRenderTarget();
+    const prevColor = gl.getClearColor(new Color());
+    const prevAlpha = gl.getClearAlpha();
+    const prevOverride = scene.overrideMaterial;
+    const prevBackground = scene.background;
+    gl.setClearColor('#000000', 1);
+    scene.overrideMaterial = kit.height;
+    scene.background = null;
+    gl.setRenderTarget(targets[0]);
+    gl.clear();
+    gl.render(scene, camera);
+    scene.overrideMaterial = prevOverride;
+    scene.background = prevBackground;
+
+    // 넓게 한 번, 좁게 한 번 더 흐려 줄무늬 없이 부드럽게
+    quad.material = kit.blur;
+    for (const k of [1, 0.45]) {
+      for (const axis of [0, 1]) {
+        kit.blur.uniforms.uMap.value = targets[axis].texture;
+        kit.blur.uniforms.uStep.value.set(axis === 0 ? (blur * k) / 9 / width : 0, axis === 1 ? (blur * k) / 9 / depth : 0);
+        gl.setRenderTarget(targets[1 - axis]);
+        gl.render(quadScene, camera);
+      }
+    }
+    kit.show.uniforms.uMap.value = targets[0].texture;
+    gl.setRenderTarget(prevTarget);
+    gl.setClearColor(prevColor, prevAlpha);
+  });
+
+  // 장식 레이어와 같은 이유로 클릭 판정에서 제외 (바닥 전체를 덮는 판)
+  return (
+    <mesh position={[0, floorY + lift, 0]} rotation={[-Math.PI / 2, 0, 0]} material={kit.show} renderOrder={1} layers={1} raycast={() => null}>
+      <planeGeometry args={[width, depth]} />
+    </mesh>
+  );
+}

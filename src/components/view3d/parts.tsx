@@ -2,6 +2,7 @@ import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Vector3, type Group, type Material } from 'three';
+import { requestShadowUpdate } from './shadowUpdate';
 
 export type V3 = [number, number, number];
 
@@ -87,7 +88,11 @@ export function WallSide({
   useFrame(({ camera }) => {
     const g = ref.current;
     if (!g) return;
-    g.visible = cameraInside(camera, position, normal.current) !== invert;
+    const visible = cameraInside(camera, position, normal.current) !== invert;
+    if (g.visible === visible) return;
+    g.visible = visible;
+    // 창틀 선반·몰딩이 드리우는 그림자도 함께 갱신
+    requestShadowUpdate();
   });
 
   return (

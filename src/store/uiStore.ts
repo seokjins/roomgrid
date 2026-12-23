@@ -1,7 +1,11 @@
 import { create } from 'zustand';
+import { isTouchDevice } from '../hooks/useMediaQuery';
 
 /** 화면 구성: 2D만 · 2D+3D 분할 · 3D만 */
 export type ViewMode = '2d' | 'split' | '3d';
+
+/** 3D 화질: 고화질은 선명한 해상도·그림자, 표준은 배터리·발열 우선 */
+export type Quality = 'high' | 'standard';
 
 interface UiState {
   view: ViewMode;
@@ -9,15 +13,20 @@ interface UiState {
   drawerOpen: boolean;
   /** 모바일 [+ 가구 / 인테리어] 서랍 펼침 여부 (기본 접힘, 저장하지 않음) */
   mobileDrawerOpen: boolean;
+  quality: Quality;
   setView: (view: ViewMode) => void;
   setDrawerOpen: (open: boolean) => void;
   setMobileDrawerOpen: (open: boolean) => void;
+  setQuality: (quality: Quality) => void;
 }
 
 const KEY = 'roomgrid:ui';
 
-function loadPrefs(): Pick<UiState, 'view' | 'drawerOpen'> {
-  const fallback = { view: 'split' as ViewMode, drawerOpen: true };
+type Prefs = Pick<UiState, 'view' | 'drawerOpen' | 'quality'>;
+
+function loadPrefs(): Prefs {
+  // 휴대폰·태블릿은 표준, 데스크톱은 고화질로 시작 (직접 바꾸면 기기에 기억)
+  const fallback: Prefs = { view: 'split', drawerOpen: true, quality: isTouchDevice() ? 'standard' : 'high' };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fallback;
@@ -25,15 +34,24 @@ function loadPrefs(): Pick<UiState, 'view' | 'drawerOpen'> {
     return {
       view: p.view === '2d' || p.view === '3d' || p.view === 'split' ? p.view : fallback.view,
       drawerOpen: typeof p.drawerOpen === 'boolean' ? p.drawerOpen : fallback.drawerOpen,
+      quality: p.quality === 'high' || p.quality === 'standard' ? p.quality : fallback.quality,
     };
   } catch {
     return fallback;
   }
 }
 
-function savePrefs(s: Pick<UiState, 'view' | 'drawerOpen'>) {
+/** 화질은 사용자가 직접 고른 뒤에만 저장 (그 전에는 기기에 맞는 기본값을 계속 사용) */
+let qualityChosen = false;
+try {
+  qualityChosen = 'quality' in (JSON.parse(localStorage.getItem(KEY) ?? '{}') as object);
+} catch {
+  /* 저장된 설정을 읽을 수 없으면 기본값 사용 */
+}
+
+function savePrefs(s: Prefs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ view: s.view, drawerOpen: s.drawerOpen }));
+    localStorage.setItem(KEY, JSON.stringify({ view: s.view, drawerOpen: s.drawerOpen, ...(qualityChosen && { quality: s.quality }) }));
   } catch {
     /* 저장 공간을 쓸 수 없는 환경(사파리 개인정보 보호 모드 등)은 이번 세션만 유지 */
   }
@@ -50,6 +68,11 @@ export const useUiStore = create<UiState>()((set, get) => ({
   },
   setDrawerOpen: (drawerOpen) => {
     set({ drawerOpen });
+    savePrefs(get());
+  },
+  setQuality: (quality) => {
+    qualityChosen = true;
+    set({ quality });
     savePrefs(get());
   },
 }));

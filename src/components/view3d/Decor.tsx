@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { getFloor } from '../../data/interiorCatalog';
 import { pickFrameSpots, pickPlantSpot, pickRugRect, type FrameSpot } from '../../lib/decor';
-import { createTexture, rugTexture, seedOf } from '../../lib/textures';
+import { createPbrMaps, createTexture, disposePbrMaps, rugTexture, rugWeaveTexture, seedOf } from '../../lib/textures';
 import type { Furniture, InteriorSettings, Opening, Room } from '../../types/layout';
 import { M, toWorld, wallTransform } from './coords';
 import { paintMat, posterMat, woodMat } from './materials';
@@ -13,17 +13,26 @@ function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: numbe
   const s = rugTexture(Math.round(rect.w), Math.round(rect.h), '#e2d6c3', '#a3826a');
   const map = useMemo(() => createTexture(s), [s]);
   useEffect(() => () => map.dispose(), [map]);
+  // 짜임 요철은 러그 크기와 상관없이 실 굵기가 같도록 미터 기준으로 반복
+  const weave = useMemo(() => {
+    const spec = rugWeaveTexture();
+    return createPbrMaps(spec, M(rect.w) / spec.tileW, M(rect.h) / spec.tileH);
+  }, [rect.w, rect.h]);
+  useEffect(() => () => disposePbrMaps(weave), [weave]);
   const [x, z] = toWorld(rect.x + rect.w / 2, rect.y + rect.h / 2, room);
   const w = M(rect.w);
   const d = M(rect.h);
   return (
+    // 장식 레이어: 바닥에 붙은 러그 자체는 접지 그림자를 만들지 않고, 위에 놓인 가구 그늘만 받음
+    <DecorLayer>
     <group position={[x, 0, z]}>
-      <RBox args={[w, 0.007, d]} radius={0.003} position={[0, 0.0035, 0]} material={paintMat('#cbbda8', 0.95)} castShadow={false} />
-      <mesh position={[0, 0.0075, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <RBox args={[w, 0.009, d]} radius={0.004} position={[0, 0.0045, 0]} material={paintMat('#cbbda8', 0.95)} castShadow={false} />
+      <mesh position={[0, 0.0095, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[w - 0.004, d - 0.004]} />
-        <meshStandardMaterial map={map} bumpMap={map} bumpScale={1.4} roughness={0.85} />
+        <meshStandardMaterial map={map} normalMap={weave.normalMap} roughnessMap={weave.roughnessMap} roughness={1} />
       </mesh>
     </group>
+    </DecorLayer>
   );
 }
 

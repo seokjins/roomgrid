@@ -69,19 +69,20 @@ export function sunHitsWall(sun: SunState, wall: Wall): boolean {
 
 /**
  * 시간대별 조명 키프레임 (사이 시간은 선형 보간).
- * 오전: 푸른빛이 섞인 청량한 자연광 → 한낮: 중성 백색 → 오후·노을: 골든아워 금빛 → 밤: 태양 소등.
- * 낮 하늘 반사광은 #e8f4fd / 바닥 반사광 #2c241c / 0.6 을 기준으로 한다.
+ * 이른 아침: 낮은 금빛 햇살 → 오전·한낮: 중성 백색 → 오후·노을: 골든아워 → 밤: 태양 소등, 창밖 딥 네이비.
+ * exp 는 톤매핑 노출: 해가 강한 한낮은 낮추고, 어두운 시간에는 눈이 적응하듯 조금 올린다.
  */
 const KEYS = [
-  { h: 6, sun: '#ffb98a', sunI: 1.3, sky: '#ffd9c4', ground: '#2c241c', hemiI: 0.38, ambI: 0.13, envI: 0.16, bgTop: '#f3cdb8', bgBottom: '#fbeee6' },
-  { h: 8.5, sun: '#e4eeff', sunI: 2.7, sky: '#d3e7ff', ground: '#2c241c', hemiI: 0.58, ambI: 0.19, envI: 0.26, bgTop: '#cfe2fb', bgBottom: '#f2f7fd' },
-  { h: 12.5, sun: '#fff6ea', sunI: 3.1, sky: '#e8f4fd', ground: '#2c241c', hemiI: 0.6, ambI: 0.2, envI: 0.28, bgTop: '#dde9f5', bgBottom: '#f7f9fb' },
-  { h: 15.5, sun: '#ffe0ad', sunI: 3.0, sky: '#f1eee8', ground: '#2c241c', hemiI: 0.58, ambI: 0.2, envI: 0.26, bgTop: '#eee2d2', bgBottom: '#faf6f0' },
-  { h: 17.3, sun: '#ffab55', sunI: 2.9, sky: '#ffd4a3', ground: '#2c241c', hemiI: 0.46, ambI: 0.16, envI: 0.2, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
-  { h: 18.6, sun: '#ff7838', sunI: 1.9, sky: '#e9a07c', ground: '#2c241c', hemiI: 0.32, ambI: 0.12, envI: 0.13, bgTop: '#c9868a', bgBottom: '#efc2a8' },
-  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#5b5888', ground: '#1c1712', hemiI: 0.16, ambI: 0.06, envI: 0.06, bgTop: '#34345a', bgBottom: '#69587c' },
-  { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#2b3550', ground: '#15110d', hemiI: 0.08, ambI: 0.05, envI: 0.035, bgTop: '#161d33', bgBottom: '#2a3350' },
-  { h: 24, sun: '#0f172a', sunI: 0, sky: '#1a2238', ground: '#100c09', hemiI: 0.06, ambI: 0.05, envI: 0.03, bgTop: '#0b1020', bgBottom: '#1b2236' },
+  { h: 6, sun: '#ffa56b', sunI: 1.8, sky: '#ffd9c4', ground: '#3a2c20', hemiI: 0.37, ambI: 0.19, envI: 0.17, winI: 1.6, exp: 1.26, bgTop: '#f3cdb8', bgBottom: '#fbeee6' },
+  { h: 7.5, sun: '#ffc78c', sunI: 3.6, sky: '#ffe9d6', ground: '#3f3226', hemiI: 0.50, ambI: 0.23, envI: 0.23, winI: 3.2, exp: 1.20, bgTop: '#f1dccb', bgBottom: '#fbf4ec' },
+  { h: 9.5, sun: '#ffecd2', sunI: 4.2, sky: '#e4efff', ground: '#443a2e', hemiI: 0.58, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#d3e4f8', bgBottom: '#f3f8fd' },
+  { h: 12.5, sun: '#fff6ea', sunI: 4.4, sky: '#e8f4fd', ground: '#473d31', hemiI: 0.63, ambI: 0.30, envI: 0.29, winI: 5.6, exp: 1.10, bgTop: '#dde9f5', bgBottom: '#f7f9fb' },
+  { h: 15.5, sun: '#ffdca6', sunI: 4.3, sky: '#f4efe6', ground: '#46392b', hemiI: 0.57, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#eee2d2', bgBottom: '#faf6f0' },
+  { h: 17.3, sun: '#ffa64f', sunI: 4.4, sky: '#ffd9ae', ground: '#40301f', hemiI: 0.43, ambI: 0.21, envI: 0.20, winI: 3.8, exp: 1.20, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
+  { h: 18.6, sun: '#ff7838', sunI: 2.8, sky: '#e9a07c', ground: '#35261b', hemiI: 0.30, ambI: 0.15, envI: 0.13, winI: 1.8, exp: 1.26, bgTop: '#c9868a', bgBottom: '#efc2a8' },
+  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#4a4f86', ground: '#1c1712', hemiI: 0.16, ambI: 0.049, envI: 0.2, winI: 0, exp: 1.22, bgTop: '#2a2c56', bgBottom: '#54507f' },
+  { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.17, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
+  { h: 24, sun: '#0f172a', sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
 ];
 
 const mix = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
@@ -124,6 +125,12 @@ export interface SunState {
   ambientIntensity: number;
   /** 주변 반사(IBL) 세기: 금속·유리 반사에 쓰임 */
   envIntensity: number;
+  /** 창으로 들어오는 하늘 확산광 세기 */
+  windowIntensity: number;
+  /** 톤매핑 노출 */
+  exposure: number;
+  /** 창밖이 야경으로 바뀐 정도 (0 = 낮, 1 = 밤). 해 질 무렵 한 시간에 걸쳐 바뀜 */
+  nightAmount: number;
   /** 3D 뷰 배경 그라데이션 */
   backgroundTop: string;
   backgroundBottom: string;
@@ -162,6 +169,9 @@ export function computeSun(hour: number, facing: Facing): SunState {
     hemiIntensity: lerp(a.hemiI, b.hemiI, k),
     ambientIntensity: lerp(a.ambI, b.ambI, k),
     envIntensity: lerp(a.envI, b.envI, k),
+    windowIntensity: lerp(a.winI, b.winI, k),
+    exposure: lerp(a.exp, b.exp, k),
+    nightAmount: Math.min(Math.max((h - 18.4) / 1, 0), 1),
     backgroundTop: mix(a.bgTop, b.bgTop, k),
     backgroundBottom: mix(a.bgBottom, b.bgBottom, k),
   };

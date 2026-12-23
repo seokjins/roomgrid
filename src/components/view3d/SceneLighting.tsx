@@ -1,18 +1,41 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { DoubleSide, PMREMGenerator, type DirectionalLight } from 'three';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  BackSide,
+  BoxGeometry,
+  Color,
+  DoubleSide,
+  FrontSide,
+  Mesh,
+  MeshBasicMaterial,
+  PMREMGenerator,
+  Scene,
+  type DirectionalLight,
+  type Texture,
+  type WebGLRenderer,
+} from 'three';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getLight } from '../../data/interiorCatalog';
 import { computeSun } from '../../lib/sun';
+import { createTexture, lampShadeTexture } from '../../lib/textures';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { Furniture, Room } from '../../types/layout';
-import { M, toWorld } from './coords';
+import { useUiStore } from '../../store/uiStore';
+import type { Furniture, Room, WindowOpening } from '../../types/layout';
+import { M, toWorld, wallSpan, wallTransform } from './coords';
 import { metalMat } from './materials';
 import { DecorLayer, RBox } from './parts';
+import { requestShadowUpdate } from './shadowUpdate';
+
+RectAreaLightUniformsLib.init();
 
 const SUN_DISTANCE = 10;
-/** 스탠드·데스크 조명: 아늑한 전구색 3000K */
-const LAMP_COLOR = '#ffb56b';
+/** 창 확산광을 계산하는 창 개수 상한 (큰 창부터, 모바일 부담 방지) */
+const MAX_SKY_WINDOWS = 2;
+/** 스탠드·데스크 조명: 아늑한 전구색 2700K */
+const LAMP_COLOR = '#ffb873';
+/** 천장 간접등: 3000K */
+export const COVE_COLOR = '#ffce9c';
 
 /** 가구 위 로컬 좌표에 붙는 그룹 */
 function OnFurniture({ host, room, local, children }: { host: Furniture; room: Room; local: [number, number, number]; children: ReactNode }) {
@@ -25,25 +48,37 @@ function OnFurniture({ host, room, local, children }: { host: Furniture; room: R
   );
 }
 
-/** 침대 옆 스탠드: 황동 받침 + 패브릭 드럼 갓(발광) */
+/** 침대 옆 스탠드: 황동 받침 + 패브릭 드럼 갓(전구 높이가 가장 밝게 발광) */
 function StandLamp({ on }: { on: boolean }) {
+  const glow = useMemo(() => createTexture(lampShadeTexture()), []);
+  useEffect(() => () => glow.dispose(), [glow]);
+  const brass = metalMat('#b08d57');
   return (
     <>
-      <mesh position={[0, 0.008, 0]} material={metalMat('#b08d57')} castShadow receiveShadow>
+      <mesh position={[0, 0.008, 0]} material={brass} castShadow receiveShadow>
         <cylinderGeometry args={[0.065, 0.072, 0.016, 32]} />
       </mesh>
-      <mesh position={[0, 0.15, 0]} material={metalMat('#b08d57')} castShadow>
+      <mesh position={[0, 0.15, 0]} material={brass} castShadow>
         <cylinderGeometry args={[0.006, 0.006, 0.28, 10]} />
       </mesh>
-      <mesh position={[0, 0.27, 0]}>
-        <sphereGeometry args={[0.028, 16, 12]} />
-        <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 3 : 0} toneMapped={!on} />
+      <mesh position={[0, 0.29, 0]}>
+        <sphereGeometry args={[0.026, 16, 12]} />
+        <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 4 : 0} />
       </mesh>
-      <mesh position={[0, 0.32, 0]} castShadow>
+      <mesh position={[0, 0.32, 0]}>
         <cylinderGeometry args={[0.09, 0.115, 0.16, 40, 1, true]} />
-        <meshStandardMaterial color="#f3e9d8" emissive={LAMP_COLOR} emissiveIntensity={on ? 0.85 : 0} roughness={0.85} side={DoubleSide} />
+        <meshStandardMaterial color="#f3e9d8" emissive={LAMP_COLOR} emissiveMap={glow} emissiveIntensity={on ? 1.5 : 0} roughness={0.95} side={DoubleSide} />
       </mesh>
-      <pointLight position={[0, 0.29, 0]} color={LAMP_COLOR} intensity={on ? 2.4 : 0} distance={5} decay={2} />
+      {/* 갓 위·아래 테두리 */}
+      {[
+        [0.4, 0.09],
+        [0.24, 0.115],
+      ].map(([y, r]) => (
+        <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} material={brass}>
+          <torusGeometry args={[r, 0.0022, 6, 40]} />
+        </mesh>
+      ))}
+      <pointLight position={[0, 0.3, 0]} color={LAMP_COLOR} intensity={on ? 2.6 : 0} distance={5} decay={2} />
     </>
   );
 }
@@ -65,82 +100,162 @@ function DeskLamp({ on }: { on: boolean }) {
         </mesh>
         <mesh position={[0, -0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.058, 28]} />
-          <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 2.4 : 0} toneMapped={!on} />
+          <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 3.2 : 0} />
         </mesh>
-        <pointLight position={[0, -0.09, 0]} color={LAMP_COLOR} intensity={on ? 1.6 : 0} distance={3} decay={2} />
+        <pointLight position={[0, -0.09, 0]} color={LAMP_COLOR} intensity={on ? 1.5 : 0} distance={3} decay={2} />
       </group>
     </>
   );
 }
 
-/** 금속·유리 반사용 주변광(IBL): 외부 HDR 없이 Three.js 내장 RoomEnvironment 로 생성 */
-function useRoomEnvironment(intensity: number) {
+/**
+ * 창 크기 그대로의 면광원: 직사광이 없어도 창가가 밝고 안쪽으로 갈수록 어두워지는 확산광,
+ * 마루에 비치는 창 반사를 만든다. 밤에는 꺼짐.
+ */
+function WindowSkyLight({ win, room, color, intensity }: { win: WindowOpening; room: Room; color: string; intensity: number }) {
+  const t = wallTransform(win.wall, room);
+  const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
+  return (
+    <group position={[...t.position]} rotation={[0, t.rotationY, 0]}>
+      <rectAreaLight
+        position={[M((u0 + u1) / 2), M(win.sillHeight + win.height / 2), 0.03]}
+        rotation={[0, Math.PI, 0]}
+        width={M(win.width) - 0.1}
+        height={M(win.height) - 0.1}
+        color={color}
+        intensity={intensity}
+      />
+    </group>
+  );
+}
+
+/** 밤 실내를 본뜬 환경: 어두운 웜톤 방 + 천장 간접등 띠 + 스탠드 + 남색 창 */
+function nightInterior() {
+  const scene = new Scene();
+  const box = new BoxGeometry();
+  const materials: MeshBasicMaterial[] = [];
+  const panel = (color: string, power: number, pos: [number, number, number], size: [number, number, number], inside = false) => {
+    const m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power), side: inside ? BackSide : FrontSide });
+    materials.push(m);
+    const mesh = new Mesh(box, m);
+    mesh.position.set(...pos);
+    mesh.scale.set(...size);
+    scene.add(mesh);
+  };
+  panel('#85715d', 0.5, [0, 0, 0], [10, 6, 10], true);
+  panel('#d9cdbd', 0.85, [0, 2.96, 0], [9.8, 0.06, 9.8]);
+  panel('#6b4a30', 0.4, [0, -2.9, 0], [9.8, 0.1, 9.8]);
+  panel('#ffbe7a', 7, [0, 2.9, -4.6], [8.5, 0.12, 0.5]);
+  panel('#ffbe7a', 7, [0, 2.9, 4.6], [8.5, 0.12, 0.5]);
+  panel('#ffad5c', 9, [-3.6, -0.6, -4], [0.9, 1, 0.9]);
+  panel('#1c2c5e', 0.9, [4.9, 0.4, 0], [0.1, 2.6, 3.4]);
+  return {
+    scene,
+    dispose: () => {
+      box.dispose();
+      materials.forEach((m) => m.dispose());
+    },
+  };
+}
+
+/** 외부 HDRI 없이 코드로 만든 실내 환경맵 (낮 = Three.js RoomEnvironment, 밤 = 전구색 실내) */
+function bakeEnvironment(gl: WebGLRenderer, night: boolean): Texture {
+  const pmrem = new PMREMGenerator(gl);
+  let tex: Texture;
+  if (night) {
+    const source = nightInterior();
+    tex = pmrem.fromScene(source.scene, 0.035).texture;
+    source.dispose();
+  } else {
+    const source = new RoomEnvironment();
+    tex = pmrem.fromScene(source, 0.04).texture;
+    source.dispose();
+  }
+  pmrem.dispose();
+  return tex;
+}
+
+/** 목재·금속·유리·벽면에 은은한 간접광과 반사를 주는 환경 조명(IBL). 낮·밤 두 장을 한 번씩만 굽고 바꿔 끼움 */
+function useInteriorEnvironment(night: boolean, intensity: number) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const envMap = useMemo(() => {
-    const pmrem = new PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const tex = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
-    return tex;
-  }, [gl]);
+  const maps = useMemo(() => ({ day: bakeEnvironment(gl, false), night: bakeEnvironment(gl, true) }), [gl]);
 
-  useEffect(() => {
-    scene.environment = envMap;
-    return () => {
+  useEffect(
+    () => () => {
       scene.environment = null;
-      envMap.dispose();
-    };
-  }, [scene, envMap]);
+      maps.day.dispose();
+      maps.night.dispose();
+    },
+    [scene, maps],
+  );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    scene.environment = night ? maps.night : maps.day;
     scene.environmentIntensity = intensity;
-  }, [scene, intensity]);
+  }, [scene, maps, night, intensity]);
 }
 
 /**
- * 태양광(DirectionalLight)·하늘 반사광(Hemisphere)·실내 조명.
- * 방위·시간에 따라 태양 각도와 색이 바뀌고, 19시 이후에는 태양이 꺼지고 실내등·스탠드·데스크 조명이 켜진다.
+ * 태양광(DirectionalLight)·하늘 반사광(Hemisphere)·실내 조명·노출.
+ * 방위·시간에 따라 태양 각도와 색이 바뀌고, 19시 이후에는 태양이 꺼지고
+ * 천장 간접등·스탠드·데스크 조명(2700~3000K)이 켜진다.
  */
 export function SceneLighting() {
+  const gl = useThree((s) => s.gl);
   const hour = useLayoutStore((s) => s.hour);
   const facing = useLayoutStore((s) => s.facing);
   const interior = useLayoutStore((s) => s.interior);
   const room = useLayoutStore((s) => s.room);
   const furniture = useLayoutStore((s) => s.furniture);
+  const openings = useLayoutStore((s) => s.openings);
+  const high = useUiStore((s) => s.quality === 'high');
 
   const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
+  // 골든아워에는 벽·바닥에 되튄 햇빛까지 따뜻해지도록 주변광에 햇빛 색을 섞음
+  const bounce = useMemo(() => new Color('#fff3e4').lerp(new Color(sun.sunColor), 0.4), [sun.sunColor]);
   const light = getLight(interior.lightId);
   const night = sun.isNight;
   const lampOn = interior.lampOn || night;
   const nightstand = furniture.find((f) => f.type === 'nightstand');
   const desk = furniture.find((f) => f.type === 'desk');
+  const skyWindows = openings
+    .filter((o): o is WindowOpening => o.kind === 'window')
+    .sort((a, b) => b.width * b.height - a.width * a.height)
+    .slice(0, MAX_SKY_WINDOWS);
   const H = M(room.wallHeight);
   const sunPos = sun.direction.map((v) => v * SUN_DISTANCE) as [number, number, number];
   // 태양 그림자 범위: 방 대각선 + 천장 높이만큼 (작은 방은 섀도맵 해상도를 더 촘촘하게)
   const shadowExtent = Math.max(3, Math.hypot(M(room.width), M(room.depth)) / 2 + H * 0.6);
+  const mapSize = high ? 2048 : 1024;
   const sunRef = useRef<DirectionalLight>(null);
   useEffect(() => {
     // 그림자 카메라 범위는 prop 만 바꾸면 투영 행렬이 갱신되지 않으므로 직접 갱신
     sunRef.current?.shadow.camera.updateProjectionMatrix();
-  }, [shadowExtent]);
+    requestShadowUpdate();
+  }, [shadowExtent, mapSize]);
 
-  useRoomEnvironment(sun.envIntensity);
+  // 시간대에 따라 노출을 자연스럽게 조절 (Canvas gl 속성에 넣으면 다시 렌더될 때 덮어써지므로 여기서만 설정)
+  useLayoutEffect(() => {
+    gl.toneMappingExposure = sun.exposure;
+  }, [gl, sun.exposure]);
+
+  useInteriorEnvironment(night, sun.envIntensity);
 
   return (
     <>
       <hemisphereLight color={sun.sky} groundColor={sun.ground} intensity={sun.hemiIntensity} />
-      <ambientLight color={night ? light.color : '#ffffff'} intensity={sun.ambientIntensity + (night ? 0.08 : 0)} />
+      <ambientLight color={night ? COVE_COLOR : bounce} intensity={sun.ambientIntensity} />
 
-      {/* 창 방향에서 들어오는 주광 */}
+      {/* 창 방향에서 들어오는 주광 (화질을 바꾸면 그림자 맵을 새 크기로 다시 만들도록 key 지정) */}
       <directionalLight
+        key={`sun-${mapSize}`}
         ref={sunRef}
         castShadow
         position={sunPos}
         color={sun.sunColor}
         intensity={sun.sunIntensity}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[mapSize, mapSize]}
         shadow-camera-left={-shadowExtent}
         shadow-camera-right={shadowExtent}
         shadow-camera-top={shadowExtent}
@@ -149,16 +264,34 @@ export function SceneLighting() {
         shadow-camera-far={25}
         shadow-bias={-0.0003}
         shadow-normalBias={0.02}
-        shadow-radius={5}
       />
 
-      {/* 실내 메인 조명(기본 주백색 4000K, 인테리어 서치에서 색온도 변경): 낮에는 은은한 보조광, 19시 이후 점등 */}
-      <pointLight position={[0, H - 0.2, 0]} color={light.color} intensity={night ? 7 : 1.2} decay={2} />
+      {skyWindows.map((w) => (
+        <WindowSkyLight key={w.id} win={w} room={room} color={sun.sky} intensity={sun.windowIntensity} />
+      ))}
+
+      {/* 메인 천장등: 색은 인테리어 서치의 조명 색온도를 따름. 낮에는 은은한 보조광 */}
+      <pointLight
+        key={`ceiling-${high}`}
+        position={[0, H - 0.22, 0]}
+        color={light.color}
+        intensity={night ? 3.4 : 1}
+        decay={2}
+        castShadow={high}
+        shadow-mapSize={[512, 512]}
+        shadow-bias={-0.004}
+        shadow-normalBias={0.05}
+        shadow-radius={5}
+        shadow-camera-near={0.1}
+        shadow-camera-far={12}
+      />
+      {/* 천장 간접등(3000K): 벽 위쪽 띠는 RoomShell, 여기서는 방 전체로 퍼지는 빛만 */}
+      <pointLight position={[0, H - 0.05, 0]} color={COVE_COLOR} intensity={night ? 2.4 : 0} decay={1.6} />
       <DecorLayer>
         {/* 천장등 갓: 아래를 향한 단면 원판이라 위(탑뷰·투시)에서는 가리지 않음 */}
         <mesh position={[0, H - 0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.24, 40]} />
-          <meshStandardMaterial color="#ffffff" emissive={light.color} emissiveIntensity={night ? 2.2 : 0.5} />
+          <meshStandardMaterial color="#ffffff" emissive={light.color} emissiveIntensity={night ? 1.8 : 0.5} />
         </mesh>
       </DecorLayer>
 

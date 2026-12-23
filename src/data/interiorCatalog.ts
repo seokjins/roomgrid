@@ -32,6 +32,8 @@ export interface WallPreset extends PresetBase {
   category: 'wall';
   /** 전체 벽 색 */
   base: string;
+  /** 벽 표면 질감: 도장 회벽(기본) / 패브릭 벽지 */
+  finish?: 'plaster' | 'linen';
   /** 포인트월(북쪽 벽 한 면) */
   accent?: { color: string; pattern?: 'tambour'; grain?: string };
 }
@@ -107,6 +109,7 @@ export const WALL_PRESETS: WallPreset[] = [
     name: '웜 베이지',
     description: '부드럽고 따뜻한 전체 벽',
     base: '#ecdfca',
+    finish: 'linen',
     keywords: ['베이지', '웜', '따뜻', '크림', '아늑', 'beige', 'warm'],
   },
   {

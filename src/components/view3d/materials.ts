@@ -1,14 +1,27 @@
-import { Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, type Texture } from 'three';
-import { brushedTexture, createTexture, fabricTexture, posterTexture, screenTexture, veneerTexture } from '../../lib/textures';
+import { Color, CustomBlending, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, Vector2, type Texture } from 'three';
+import {
+  beddingTexture,
+  brushedTexture,
+  createPbrMaps,
+  createTexture,
+  disposePbrMaps,
+  fabricTexture,
+  posterTexture,
+  screenTexture,
+  veneerTexture,
+  type PbrMaps,
+} from '../../lib/textures';
 
 /**
  * 가구·소품이 함께 쓰는 재질 캐시.
  * 같은 종류·색이면 하나의 재질을 공유해 셰이더 전환과 메모리를 줄인다.
- * RoundedBox(ExtrudeGeometry)는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
+ * 원목·패브릭·금속은 색 + 노멀 + 거칠기 3종 세트를 쓴다.
+ * RoundedBox·SoftBox 는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
  */
 
 const cache = new Map<string, MeshStandardMaterial>();
 const texCache = new Map<string, Texture>();
+const pbrCache = new Map<string, PbrMaps>();
 
 function memo<T extends MeshStandardMaterial>(key: string, make: () => T): T {
   const hit = cache.get(key);
@@ -26,39 +39,48 @@ function tex(key: string, make: () => Texture): Texture {
   return t;
 }
 
+function pbr(key: string, make: () => PbrMaps): PbrMaps {
+  const hit = pbrCache.get(key);
+  if (hit) return hit;
+  const m = make();
+  pbrCache.set(key, m);
+  return m;
+}
+
+/**
+ * 3D 화면이 사라질 때 GPU 메모리(텍스처·셰이더)를 모두 해제.
+ * 캐시 객체는 남겨 두므로 3D 화면이 다시 나타나면 Three.js 가 자동으로 다시 올린다.
+ */
+export function disposeSharedMaterials() {
+  cache.forEach((m) => m.dispose());
+  texCache.forEach((t) => t.dispose());
+  pbrCache.forEach(disposePbrMaps);
+}
+
 const veneer = (vertical: boolean) =>
-  tex(`veneer-${vertical}`, () => {
+  pbr(`veneer-${vertical}`, () => {
     const s = veneerTexture();
-    return createTexture(s, 1 / s.tileW, 1 / s.tileH, vertical ? Math.PI / 2 : 0);
-  });
-const fabric = () =>
-  tex('fabric', () => {
-    const s = fabricTexture();
-    return createTexture(s, 1 / s.tileW, 1 / s.tileH);
-  });
-const brushed = () =>
-  tex('brushed', () => {
-    const s = brushedTexture();
-    return createTexture(s, 1 / s.tileW, 1 / s.tileH);
+    return createPbrMaps(s, 1 / s.tileW, 1 / s.tileH, vertical ? Math.PI / 2 : 0);
   });
 
-/** 원목(무늬목): 무광 마감 */
+/** 원목(무늬목): 무광 마감 + 결을 따라 은은한 반광 */
 export const woodMat = (color: string, vertical = false) =>
-  memo(`wood-${color}-${vertical}`, () => new MeshStandardMaterial({ color, map: veneer(vertical), roughness: 0.62 }));
+  memo(`wood-${color}-${vertical}`, () => new MeshStandardMaterial({ color, ...veneer(vertical), normalScale: new Vector2(0.6, 0.6), roughness: 1 }));
 
-/** 패브릭(침구·러그·의자 쿠션): 미세 직조 + 무광 솜 재질 */
+/** 패브릭(의자·쿠션·헤드보드): 촘촘한 직조 요철, 광택 없음 */
 export const fabricMat = (color: string) =>
-  memo(`fabric-${color}`, () => {
-    const map = fabric();
-    return new MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.6, roughness: 0.85 });
-  });
+  memo(`fabric-${color}`, () => new MeshStandardMaterial({ color, ...pbr('fabric', () => createPbrMaps(fabricTexture())), roughness: 1 }));
+
+/** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김, 광택 없음 */
+export const beddingMat = (color: string) =>
+  memo(`bedding-${color}`, () => new MeshStandardMaterial({ color, ...pbr('bedding', () => createPbrMaps(beddingTexture())), roughness: 1 }));
 
 /** 브러시드 메탈: 손잡이·의자 다리·스탠드 */
 export const metalMat = (color = '#c9ccd1') =>
-  memo(`metal-${color}`, () => new MeshStandardMaterial({ color, map: brushed(), metalness: 0.85, roughness: 0.25 }));
+  memo(`metal-${color}`, () => new MeshStandardMaterial({ color, ...pbr('brushed', () => createPbrMaps(brushedTexture())), metalness: 0.9, roughness: 1 }));
 
-/** 반광 금속(문 손잡이 실린더) */
-export const chromeMat = () => memo('chrome', () => new MeshStandardMaterial({ color: '#d7d9dd', metalness: 0.8, roughness: 0.2 }));
+/** 반광 금속(잠금장치·경첩) */
+export const chromeMat = () => memo('chrome', () => new MeshStandardMaterial({ color: '#d7d9dd', metalness: 0.85, roughness: 0.22 }));
 
 /** 도장면(옷장 문·몰딩·창틀): 은은한 반광 */
 export const paintMat = (color: string, roughness = 0.55) =>
@@ -76,20 +98,31 @@ export const ceramicMat = (color: string) =>
 export const leafMat = (color: string) =>
   memo(`leaf-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
 
-/** 창유리: 반투명 + 반사 */
+/** 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리 */
 export const glassMat = () =>
   memo(
     'glass',
     () =>
       new MeshPhysicalMaterial({
-        color: '#dbeafe',
-        roughness: 0.1,
-        metalness: 0.9,
+        // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음
+        color: '#10202c',
+        roughness: 0.04,
+        metalness: 0,
+        ior: 1.5,
+        reflectivity: 0.6,
+        clearcoat: 1,
+        clearcoatRoughness: 0.03,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.1,
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
         depthWrite: false,
       }),
   );
+
+/** 틈새·홈의 짙은 그늘 (문짝 사이, 서랍 틈, 걸레받이 턱) */
+export const gapMat = () => memo('gap', () => new MeshStandardMaterial({ color: '#1d1a17', roughness: 1 }));
 
 /** 노트북 화면: 은은한 발광 */
 export const screenMat = () =>
@@ -100,7 +133,7 @@ export const screenMat = () =>
 
 /** 액자 속 포스터 아트 */
 export const posterMat = (variant: number) =>
-  memo(`poster-${variant % 3}`, () => new MeshStandardMaterial({ map: createTexture(posterTexture(variant)), roughness: 0.7 }));
+  memo(`poster-${variant % 3}`, () => new MeshStandardMaterial({ map: tex(`poster-${variant % 3}`, () => createTexture(posterTexture(variant))), roughness: 0.7 }));
 
 /** 그림자 전용: 화면에는 안 보이고 햇빛 그림자만 드리움 */
 export const shadowOnlyMat = () =>

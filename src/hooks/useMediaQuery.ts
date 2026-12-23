@@ -7,6 +7,9 @@ export const TOUCH_EDIT_QUERY = `${MOBILE_QUERY}, (pointer: coarse)`;
 
 const read = (query: string) => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 
+/** 휴대폰·태블릿 여부 (3D 해상도 상한·기본 화질 결정용) */
+export const isTouchDevice = () => read(TOUCH_EDIT_QUERY);
+
 /** CSS 미디어 쿼리 일치 여부 (화면 회전·창 크기 변경 시 즉시 갱신) */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -22,3 +25,4 @@ export function useMediaQuery(query: string): boolean {
 }
 
 export const useIsMobile = () => useMediaQuery(MOBILE_QUERY);
+export const useTouchDevice = () => useMediaQuery(TOUCH_EDIT_QUERY);

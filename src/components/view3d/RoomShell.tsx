@@ -1,16 +1,28 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { DoubleSide, FrontSide, type Mesh } from 'three';
+import { AdditiveBlending, ClampToEdgeWrapping, Color, DoubleSide, MeshStandardMaterial, Vector2, type Material, type Mesh } from 'three';
 import { getFloor, getWall } from '../../data/interiorCatalog';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL } from '../../lib/openings';
 import { rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
-import { accentWallTexture, createTexture, edgeFadeTexture, floorTexture, useTiledTexture, type TextureSpec } from '../../lib/textures';
+import { computeSun } from '../../lib/sun';
+import {
+  accentWallTexture,
+  createTexture,
+  edgeFadeTexture,
+  floorTexture,
+  skyTexture,
+  usePbrMaps,
+  wallTexture,
+  type PbrMaps,
+} from '../../lib/textures';
 import type { DoorOpening, InteriorSettings, Opening, Room, Wall } from '../../types/layout';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
-import { chromeMat, glassMat, paintMat, plasticMat, shadowOnlyMat, woodMat } from './materials';
+import { chromeMat, glassMat, metalMat, paintMat, plasticMat, shadowOnlyMat, woodMat } from './materials';
 import { DecorLayer, PICK_LAYER, RBox, WallSide, type V3 } from './parts';
+import { COVE_COLOR } from './SceneLighting';
+import { useMeterPlane } from './soft';
 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 /** 포인트월이 적용되는 벽 (기본 투시 시점에서 정면으로 보이는 북쪽 벽) */
@@ -26,35 +38,67 @@ interface Hole {
   v1: number;
 }
 
-interface PanelProps extends Hole {
-  color: string;
-  texture?: TextureSpec | null;
-  roughness?: number;
-}
-
 /**
  * 안쪽을 향한 단면 벽 판 (로컬 좌표 cm).
  * 그림자 계산은 뒷면으로 하므로 바깥에서 비치는 햇빛을 막아 창으로만 빛이 들어온다.
+ * UV 가 벽 시작점 기준 미터 단위라 문·창 구멍으로 나뉜 조각끼리도 벽지 무늬가 이어진다.
  */
-function Panel({ u0, u1, v0, v1, color, texture = null, roughness = 0.95 }: PanelProps) {
-  const w = M(u1 - u0);
-  const h = M(v1 - v0);
-  // 문·창 구멍으로 나뉜 조각끼리 벽지 무늬가 이어지도록 벽 시작점 기준으로 텍스처를 밀어 줌
-  const map = useTiledTexture(texture, w, h, M(u0), M(v0));
-  if (u1 - u0 <= 0.01 || v1 - v0 <= 0.01) return null;
+function Panel({ u0, u1, v0, v1, material }: Hole & { material: Material }) {
+  const geometry = useMeterPlane(M(u1 - u0), M(v1 - v0), M(u0), M(v0));
+  return <mesh geometry={geometry} material={material} position={[M((u0 + u1) / 2), M((v0 + v1) / 2), 0]} receiveShadow castShadow />;
+}
+
+/** 벽 마감 재질: 3종 텍스처는 벽끼리 공유하고 색만 다름 (바뀌거나 언마운트되면 해제) */
+function useWallMaterial(color: string, maps: PbrMaps, relief: number): MeshStandardMaterial {
+  const mat = useMemo(
+    () => new MeshStandardMaterial({ color, ...maps, normalScale: new Vector2(relief, relief), roughness: 1 }),
+    [color, maps, relief],
+  );
+  useEffect(() => () => mat.dispose(), [mat]);
+  return mat;
+}
+
+/** 그라데이션 알파맵 (한쪽 끝이 가장 진함). 그늘·간접등 번짐에 공용 */
+function useFadeMap(length = 1) {
+  const map = useMemo(() => {
+    const t = createTexture(edgeFadeTexture(), 1, 1 / length, 0, false);
+    t.wrapT = ClampToEdgeWrapping;
+    return t;
+  }, [length]);
+  useEffect(() => () => map.dispose(), [map]);
+  return map;
+}
+
+/** 간접등 빛이 벽을 타고 내려오는 길이 (m) */
+const WASH = 0.75;
+
+/** 야간 천장 간접등이 벽 윗부분을 은은하게 물들이는 빛 (창·문 구멍은 건너뜀) */
+function WallWash({ panel, height }: { panel: Hole; height: number }) {
+  const w = M(panel.u1 - panel.u0);
+  const h = Math.min(WASH, M(panel.v1 - panel.v0));
+  const alphaMap = useFadeMap(WASH);
+  const geometry = useMeterPlane(w, h, 0, WASH - h);
   return (
-    <mesh position={[M((u0 + u1) / 2), M((v0 + v1) / 2), 0]} receiveShadow castShadow>
-      <planeGeometry args={[w, h]} />
-      <meshStandardMaterial
-        key={map ? 'map' : 'plain'}
-        color={map ? '#ffffff' : color}
-        map={map}
-        bumpMap={map}
-        bumpScale={map ? 2 : 0}
-        side={FrontSide}
-        roughness={roughness}
-      />
+    <mesh geometry={geometry} position={[M((panel.u0 + panel.u1) / 2), M(height) - h / 2, 0.0025]} renderOrder={1}>
+      <meshBasicMaterial color={COVE_COLOR} alphaMap={alphaMap} transparent opacity={0.4} blending={AdditiveBlending} depthWrite={false} />
     </mesh>
+  );
+}
+
+/** 벽 상단 2단 몰딩 + 야간에만 켜지는 간접등 띠 */
+function CrownMolding({ length, height, night }: { length: number; height: number; night: boolean }) {
+  const mat = paintMat(TRIM, 0.45);
+  return (
+    <>
+      <RBox args={[length, 0.05, 0.014]} radius={0.003} position={[length / 2, height - 0.025, 0.007]} material={mat} castShadow={false} />
+      <RBox args={[length, 0.018, 0.03]} radius={0.005} position={[length / 2, height - 0.009, 0.015]} material={mat} castShadow={false} />
+      {night && (
+        <mesh position={[length / 2, height - 0.052, 0.009]}>
+          <boxGeometry args={[length - 0.04, 0.006, 0.01]} />
+          <meshBasicMaterial color={COVE_COLOR} toneMapped={false} />
+        </mesh>
+      )}
+    </>
   );
 }
 
@@ -133,10 +177,49 @@ function windowMembers(h: Hole) {
   }
   // 크리센트 잠금장치: 안쪽 창의 창짝이 만나는 자리
   const locks: V3[] = xs.slice(1).map((x, i) => [(xs[i] + x) / 2, Math.min(cy, b0 + 1.2), -0.04 + 0.012 + 0.017]);
-  return { frame, sashes, glass, locks, a0, a1, b0, b1, ww, wh, cx, cy };
+  // 양 끝 창짝(안쪽 겹)의 바깥 세로대에 붙는 손잡이
+  const pulls: V3[] = [first - sw / 2 + p / 2, last + sw / 2 - p / 2].map((x, i) => [
+    x,
+    Math.min(cy, b0 + 1.1),
+    -0.04 + ((i === 0 ? 0 : n - 1) % 2 === 0 ? -0.012 : 0.012) + 0.014,
+  ]);
+  return { frame, sashes, glass, locks, pulls, a0, a1, b0, b1, ww, wh, cx, cy };
 }
 
-/** 창: 외부 프레임·이중 미닫이 창짝·반투명 유리·창틀 홈·잠금장치·창틀 선반·몰딩 */
+/** 창밖 풍경 한 장이 덮는 크기 (m) */
+const SKY_TILE = 3;
+
+/** 창밖 풍경: 낮 하늘 ↔ 딥 네이비 야경 (실내에서 볼 때만 보임, 햇빛은 가리지 않음) */
+function SkyPane({ hole }: { hole: Hole }) {
+  const hour = useLayoutStore((s) => s.hour);
+  const facing = useLayoutStore((s) => s.facing);
+  const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
+  const maps = useMemo(
+    () => [false, true].map((night) => createTexture(skyTexture(night), 1 / SKY_TILE, 1 / SKY_TILE)),
+    [],
+  );
+  useEffect(() => () => maps.forEach((m) => m.dispose()), [maps]);
+  const geometry = useMeterPlane(M(hole.u1 - hole.u0), M(hole.v1 - hole.v0), M(hole.u0), M(hole.v0));
+  const pos: V3 = [M((hole.u0 + hole.u1) / 2), M((hole.v0 + hole.v1) / 2), -T - 0.004];
+  // 하늘색은 시간대 배경색에서 가져와 노을이 창밖에도 보이게
+  const tint = useMemo(() => new Color(sun.backgroundTop).lerp(new Color('#ffffff'), 0.45), [sun.backgroundTop]);
+  return (
+    <>
+      {sun.nightAmount > 0 && (
+        <mesh geometry={geometry} position={pos}>
+          <meshBasicMaterial map={maps[1]} toneMapped={false} />
+        </mesh>
+      )}
+      {sun.nightAmount < 1 && (
+        <mesh geometry={geometry} position={[pos[0], pos[1], pos[2] + 0.002]}>
+          <meshBasicMaterial map={maps[0]} color={tint} toneMapped={false} transparent opacity={1 - sun.nightAmount} depthWrite={false} />
+        </mesh>
+      )}
+    </>
+  );
+}
+
+/** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·이중 유리·창틀 홈·잠금장치·손잡이·창대·몰딩 */
 function WindowUnit({ hole }: { hole: Hole }) {
   const m = useMemo(() => windowMembers(hole), [hole]);
   const pvc = paintMat('#f7f7f5', 0.35);
@@ -149,6 +232,22 @@ function WindowUnit({ hole }: { hole: Hole }) {
     <>
       {[...m.frame, ...m.sashes].map((s, i) => (
         <RBox key={i} args={s.size} radius={0.004} position={s.pos} material={pvc} castShadow={false} />
+      ))}
+      <SkyPane hole={hole} />
+      {/* 유리 둘레 고무 패킹: 창짝과 유리 사이의 가는 그늘선 */}
+      {m.glass.map((g, i) => (
+        <group key={`k${i}`} position={g.pos}>
+          {[-1, 1].map((s) => (
+            <mesh key={`h${s}`} position={[0, s * (g.size[1] / 2 - 0.003), 0]} material={plasticMat('#5b6068', 0.8)}>
+              <boxGeometry args={[g.size[0], 0.006, 0.014]} />
+            </mesh>
+          ))}
+          {[-1, 1].map((s) => (
+            <mesh key={`v${s}`} position={[s * (g.size[0] / 2 - 0.003), 0, 0]} material={plasticMat('#5b6068', 0.8)}>
+              <boxGeometry args={[0.006, g.size[1], 0.014]} />
+            </mesh>
+          ))}
+        </group>
       ))}
       {m.glass.map((g, i) => (
         <mesh key={`g${i}`} position={g.pos} material={glassMat()} renderOrder={1}>
@@ -164,10 +263,14 @@ function WindowUnit({ hole }: { hole: Hole }) {
       {m.locks.map((p, i) => (
         <RBox key={`l${i}`} args={[0.026, 0.05, 0.012]} radius={0.003} position={p} material={chromeMat()} castShadow={false} />
       ))}
-      {/* 창틀 선반 + 아래 앞판 (창대가 충분히 높을 때만) */}
+      {/* 안쪽 창짝의 세로 손잡이 홈 */}
+      {m.pulls.map((p, i) => (
+        <RBox key={`p${i}`} args={[0.012, Math.min(0.16, m.wh * 0.2), 0.008]} radius={0.003} position={p} material={metalMat('#aeb2b8')} castShadow={false} />
+      ))}
+      {/* 창대(sill): 앞코가 둥근 선반 + 아래 앞판 (창대가 충분히 높을 때만) */}
       {hasSill && (
         <>
-          <RBox args={[ww + 0.16, 0.03, 0.135]} radius={0.008} position={[cx, b0 - 0.015, 0.0325]} material={woodMat('#d8b98f')} />
+          <RBox args={[ww + 0.17, 0.032, 0.15]} radius={0.014} position={[cx, b0 - 0.016, 0.04]} material={woodMat('#d8b98f')} />
           <RBox args={[ww + 0.08, 0.06, 0.018]} radius={0.004} position={[cx, b0 - 0.06, 0.009]} material={paintMat(TRIM, 0.4)} />
         </>
       )}
@@ -225,6 +328,9 @@ function DoorUnit({ door, flip, length }: { door: DoorOpening; flip: boolean; le
   const { a0, a1, dh, ww, cx, inward, hingeLow, leafW, leafB, leafH, leafY, leafZ, face } = doorParts(door, flip, length);
   const casing = paintMat(TRIM, 0.4);
   const lining = paintMat('#efebe4', 0.45);
+  const steel = metalMat('#c6c9ce');
+  // 레버는 손잡이 축에서 경첩 쪽으로 뻗음
+  const lever = hingeLow ? -1 : 1;
   const knobX = hingeLow ? cx + leafW / 2 - 0.065 : cx - leafW / 2 + 0.065;
   const knobY = Math.min(1.0, leafB + leafH * 0.48);
   const hingeX = hingeLow ? cx - leafW / 2 - 0.002 : cx + leafW / 2 + 0.002;
@@ -243,29 +349,33 @@ function DoorUnit({ door, flip, length }: { door: DoorOpening; flip: boolean; le
         <RBox key={x} args={[0.07, dh + 0.06, 0.045]} radius={0.006} position={[x, (dh + 0.06) / 2, 0.0225]} material={casing} />
       ))}
       <RBox args={[ww + 0.12, 0.07, 0.045]} radius={0.006} position={[cx, dh + 0.025, 0.0225]} material={casing} />
-      {/* 문짝 + 입체 패널 2개 */}
+      {/* 문짝 + 홈을 두른 입체 패널 2개 */}
       <RBox args={[leafW, leafH, LEAF_T]} radius={0.004} position={[cx, leafY, leafZ]} material={woodMat('#c49a6c', true)} />
       {[
         [0.68, 0.42],
         [0.24, 0.3],
       ].map(([k, ph]) => (
-        <RBox
-          key={k}
-          args={[panelW, leafH * ph, 0.006]}
-          radius={0.003}
-          position={[cx, leafB + leafH * k, face + 0.0015]}
-          material={woodMat('#d1a978', true)}
-        />
+        <group key={k} position={[cx, leafB + leafH * k, face]}>
+          {/* 패널 둘레의 어두운 홈 → 안쪽으로 살짝 솟은 판 */}
+          <mesh position={[0, 0, 0.0006]} material={woodMat('#93693f', true)} receiveShadow>
+            <planeGeometry args={[panelW + 0.02, leafH * ph + 0.02]} />
+          </mesh>
+          <RBox args={[panelW, leafH * ph, 0.014]} radius={0.006} position={[0, 0, 0.001]} material={woodMat('#cda372', true)} />
+        </group>
       ))}
-      {/* 실린더 손잡이 (경첩 반대쪽) */}
-      <mesh position={[knobX, knobY, face + 0.005]} rotation={[Math.PI / 2, 0, 0]} material={chromeMat()} castShadow>
-        <cylinderGeometry args={[0.03, 0.03, 0.01, 28]} />
+      {/* 브러시드 메탈 레버 손잡이 (경첩 반대쪽) */}
+      <mesh position={[knobX, knobY, face + 0.004]} rotation={[Math.PI / 2, 0, 0]} material={steel} castShadow>
+        <cylinderGeometry args={[0.027, 0.027, 0.008, 32]} />
       </mesh>
-      <mesh position={[knobX, knobY, face + 0.035]} rotation={[Math.PI / 2, 0, 0]} material={chromeMat()} castShadow>
-        <cylinderGeometry args={[0.024, 0.02, 0.05, 28]} />
+      <mesh position={[knobX, knobY, face + 0.026]} rotation={[Math.PI / 2, 0, 0]} material={steel} castShadow>
+        <cylinderGeometry args={[0.009, 0.009, 0.044, 20]} />
       </mesh>
-      <mesh position={[knobX, knobY - 0.07, face + 0.002]} rotation={[Math.PI / 2, 0, 0]} material={plasticMat('#27272a', 0.5)}>
-        <cylinderGeometry args={[0.007, 0.007, 0.004, 12]} />
+      <RBox args={[0.125, 0.018, 0.014]} radius={0.006} position={[knobX + lever * 0.052, knobY, face + 0.05]} material={steel} />
+      <mesh position={[knobX, knobY - 0.075, face + 0.003]} rotation={[Math.PI / 2, 0, 0]} material={steel}>
+        <cylinderGeometry args={[0.017, 0.017, 0.006, 28]} />
+      </mesh>
+      <mesh position={[knobX, knobY - 0.075, face + 0.0065]} material={plasticMat('#27272a', 0.5)}>
+        <boxGeometry args={[0.004, 0.013, 0.001]} />
       </mesh>
       {/* 경첩: 안여닫이일 때만 실내 쪽에서 보임 */}
       {inward &&
@@ -404,7 +514,7 @@ function SelectedOutline({ hole, door }: { hole: Hole; door: boolean }) {
   );
 }
 
-/** 문·통창 구간을 피해서 놓는 걸레받이 (높이 8cm) */
+/** 문·통창 구간에서 끊기는 걸레받이 (높이 8cm): 몸판 + 윗단 턱 */
 function Baseboards({ length, gaps }: { length: number; gaps: [number, number][] }) {
   const segs: [number, number][] = [];
   let cursor = 0;
@@ -419,7 +529,10 @@ function Baseboards({ length, gaps }: { length: number; gaps: [number, number][]
       {segs
         .filter(([s, e]) => e - s > 1)
         .map(([s, e]) => (
-          <RBox key={s} args={[M(e - s), 0.08, 0.014]} radius={0.003} position={[M((s + e) / 2), 0.04, 0.007]} material={mat} castShadow={false} />
+          <group key={s} position={[M((s + e) / 2), 0, 0]}>
+            <RBox args={[M(e - s), 0.066, 0.016]} radius={0.003} position={[0, 0.033, 0.008]} material={mat} castShadow={false} />
+            <RBox args={[M(e - s), 0.016, 0.01]} radius={0.004} position={[0, 0.072, 0.005]} material={mat} castShadow={false} />
+          </group>
         ))}
     </>
   );
@@ -429,15 +542,16 @@ interface WallMeshProps {
   wall: Wall;
   room: Room;
   openings: Opening[];
-  color: string;
+  /** 실내 쪽 마감 */
+  finish: Material;
   baseColor: string;
-  texture: TextureSpec | null;
+  night: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   showGuides: boolean;
 }
 
-function WallMesh({ wall, room, openings, color, baseColor, texture, selectedId, onSelect, showGuides }: WallMeshProps) {
+function WallMesh({ wall, room, openings, finish, baseColor, night, selectedId, onSelect, showGuides }: WallMeshProps) {
   const t = wallTransform(wall, room);
   const H = room.wallHeight;
 
@@ -468,7 +582,7 @@ function WallMesh({ wall, room, openings, color, baseColor, texture, selectedId,
     <>
       <group position={[...t.position]} rotation={[0, t.rotationY, 0]}>
         {panels.map((p, i) => (
-          <Panel key={i} {...p} color={color} texture={texture} roughness={texture ? 0.7 : 0.95} />
+          <Panel key={i} {...p} material={finish} />
         ))}
         <DecorLayer>
           {/* 창틀·문짝 그림자 전용 복제 (항상 보임, 화면에는 안 그려짐) */}
@@ -478,7 +592,8 @@ function WallMesh({ wall, room, openings, color, baseColor, texture, selectedId,
           {doors.map(({ op }) => (
             <DoorShadowProxy key={op.id} door={op} flip={t.flip} length={t.length} />
           ))}
-          <EdgeShade length={M(t.length)} />
+          <EdgeShade length={M(t.length)} height={M(H)} />
+          {night && panels.filter((p) => p.v1 >= H - 0.01).map((p, i) => <WallWash key={`w${i}`} panel={p} height={H} />)}
           {selected && showGuides && <SelectedOutline hole={selected.hole} door={selected.op.kind === 'door'} />}
         </DecorLayer>
         {items.map(({ op, hole }) => (
@@ -499,6 +614,7 @@ function WallMesh({ wall, room, openings, color, baseColor, texture, selectedId,
             />
           ))}
           <Baseboards length={t.length} gaps={gaps} />
+          <CrownMolding length={M(t.length)} height={M(H)} night={night} />
           {windows.map(({ op, hole }) => (
             <WindowUnit key={op.id} hole={hole} />
           ))}
@@ -522,15 +638,27 @@ function WallMesh({ wall, room, openings, color, baseColor, texture, selectedId,
   );
 }
 
-/** 벽과 바닥이 만나는 모서리의 은은한 그늘 (앰비언트 오클루전 근사) */
-function EdgeShade({ length }: { length: number }) {
-  const alphaMap = useMemo(() => createTexture(edgeFadeTexture(), 1, 1, 0, false), []);
-  useEffect(() => () => alphaMap.dispose(), [alphaMap]);
+/** 벽·바닥·벽 모서리의 그늘 (앰비언트 오클루전 근사): 걸레받이가 바닥에 붙어 보이게 */
+function EdgeShade({ length, height }: { length: number; height: number }) {
+  const alphaMap = useFadeMap();
+  const depth = 0.34;
+  const side = 0.4;
   return (
-    <mesh position={[length / 2, 0.002, 0.11]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
-      <planeGeometry args={[length, 0.22]} />
-      <meshBasicMaterial color="#1c1b22" alphaMap={alphaMap} transparent opacity={0.32} depthWrite={false} />
-    </mesh>
+    <>
+      <mesh position={[length / 2, 0.002, 0.012 + depth / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <planeGeometry args={[length, depth]} />
+        <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={0.5} depthWrite={false} />
+      </mesh>
+      {[
+        { x: side / 2, turn: Math.PI / 2 },
+        { x: length - side / 2, turn: -Math.PI / 2 },
+      ].map(({ x, turn }) => (
+        <mesh key={turn} position={[x, height / 2, 0.0015]} rotation={[0, 0, turn]} renderOrder={1}>
+          <planeGeometry args={[height, side]} />
+          <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={0.16} depthWrite={false} />
+        </mesh>
+      ))}
+    </>
   );
 }
 
@@ -557,24 +685,14 @@ function DoorSwingFloor({ door, room, blocked }: { door: DoorOpening; room: Room
   );
 }
 
-/** 바닥 마감: 원목 무광(0.65) / 포세린 반광(0.35, metal 0.1) / 카펫(0.85) */
+/** 바닥 마감: 원목·타일·카펫. 광택은 판재(타일)마다 다른 거칠기 맵이 결정 */
 function Floor({ room, floorId }: { room: Room; floorId: string }) {
   const preset = getFloor(floorId);
-  const W = M(room.width);
-  const D = M(room.depth);
-  const map = useTiledTexture(floorTexture(preset), W, D);
-  const roughness = preset.pattern === 'planks' ? 0.65 : preset.pattern === 'tile' ? 0.35 : 0.85;
+  const maps = usePbrMaps(floorTexture(preset));
+  const geometry = useMeterPlane(M(room.width), M(room.depth));
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[W, D]} />
-      <meshStandardMaterial
-        key={preset.id}
-        map={map}
-        bumpMap={map}
-        bumpScale={preset.pattern === 'carpet' ? 1.2 : 0.8}
-        roughness={roughness}
-        metalness={preset.pattern === 'tile' ? 0.1 : 0}
-      />
+    <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <meshStandardMaterial key={preset.id} {...maps} roughness={1} />
     </mesh>
   );
 }
@@ -594,8 +712,15 @@ export function RoomShell({ room, openings, doorBlocked, interior, selectedId, o
   const W = M(room.width);
   const D = M(room.depth);
   const H = M(room.wallHeight);
+  const night = useLayoutStore((s) => computeSun(s.hour, s.facing).isNight);
   const wall = getWall(interior.wallId);
-  const accentTexture = accentWallTexture(wall);
+  const tambour = accentWallTexture(wall);
+  const baseSpec = wallTexture(wall.finish);
+  const baseMaps = usePbrMaps(baseSpec);
+  const accentMaps = usePbrMaps(tambour ?? baseSpec);
+  const baseFinish = useWallMaterial(wall.base, baseMaps, 0.6);
+  // 템바보드는 색 맵에 나무색이 이미 들어 있어 흰색을 곱함
+  const accentFinish = useWallMaterial(tambour ? '#ffffff' : (wall.accent?.color ?? wall.base), accentMaps, tambour ? 1 : 0.6);
 
   return (
     <group>
@@ -611,9 +736,9 @@ export function RoomShell({ room, openings, doorBlocked, interior, selectedId, o
             wall={w}
             room={room}
             openings={openings}
-            color={isAccent ? wall.accent!.color : wall.base}
+            finish={isAccent ? accentFinish : baseFinish}
             baseColor={wall.base}
-            texture={isAccent ? accentTexture : null}
+            night={night}
             selectedId={selectedId}
             onSelect={onSelect}
             showGuides={showGuides}

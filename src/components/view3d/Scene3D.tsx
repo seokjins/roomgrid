@@ -1,49 +1,52 @@
-import { ContactShadows, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useState } from 'react';
-import { ACESFilmicToneMapping, type Vector3 } from 'three';
+import { ACESFilmicToneMapping, SRGBColorSpace, type Vector3 } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
+import { useTouchDevice } from '../../hooks/useMediaQuery';
 import { computeSun } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
-import { useUiStore } from '../../store/uiStore';
+import { useUiStore, type Quality } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { CaptureBridge } from './CaptureBridge';
+import { ContactShadows } from './ContactShadows';
+import { M } from './coords';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
+import { disposeSharedMaterials } from './materials';
 import { DECOR_LAYER, PICK_LAYER } from './parts';
 import { RoomShell } from './RoomShell';
 import { SceneLighting } from './SceneLighting';
+import { ShadowGate } from './ShadowGate';
+import { SunBeams } from './SunBeams';
 
-const EXPOSURE = 1.15;
-/**
- * 방 전체를 살짝 내려 둔다. drei ContactShadows 의 블러 판은 월드 원점(y=0)에 고정이라
- * 그림자 카메라가 원점보다 아래에 있어야 블러가 적용된다. (그림자 판은 바닥·러그 위에 위치)
- */
+/** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
+const MAX_DPR: Record<Quality, { touch: number; desktop: number }> = {
+  high: { touch: 1.5, desktop: 2 },
+  standard: { touch: 1.25, desktop: 1.25 },
+};
+const QUALITY_LABEL: Record<Quality, string> = { high: '고화질', standard: '표준' };
+
+/** 방 바닥 높이 (월드 y): 카메라 타깃보다 살짝 아래 */
 const FLOOR_Y = -0.02;
 
 /**
- * 가구 밑 접지 그림자(AO). frames={1} 로 한 번만 굽고,
- * 가구 배열이 바뀌어 다시 렌더될 때마다 drei 내부 카운터가 초기화되어 한 번 더 굽는다
- * → 매 프레임 비용 없이 2D 편집과 실시간 동기화.
+ * 가구 밑 접지 그림자(AO). 두 겹으로 나눠 굽는다:
+ *  - 접점: 바닥에서 18cm 안쪽만, 거의 번지지 않는 짙은 그늘 → 다리·걸레받이 턱이 바닥에 딱 붙어 보임
+ *  - 주변: 바닥에서 1.3m 까지, 넓게 번지는 옅은 그늘 → 침대·책상 아래의 묵직한 어둠
+ * 배치가 바뀔 때만 다시 구워 매 프레임 비용 없이 2D 편집과 실시간 동기화.
  */
-function GroundShadows({ furniture, room }: { furniture: Furniture[]; room: Room }) {
-  // furniture·room 은 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
+function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room: Room; high: boolean }) {
+  // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
   void furniture;
-  // 방 바닥 + 여유 1m 만 덮어 해상도를 방 크기에 맞게 사용
-  const scale = Math.ceil(Math.max(room.width, room.depth) / 100) + 1;
+  const common = { floorY: FLOOR_Y, width: M(room.width), depth: M(room.depth), resolution: high ? 1024 : 512 };
   return (
-    <ContactShadows
-      position={[0, FLOOR_Y + 0.012, 0]}
-      opacity={0.65}
-      blur={1.8}
-      scale={scale}
-      far={6}
-      resolution={1024}
-      color="#1c1b22"
-      frames={1}
-    />
+    <>
+      <ContactShadows {...common} lift={0.0115} opacity={0.62} blur={0.3} reach={1.3} />
+      <ContactShadows {...common} lift={0.0125} opacity={0.8} blur={0.045} reach={0.18} />
+    </>
   );
 }
 
@@ -105,6 +108,11 @@ export function Scene3D() {
   const sheetBusy = useSheetStore((s) => s.busy);
   // [2D] 화면에서는 3D 패널이 숨겨지므로 렌더 루프를 멈춰 태블릿 배터리·발열 절약
   const hidden = useUiStore((s) => s.view === '2d');
+  const quality = useUiStore((s) => s.quality);
+  const setQuality = useUiStore((s) => s.setQuality);
+  const maxDpr = MAX_DPR[quality][useTouchDevice() ? 'touch' : 'desktop'];
+  // 3D 화면이 사라지면 공유 재질·텍스처의 GPU 메모리 해제
+  useEffect(() => disposeSharedMaterials, []);
   const [view, setView] = useState<{ mode: ViewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
 
   return (
@@ -113,13 +121,14 @@ export function Scene3D() {
       <Canvas
         frameloop={hidden && !sheetBusy ? 'never' : 'always'}
         shadows="soft"
-        dpr={[1, 2]}
+        dpr={[1, maxDpr]}
         // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
-        gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: EXPOSURE }}
+        // 노출(toneMappingExposure)은 시간대마다 달라 SceneLighting 에서 설정. shadows="soft" = PCFSoftShadowMap
+        gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
         camera={{ position: VIEWS.persp.position, fov: 42, near: 0.1, far: 100 }}
         onCreated={({ gl, camera, raycaster }) => {
           gl.toneMapping = ACESFilmicToneMapping;
-          gl.toneMappingExposure = EXPOSURE;
+          gl.outputColorSpace = SRGBColorSpace;
           // 장식 레이어(접지 그림자 제외 대상)도 메인 카메라에는 보이게
           camera.layers.enable(DECOR_LAYER);
           // 문·창 클릭 판정 상자: 화면엔 안 그리고 클릭 판정만
@@ -160,9 +169,11 @@ export function Scene3D() {
               onRotate={rotateFurniture}
             />
           ))}
+          <SunBeams room={room} openings={openings} />
           <CaptureBridge room={room} openings={openings} furniture={furniture} />
         </group>
-        <GroundShadows furniture={furniture} room={room} />
+        <ShadowGate />
+        <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
         <OrbitControls
           makeDefault
           target={VIEWS.persp.target}
@@ -192,6 +203,27 @@ export function Scene3D() {
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur">
         <span className="coarse:hidden">드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동</span>
         <span className="hidden coarse:inline">한 손가락: 회전 · 두 손가락: 확대·이동</span>
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label="3D 화질"
+        className="absolute bottom-3 right-3 flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur"
+      >
+        {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
+          <button
+            key={q}
+            type="button"
+            role="radio"
+            aria-checked={quality === q}
+            onClick={() => setQuality(q)}
+            className={`touch-target whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              quality === q ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'
+            }`}
+          >
+            {QUALITY_LABEL[q]}
+          </button>
+        ))}
       </div>
 
       {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}
