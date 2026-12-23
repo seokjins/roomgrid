@@ -35,8 +35,8 @@ const FLOOR_Y = -0.02;
 
 /**
  * 가구 밑 접지 그림자(AO). 두 겹으로 나눠 굽는다:
- *  - 접점: 바닥에서 18cm 안쪽만, 거의 번지지 않는 짙은 그늘 → 다리·걸레받이 턱이 바닥에 딱 붙어 보임
- *  - 주변: 바닥에서 1.3m 까지, 넓게 번지는 옅은 그늘 → 침대·책상 아래의 묵직한 어둠
+ *  - 접점: 바닥에서 20cm 안쪽만, 9cm 까지만 번지는 짙은 그늘 → 다리·걸레받이 턱이 바닥에 딱 붙어 보임
+ *  - 주변: 바닥에서 1.3m 까지, 넓게 번지는 그늘 → 침대·책상 아래의 묵직한 어둠
  * 배치가 바뀔 때만 다시 구워 매 프레임 비용 없이 2D 편집과 실시간 동기화.
  */
 function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room: Room; high: boolean }) {
@@ -45,8 +45,8 @@ function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room
   const common = { floorY: FLOOR_Y, width: M(room.width), depth: M(room.depth), resolution: high ? 1024 : 512 };
   return (
     <>
-      <ContactShadows {...common} lift={0.0115} opacity={0.62} blur={0.3} reach={1.3} />
-      <ContactShadows {...common} lift={0.0125} opacity={0.8} blur={0.045} reach={0.18} />
+      <ContactShadows {...common} lift={0.0115} opacity={0.9} blur={0.26} reach={1.3} />
+      <ContactShadows {...common} lift={0.0125} opacity={0.95} blur={0.09} reach={0.2} />
     </>
   );
 }

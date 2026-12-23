@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Source, type Texture } from 'three';
 import type { FloorPreset, WallPreset } from '../data/interiorCatalog';
-import { anisoNoise, fbm, fieldFromContext, grayCanvas, normalCanvas, type Field } from './relief';
+import { CPU_CANVAS, anisoNoise, fbm, fieldFromContext, grayCanvas, normalCanvas, type Field } from './relief';
 
 /**
  * 외부 이미지 없이 캔버스에 직접 그리는 절차적 텍스처.
@@ -40,7 +40,7 @@ function cached(key: string, w: number, h: number, draw: Draw) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (ctx) draw(ctx, w, h);
   canvasCache.set(key, canvas);
   return canvas;
@@ -72,7 +72,7 @@ function fieldOf(w: number, h: number, draw: Draw): Field {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (!ctx) return new Float32Array(w * h).fill(0.5);
   draw(ctx, w, h);
   return fieldFromContext(ctx, w, h);
@@ -761,9 +761,43 @@ export function textureDataUrl(s: TextureSpec): string {
   return url;
 }
 
-/** 캔버스 → Three.js 텍스처 (반복 설정 포함) */
+interface Upload {
+  source: Source;
+  mipmaps: HTMLCanvasElement[];
+}
+const uploads = new WeakMap<HTMLCanvasElement, Upload>();
+
+/** 가장 작은 축소본의 긴 변 (px). 방 전체가 40px 로 보일 만큼 멀어져야 쓰는 크기라 더 줄이지 않음 */
+const MIN_MIP = 8;
+
+/**
+ * 멀리서 볼 때 쓰는 축소본(밉맵)을 절반씩 줄여 가며 직접 만듦.
+ * GPU 에 맡기면(generateMipmap) 브라우저를 켠 뒤 첫 호출이 오류 없이 빈 그림을 남기는 경우가 있어
+ * (인텔 HD 620 에서 22번 중 2번) 멀리 있는 원목 가구가 새까맣게 보이고 4컷 시트에도 그대로 찍혔다.
+ */
+function mipChain(canvas: HTMLCanvasElement): HTMLCanvasElement[] {
+  const levels = [canvas];
+  let { width: w, height: h } = canvas;
+  while (Math.max(w, h) > MIN_MIP) {
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+    const half = document.createElement('canvas');
+    half.width = w;
+    half.height = h;
+    half.getContext('2d', CPU_CANVAS)?.drawImage(levels[levels.length - 1], 0, 0, w, h);
+    levels.push(half);
+  }
+  return levels;
+}
+
+/** 캔버스 → Three.js 텍스처 (반복 설정 포함). 같은 캔버스를 쓰는 텍스처는 GPU 메모리를 함께 씀 */
 export function canvasTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, rotation = 0, srgb = true): CanvasTexture {
   const t = new CanvasTexture(canvas);
+  const shared = uploads.get(canvas) ?? { source: t.source, mipmaps: mipChain(canvas) };
+  uploads.set(canvas, shared);
+  t.source = shared.source;
+  t.mipmaps = shared.mipmaps;
+  t.generateMipmaps = false;
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.repeat.set(repeatX, repeatY);

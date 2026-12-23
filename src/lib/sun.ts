@@ -80,7 +80,7 @@ const KEYS = [
   { h: 15.5, sun: '#ffdca6', sunI: 4.3, sky: '#f4efe6', ground: '#46392b', hemiI: 0.57, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#eee2d2', bgBottom: '#faf6f0' },
   { h: 17.3, sun: '#ffa64f', sunI: 4.4, sky: '#ffd9ae', ground: '#40301f', hemiI: 0.43, ambI: 0.21, envI: 0.20, winI: 3.8, exp: 1.20, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
   { h: 18.6, sun: '#ff7838', sunI: 2.8, sky: '#e9a07c', ground: '#35261b', hemiI: 0.30, ambI: 0.15, envI: 0.13, winI: 1.8, exp: 1.26, bgTop: '#c9868a', bgBottom: '#efc2a8' },
-  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#4a4f86', ground: '#1c1712', hemiI: 0.16, ambI: 0.049, envI: 0.2, winI: 0, exp: 1.22, bgTop: '#2a2c56', bgBottom: '#54507f' },
+  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#4a4f86', ground: '#1c1712', hemiI: 0.16, ambI: 0.049, envI: 0.2, winI: 0, exp: 1.22, bgTop: '#1b2250', bgBottom: '#3c447a' },
   { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.17, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
   { h: 24, sun: '#0f172a', sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
 ];
@@ -129,7 +129,7 @@ export interface SunState {
   windowIntensity: number;
   /** 톤매핑 노출 */
   exposure: number;
-  /** 창밖이 야경으로 바뀐 정도 (0 = 낮, 1 = 밤). 해 질 무렵 한 시간에 걸쳐 바뀜 */
+  /** 창밖이 야경으로 바뀐 정도 (0 = 낮, 1 = 밤). 해 질 무렵부터 바뀌기 시작해 19시에는 완전한 야경 */
   nightAmount: number;
   /** 3D 뷰 배경 그라데이션 */
   backgroundTop: string;
@@ -171,7 +171,7 @@ export function computeSun(hour: number, facing: Facing): SunState {
     envIntensity: lerp(a.envI, b.envI, k),
     windowIntensity: lerp(a.winI, b.winI, k),
     exposure: lerp(a.exp, b.exp, k),
-    nightAmount: Math.min(Math.max((h - 18.4) / 1, 0), 1),
+    nightAmount: Math.min(Math.max((h - 18.2) / (NIGHT_START - 18.2), 0), 1),
     backgroundTop: mix(a.bgTop, b.bgTop, k),
     backgroundBottom: mix(a.bgBottom, b.bgBottom, k),
   };

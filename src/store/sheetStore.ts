@@ -14,6 +14,8 @@ import { useUiStore } from './uiStore';
 
 /** 3D 컷은 카드보다 1.5배 크게 렌더 후 축소 → 가장자리 계단 현상 감소 */
 const SUPERSAMPLE = 1.5;
+/** 3D 장면이 붙기를 기다리는 최대 프레임 수 (60Hz 에서 약 10초) */
+const READY_FRAMES = 600;
 
 interface SheetState {
   busy: boolean;
@@ -72,7 +74,7 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
     const prevView = ui.view;
     const switched = prevView !== 'split';
     if (switched) ui.setView('split');
-    const capture = await waitForCapturer(switched ? 90 : 0, switched);
+    const capture = await waitForCapturer(switched);
     if (!capture) {
       if (prevView !== 'split') useUiStore.getState().setView(prevView);
       set({ busy: false });
@@ -125,12 +127,12 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
 }));
 
 /**
- * 3D 캡처 함수가 준비될 때까지 최대 maxFrames 프레임 대기.
- * 숨겨 두었던 3D 캔버스는 다시 보일 때 크기를 잰 뒤에야 장면이 붙으므로 몇 프레임이 걸림.
+ * 3D 캡처 함수가 준비될 때까지 대기 (화면을 막 열어 3D 가 아직 만들어지는 중에 저장을 눌러도 실패하지 않도록).
+ * 숨겨 두었던 3D 캔버스도 다시 보일 때 크기를 잰 뒤에야 장면이 붙으므로 몇 프레임이 걸림.
  * settle: 화면 구성을 막 바꾼 경우, 캔버스 크기 조정·첫 렌더가 끝나도록 조금 더 대기
  */
-async function waitForCapturer(maxFrames: number, settle: boolean) {
-  for (let i = 0; i <= maxFrames; i++) {
+async function waitForCapturer(settle: boolean) {
+  for (let i = 0; i <= READY_FRAMES; i++) {
     const c = getViewCapturer();
     if (c) {
       if (settle) await nextFrames(4);

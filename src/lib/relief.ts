@@ -72,6 +72,9 @@ export function fieldFromContext(ctx: CanvasRenderingContext2D, w: number, h: nu
   return f;
 }
 
+/** 텍스처용 캔버스는 CPU 메모리에 둠: 픽셀을 읽거나 WebGL 로 올릴 때 GPU 를 거치지 않아 결과가 항상 같음 */
+export const CPU_CANVAS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 const cache = new Map<string, HTMLCanvasElement>();
 
 function write(key: string, w: number, h: number, fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
@@ -80,7 +83,7 @@ function write(key: string, w: number, h: number, fill: (px: Uint8ClampedArray) 
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (ctx) {
     const img = ctx.createImageData(w, h);
     fill(img.data);

@@ -37,7 +37,7 @@ uniform float uReach;
 varying float vY;
 void main() {
   float k = clamp(1.0 - (vY - uFloor) / uReach, 0.0, 1.0);
-  gl_FragColor = vec4(vec3(k * sqrt(k)), 1.0);
+  gl_FragColor = vec4(vec3(pow(k, 1.15)), 1.0);
 }`;
 
 const SHOW_VERT = /* glsl */ `
