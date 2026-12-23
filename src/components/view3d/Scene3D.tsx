@@ -34,20 +34,24 @@ const QUALITY_LABEL: Record<Quality, string> = { high: '고화질', standard: '�
 const FLOOR_Y = -0.02;
 
 /**
- * 가구 밑 접지 그림자(AO). 두 겹으로 나눠 굽는다:
- *  - 접점: 바닥에서 20cm 안쪽만, 9cm 까지만 번지는 짙은 그늘 → 다리·걸레받이 턱이 바닥에 딱 붙어 보임
- *  - 주변: 바닥에서 1.3m 까지, 넓게 번지는 그늘 → 침대·책상 아래의 묵직한 어둠
+ * 가구 밑 접지 그림자(AO). 두 가지 그늘을 겹친다:
+ *  - 주변(around): 바닥에서 1.3m 까지, 넓게 번지는 그늘 → 침대·책상 아래의 묵직한 어둠
+ *  - 접점(contact): 바닥에서 20cm 안쪽만, 9cm 까지만 번지는 짙은 그늘 → 다리·걸레받이 턱이 바닥에 딱 붙어 보임
  * 배치가 바뀔 때만 다시 구워 매 프레임 비용 없이 2D 편집과 실시간 동기화.
  */
 function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room: Room; high: boolean }) {
   // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
   void furniture;
-  const common = { floorY: FLOOR_Y, width: M(room.width), depth: M(room.depth), resolution: high ? 1024 : 512 };
   return (
-    <>
-      <ContactShadows {...common} lift={0.0115} opacity={0.9} blur={0.26} reach={1.3} />
-      <ContactShadows {...common} lift={0.0125} opacity={0.95} blur={0.09} reach={0.2} />
-    </>
+    <ContactShadows
+      floorY={FLOOR_Y}
+      lift={0.012}
+      width={M(room.width)}
+      depth={M(room.depth)}
+      resolution={high ? 1024 : 512}
+      around={{ reach: 1.3, blur: 0.26, opacity: 0.9 }}
+      contact={{ reach: 0.2, blur: 0.09, opacity: 0.95 }}
+    />
   );
 }
 

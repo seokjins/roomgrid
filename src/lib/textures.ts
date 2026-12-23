@@ -821,11 +821,14 @@ export interface PbrMaps {
 export function createPbrMaps(s: TextureSpec, repeatX = 1 / s.tileW, repeatY = 1 / s.tileH, rotation = 0): PbrMaps {
   const relief = s.relief?.();
   if (!relief) throw new Error(`relief map missing: ${s.key}`);
-  return {
+  const maps = {
     map: canvasTexture(s.canvas, repeatX, repeatY, rotation),
     normalMap: canvasTexture(relief.normal, repeatX, repeatY, rotation, false),
     roughnessMap: canvasTexture(relief.rough, repeatX, repeatY, rotation, false),
   };
+  // 비스듬한 면의 선명도는 색 맵이 좌우하므로, 요철·광택 맵은 표본 수를 줄여 GPU 부담을 던다
+  maps.normalMap.anisotropy = maps.roughnessMap.anisotropy = 2;
+  return maps;
 }
 
 export const disposePbrMaps = (m: PbrMaps) => {

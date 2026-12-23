@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { BackSide, Color, Matrix3, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, BoxGeometry, Color, Matrix3, ShaderMaterial, Vector3 } from 'three';
 import { computeSun, sunHitsWall, type SunState } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening, Room, WindowOpening } from '../../types/layout';
@@ -12,21 +12,26 @@ import { DecorLayer } from './parts';
  * → 창의 위치·크기·태양 각도가 바뀌면 그대로 따라가고, 옆에서 보면 옅게·따라 보면 짙게 보인다.
  */
 
+/** 단위 기둥: x·y 는 창 가로·세로(-1~1), z 는 빛이 나아간 거리(0~1) */
+const PRISM = new BoxGeometry(2, 2, 1).translate(0, 0, 0.5);
+
 const VERT = /* glsl */ `
-uniform float uLift;    // 상자 중심 높이 → 방 바닥 기준 좌표로
+uniform mat3 uFromBeam; // (창 가로, 창 세로, 빛이 나아간 거리) → 방 좌표
+uniform vec3 uCenter;
+uniform vec2 uHalf;
+uniform float uReach;
 varying vec3 vLocal;
 varying vec3 vCam;
 void main() {
-  vec3 lift = vec3(0.0, uLift, 0.0);
-  vLocal = position + lift;
-  vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz + lift;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // 방 전체가 아니라 빔이 지나는 기둥만 그려, 빔이 없는 화면 영역은 계산하지 않음
+  vLocal = uCenter + uFromBeam * vec3(position.xy * uHalf, position.z * uReach);
+  vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vLocal, 1.0);
 }`;
 
 const FRAG = /* glsl */ `
 uniform mat4 projectionMatrix;
 uniform mat4 modelViewMatrix;
-uniform float uLift;
 uniform mat3 uToBeam;   // 방 좌표 → (창 가로, 창 세로, 빛이 나아간 거리)
 uniform vec3 uCenter;   // 창 중심
 uniform vec2 uHalf;     // 창 반폭·반높이
@@ -69,7 +74,7 @@ void main() {
   #include <colorspace_fragment>
 
   // 빔이 시작되는 지점의 깊이로 판정 → 앞에 있는 가구 뒤로는 가려짐
-  vec3 entry = vCam + rd * max(t0, 0.12) - vec3(0.0, uLift, 0.0);
+  vec3 entry = vCam + rd * max(t0, 0.12);
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(entry, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 }`;
@@ -85,8 +90,9 @@ function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunStat
         depthWrite: false,
         toneMapped: false,
         uniforms: {
-          uLift: { value: 0 },
+          uFromBeam: { value: new Matrix3() },
           uToBeam: { value: new Matrix3() },
+          uReach: { value: 1 },
           uCenter: { value: new Vector3() },
           uHalf: { value: [1, 1] },
           uRoomMin: { value: new Vector3() },
@@ -111,25 +117,34 @@ function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunStat
   // 창에 비스듬히 스칠수록 들어오는 빛이 줄어듦
   const facing = Math.max(0, travel.dot(inward));
 
-  const u = mat.uniforms;
-  u.uLift.value = H / 2;
-  u.uCenter.value.set(...t.position).addScaledVector(along, M((u0 + u1) / 2));
-  u.uCenter.value.y = M(win.sillHeight + win.height / 2);
+  const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
+  center.y = M(win.sillHeight + win.height / 2);
   // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
-  u.uHalf.value = [M(win.width) / 2 - 0.05, M(win.height) / 2 - 0.05];
-  // P = 중심 + a·가로 + b·세로 + s·빛방향 을 (a, b, s) 로 푸는 행렬
-  u.uToBeam.value.set(along.x, 0, travel.x, along.y, 1, travel.y, along.z, 0, travel.z).invert();
+  const halfW = M(win.width) / 2 - 0.05;
+  const halfH = M(win.height) / 2 - 0.05;
+
+  const u = mat.uniforms;
+  u.uCenter.value.copy(center);
+  u.uHalf.value = [halfW, halfH];
+  u.uReach.value = beamReach(center, along.clone().multiplyScalar(halfW), halfH, travel, W, H, D);
+  // P = 중심 + a·가로 + b·세로 + s·빛방향, 그리고 이를 (a, b, s) 로 푸는 행렬
+  u.uFromBeam.value.set(along.x, 0, travel.x, along.y, 1, travel.y, along.z, 0, travel.z);
+  u.uToBeam.value.copy(u.uFromBeam.value).invert();
   u.uRoomMin.value.set(-W / 2, 0, -D / 2);
   u.uRoomMax.value.set(W / 2, H, D / 2);
   // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
   u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
   u.uStrength.value = 0.7 * Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
 
-  return (
-    <mesh position={[0, H / 2, 0]} material={mat} renderOrder={5} raycast={() => null}>
-      <boxGeometry args={[W, H, D]} />
-    </mesh>
-  );
+  // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
+  return <mesh geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
+}
+
+/** 창 네 모서리에서 출발한 햇빛이 방(바닥·벽)을 벗어날 때까지 가장 멀리 가는 거리 (m) */
+function beamReach(center: Vector3, side: Vector3, halfH: number, travel: Vector3, W: number, H: number, D: number): number {
+  const exit = (p: number, d: number, lo: number, hi: number) => (Math.abs(d) < 1e-4 ? Infinity : ((d > 0 ? hi : lo) - p) / d);
+  const corners = [-1, 1].flatMap((a) => [-1, 1].map((b) => center.clone().addScaledVector(side, a).setY(center.y + halfH * b)));
+  return Math.max(0.1, ...corners.map((p) => Math.min(exit(p.x, travel.x, -W / 2, W / 2), exit(p.y, travel.y, 0, H), exit(p.z, travel.z, -D / 2, D / 2), 30)));
 }
 
 export function SunBeams({ room, openings }: { room: Room; openings: Opening[] }) {

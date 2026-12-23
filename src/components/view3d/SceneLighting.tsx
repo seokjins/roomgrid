@@ -10,6 +10,7 @@ import {
   MeshBasicMaterial,
   PMREMGenerator,
   Scene,
+  ShaderChunk,
   type DirectionalLight,
   type Texture,
   type WebGLRenderer,
@@ -28,6 +29,16 @@ import { DecorLayer, RBox } from './parts';
 import { requestShadowUpdate } from './shadowUpdate';
 
 RectAreaLightUniformsLib.init();
+
+/**
+ * 밝기 0 인 광원은 픽셀마다 계산하지 않고 건너뜀.
+ * 셰이더를 다시 컴파일하지 않으려고 광원 개수를 일정하게 두다 보니(낮의 스탠드, 밤의 태양)
+ * 그대로 두면 꺼진 광원도 켜진 광원만큼 GPU 시간을 쓴다.
+ */
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
+  .replace('getDirectionalLightInfo( directionalLight, directLight );', '$& directLight.visible = directionalLight.color != vec3( 0.0 );')
+  .replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible ) $&')
+  .replace('RE_Direct_RectArea( rectAreaLight,', 'if ( rectAreaLight.color != vec3( 0.0 ) ) $&');
 
 const SUN_DISTANCE = 10;
 /** 스탠드·데스크 조명: 아늑한 전구색 2700K */
