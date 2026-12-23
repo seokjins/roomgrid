@@ -94,6 +94,7 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
       return;
     }
 
+    await waitForLayout();
     const layout = useLayoutStore.getState();
     const prevSelected = layout.selectedId;
     try {
@@ -137,6 +138,13 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
     }
   },
 }));
+
+/** 공유 링크를 막 연 직후처럼 배치를 불러오는 중이면 끝날 때까지 대기 (2D 와 3D 가 서로 다른 배치로 찍히지 않게) */
+async function waitForLayout() {
+  if (useCloudStore.getState().status !== 'loading') return;
+  for (let i = 0; i < READY_FRAMES && useCloudStore.getState().status === 'loading'; i++) await nextFrames(1);
+  await nextFrames(4);
+}
 
 /**
  * 3D 캡처 함수가 준비될 때까지 대기 (화면을 막 열어 3D 가 아직 만들어지는 중에 저장을 눌러도 실패하지 않도록).
