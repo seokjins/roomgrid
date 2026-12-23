@@ -1,0 +1,137 @@
+import { memo } from 'react';
+import { wallFrame } from '../../../lib/geometry';
+import { isFloorWindow, isHorizontalWall, wallLength, WALLS } from '../../../lib/openings';
+import type { PlanLayout } from '../../../lib/planLayout';
+import type { Opening, Room, Wall } from '../../../types/layout';
+import { ACCENT, DIM, DIM_LINE, textEm } from './planStyle';
+
+interface Props {
+  room: Room;
+  openings: Opening[];
+  layout: PlanLayout;
+  selectedId: string | null;
+  /** 북쪽이 향하는 각도 (위=0°, 시계방향) */
+  northAngle: number;
+}
+
+/** 개구부 이름: 폭에 들어가는 가장 자세한 표기 */
+function openingLabel(op: Opening, widthPx: number, font: number): string {
+  const options =
+    op.kind === 'window'
+      ? isFloorWindow(op)
+        ? ['통창']
+        : [`창문 · 창대 ${op.sillHeight}`, `창대 ${op.sillHeight}`, '창']
+      : [`문 · ${op.swing === 'inward' ? '안' : '밖'}여닫이`, `${op.swing === 'inward' ? '안' : '밖'}여닫이`, '문'];
+  return options.find((t) => textEm(t) * font <= widthPx) ?? '';
+}
+
+function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'northAngle'> & { wall: Wall }) {
+  const { unit: u, metrics: m, base } = layout;
+  const L = wallLength(wall, room);
+  const { origin, dir, normal } = wallFrame(wall, room);
+  /** 벽을 따라 a(cm), 벽 바깥면에서 px 만큼 떨어진 점 */
+  const at = (a: number, px: number) => {
+    const t = base[wall] + px * u;
+    return { x: origin.x + dir.x * a - normal.x * t, y: origin.y + dir.y * a - normal.y * t };
+  };
+  const vertical = !isHorizontalWall(wall);
+
+  const line = (a0: number, px0: number, a1: number, px1: number, key: string, color = DIM_LINE, w = 0.9) => {
+    const p = at(a0, px0);
+    const q = at(a1, px1);
+    return <line key={key} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={color} strokeWidth={w * u} />;
+  };
+  /** 건축 치수 틱: 치수선과 45° 로 교차하는 짧은 사선 */
+  const tick = (a: number, px: number, key: string) => {
+    const p = at(a, px);
+    const r = 3.2 * u;
+    return <line key={key} x1={p.x - r} y1={p.y + r} x2={p.x + r} y2={p.y - r} stroke={DIM} strokeWidth={1.5 * u} strokeLinecap="round" />;
+  };
+  const text = (a: number, px: number, value: string, key: string, font: number, color: string, weight: number) => {
+    const p = at(a, px);
+    return (
+      <text
+        key={key}
+        x={p.x}
+        y={p.y}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={font * u}
+        fontWeight={weight}
+        fill={color}
+        transform={vertical ? `rotate(-90 ${p.x} ${p.y})` : undefined}
+      >
+        {value}
+      </text>
+    );
+  };
+
+  const list = openings.filter((o) => o.wall === wall).sort((a, b) => a.offset - b.offset);
+  const stops = [0, ...list.flatMap((o) => [o.offset, o.offset + o.width]), L];
+  const hasOverall = wall === 'N' || wall === 'W';
+
+  return (
+    <g>
+      {list.length > 0 && (
+        <g data-dim-chain={wall}>
+          {stops.map((a, i) => line(a, 3, a, m.chain + 3, `e${i}`, '#cbd5e1', 0.8))}
+          {line(0, m.chain, L, m.chain, 'chain')}
+          {stops.map((a, i) => tick(a, m.chain, `t${i}`))}
+          {stops.slice(1).map((b, i) => {
+            const a = stops[i];
+            if (b - a < 0.5) return null;
+            const op = i % 2 === 1 ? list[(i - 1) / 2] : null;
+            const color = op && op.id === selectedId ? ACCENT : DIM;
+            return text((a + b) / 2, m.chainText, String(Math.round(b - a)), `n${i}`, m.font, color, op ? 700 : 500);
+          })}
+          {list.map((op) => {
+            const label = openingLabel(op, op.width / u, m.font * 0.9);
+            const color = op.id === selectedId ? ACCENT : op.kind === 'window' ? '#0369a1' : '#92400e';
+            return label ? text(op.offset + op.width / 2, m.label, label, `l${op.id}`, m.font * 0.9, color, 600) : null;
+          })}
+        </g>
+      )}
+      {hasOverall && (
+        <g data-dim-overall={wall}>
+          {[0, L].map((a) => line(a, list.length ? m.chainText + 5.5 : 3, a, m.overall + 3, `oe${a}`, '#cbd5e1', 0.8))}
+          {line(0, m.overall, L, m.overall, 'overall')}
+          {[0, L].map((a) => tick(a, m.overall, `ot${a}`))}
+          {text(L / 2, m.overallText, `${L} cm`, 'on', m.font + 0.5, '#334155', 700)}
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** 벽 바깥 치수: 개구부가 있는 벽의 구간 치수 + 방 전체 가로·세로 + 방위 표시 */
+export const PlanDimensions = memo(function PlanDimensions({ room, openings, layout, selectedId, northAngle }: Props) {
+  const { unit: u, base, metrics } = layout;
+  const k = metrics.padSide < 28 ? 0.86 : 1;
+  const rad = (northAngle * Math.PI) / 180;
+  return (
+    <g pointerEvents="none" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      {WALLS.map((w) => (
+        <WallDims key={w} wall={w} room={room} openings={openings} layout={layout} selectedId={selectedId} />
+      ))}
+      {/* 방위표: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
+      <g transform={`translate(${room.width + base.E + 8 * u} ${-base.N - 25 * u * k}) scale(${u * k})`}>
+        <circle r={8} fill="#ffffff" stroke={DIM_LINE} strokeWidth={0.9} />
+        <g transform={`rotate(${northAngle})`}>
+          <path d="M 0 -8 L 3.6 5 L 0 2.4 Z" fill="#334155" />
+          <path d="M 0 -8 L -3.6 5 L 0 2.4 Z" fill="#ffffff" stroke="#334155" strokeWidth={0.8} strokeLinejoin="round" />
+        </g>
+        <text
+          x={Math.sin(rad) * 13.5}
+          y={-Math.cos(rad) * 13.5}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={9}
+          fontWeight={700}
+          fill="#334155"
+        >
+          N
+        </text>
+      </g>
+    </g>
+  );
+});

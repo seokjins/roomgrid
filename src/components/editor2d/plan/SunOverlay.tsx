@@ -1,0 +1,89 @@
+import { memo } from 'react';
+import { openingSegment, wallFrame } from '../../../lib/geometry';
+import { computeSun, sunHitsWall } from '../../../lib/sun';
+import type { Facing, Opening, Room } from '../../../types/layout';
+import { PLAN_ID } from './planStyle';
+
+/** 낮은 해(일출·일몰)에 빛이 방 끝까지 닿아도 이보다 길게 그리지 않음 (cm) */
+const MAX_REACH = 420;
+
+/** 현재 방위·시각에 창으로 들어오는 햇빛: 창에서 바닥 쪽으로 옅어지는 웜 톤 띠 + 얇은 방향 화살표 */
+export const SunOverlay = memo(function SunOverlay({
+  room,
+  openings,
+  facing,
+  hour,
+  unit,
+}: {
+  room: Room;
+  openings: Opening[];
+  facing: Facing;
+  hour: number;
+  unit: number;
+}) {
+  const sun = computeSun(hour, facing);
+  const [sx, , sz] = sun.direction;
+  const len = Math.hypot(sx, sz) || 1;
+  // 빛이 나아가는 방향 (태양 반대쪽)
+  const d = { x: -sx / len, y: -sz / len };
+  const tan = Math.tan((Math.max(sun.elevation, 3) * Math.PI) / 180);
+  const color = sun.elevation > 35 ? '#fbbf24' : sun.elevation > 15 ? '#f59e0b' : '#f97316';
+
+  return (
+    <g pointerEvents="none" clipPath={`url(#${PLAN_ID.roomClip})`} data-sun-overlay="">
+      {openings.map((op) => {
+        if (op.kind !== 'window' || !sunHitsWall(sun, op.wall)) return null;
+        const { start, end } = openingSegment(op, room);
+        const { normal } = wallFrame(op.wall, room);
+        // 창 윗변을 지난 빛이 바닥에 닿는 거리
+        const reach = Math.min((op.sillHeight + op.height) / tan, MAX_REACH);
+        const depth = reach * (d.x * normal.x + d.y * normal.y);
+        const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+        const id = `plan-sun-${op.id}`;
+        const arrow = Math.min(reach * 0.5, 62);
+        const head = 5 * unit;
+        const side = { x: -d.y, y: d.x };
+        return (
+          <g key={op.id}>
+            <linearGradient
+              id={id}
+              gradientUnits="userSpaceOnUse"
+              x1={mid.x}
+              y1={mid.y}
+              x2={mid.x + normal.x * depth}
+              y2={mid.y + normal.y * depth}
+            >
+              <stop offset="0" stopColor={color} stopOpacity={0.22} />
+              <stop offset="0.6" stopColor={color} stopOpacity={0.1} />
+              <stop offset="1" stopColor={color} stopOpacity={0} />
+            </linearGradient>
+            <path
+              d={`M ${start.x} ${start.y} L ${end.x} ${end.y} L ${end.x + d.x * reach} ${end.y + d.y * reach} L ${start.x + d.x * reach} ${start.y + d.y * reach} Z`}
+              fill={`url(#${id})`}
+            />
+            {[0.1, 0.9].map((k) => {
+              const p = {
+                x: start.x + (end.x - start.x) * k + d.x * 8,
+                y: start.y + (end.y - start.y) * k + d.y * 8,
+              };
+              const q = { x: p.x + d.x * arrow, y: p.y + d.y * arrow };
+              const b = { x: q.x - d.x * head, y: q.y - d.y * head };
+              return (
+                <path
+                  key={k}
+                  d={`M ${p.x} ${p.y} L ${q.x} ${q.y} M ${b.x + side.x * head * 0.55} ${b.y + side.y * head * 0.55} L ${q.x} ${q.y} L ${b.x - side.x * head * 0.55} ${b.y - side.y * head * 0.55}`}
+                  fill="none"
+                  stroke="#d97706"
+                  strokeOpacity={0.5}
+                  strokeWidth={1.1 * unit}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              );
+            })}
+          </g>
+        );
+      })}
+    </g>
+  );
+});

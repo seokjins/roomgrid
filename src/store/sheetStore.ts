@@ -14,6 +14,8 @@ import { useUiStore } from './uiStore';
 
 /** 3D 컷은 카드보다 1.5배 크게 렌더 후 축소 → 가장자리 계단 현상 감소 */
 const SUPERSAMPLE = 1.5;
+/** 카드 왼쪽 위 '01 2D 평면도' 라벨이 차지하는 자리 (px): 도면 치수선이 라벨에 가리지 않게 비워 둠 */
+const PLAN_LABEL_AREA = { w: 400, h: 84 };
 /** 3D 장면이 붙기를 기다리는 최대 프레임 수 (60Hz 에서 약 10초) */
 const READY_FRAMES = 600;
 
@@ -89,7 +91,7 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
       if (prevSelected) layout.select(null);
       await nextFrames(2);
 
-      const plan = await capturePlan(CELL_W, CELL_H);
+      const plan = await capturePlan(CELL_W, CELL_H, PLAN_LABEL_AREA);
       const w = Math.round(CELL_W * SUPERSAMPLE);
       const h = Math.round(CELL_H * SUPERSAMPLE);
       const [persp, top, corner] = await capture([

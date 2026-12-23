@@ -136,3 +136,7 @@ export function doorSwingPath(swing: DoorSwing): string {
   const sweep = cross > 0 ? 1 : 0;
   return `M ${h.x} ${h.y} L ${o.x} ${o.y} A ${r} ${r} 0 0 ${sweep} ${c.x} ${c.y} Z`;
 }
+
+/** SVG 경로: 열린 문 끝 → (90° 호) → 닫힌 문 끝 (부채꼴의 곡선 부분만) */
+export const doorArcPath = (swing: DoorSwing): string =>
+  doorSwingPath(swing).replace(/^M [^L]+ L /, 'M ').replace(/ Z$/, '');

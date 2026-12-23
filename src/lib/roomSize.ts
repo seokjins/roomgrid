@@ -1,6 +1,6 @@
 import type { Furniture, Opening, Room } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
-import { clamp, placeFurniture, snap } from './geometry';
+import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
 
 /** 방 크기 입력 범위 (cm) */
@@ -79,10 +79,17 @@ export function fitOpening(op: Opening, from: Room, to: Room): Opening {
   return { ...op, offset, width, height: Math.min(op.height, maxTop) };
 }
 
-/** 새 방에 들어가지 않는 치수(방보다 긴 가구·천장보다 높은 가구)를 줄이고, 벽 밖으로 나간 가구를 안쪽으로 보정 */
+/**
+ * 새 방에 들어가지 않는 치수(방보다 긴 가구·천장보다 높은 가구)를 줄이고, 벽 밖으로 나간 가구를 안쪽으로 보정.
+ * 다른 가구 모서리에 맞춰 둔 위치는 10cm 눈금이 아닐 수 있으므로 다시 스냅하지 않는다.
+ */
 export function fitFurniture(f: Furniture, to: Room): Furniture {
   const sized = normalizeSize(f, to);
-  const pos = placeFurniture(sized, sized.x, sized.y, to);
+  const { fw, fd } = footprintSize(sized);
+  const pos = {
+    x: clamp(sized.x, fw / 2, Math.max(fw / 2, to.width - fw / 2)),
+    y: clamp(sized.y, fd / 2, Math.max(fd / 2, to.depth - fd / 2)),
+  };
   return sized === f && pos.x === f.x && pos.y === f.y ? f : { ...sized, ...pos };
 }
 

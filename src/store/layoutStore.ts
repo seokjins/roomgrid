@@ -3,6 +3,7 @@ import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from '../lib/furnitureSize';
 import { placeFurniture } from '../lib/geometry';
+import { nudgeMove, snapMove } from '../lib/planGuides';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset } from '../lib/openings';
@@ -62,8 +63,10 @@ interface LayoutState {
   redo: () => void;
 
   addFurniture: (type: FurnitureType) => void;
-  /** 원하는 중심점으로 이동 (스냅·벽 제한은 내부에서 처리) */
+  /** 원하는 중심점으로 이동 (그리드·정렬 스냅과 벽 제한은 내부에서 처리) */
   moveFurniture: (id: string, cx: number, cy: number) => void;
+  /** 방향키 이동: 다음 10cm 눈금으로 (fine 이면 1cm 씩) */
+  nudgeFurniture: (id: string, dirX: number, dirY: number, fine: boolean) => void;
   rotateFurniture: (id: string) => void;
   /** 가구 치수 변경 (종류별·방 크기 범위 보정, 벽 밖으로 나가지 않게 위치 보정) */
   resizeFurniture: (id: string, patch: Partial<FurnitureSize>) => void;
@@ -210,8 +213,21 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
-    const pos = placeFurniture(target, cx, cy, s.room);
+    const pos = snapMove(target, cx, cy, s.room, s.furniture);
     if (pos.x === target.x && pos.y === target.y) return; // 변화 없으면 렌더 생략
+    set({
+      furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
+      dirty: true,
+      ...recordHistory(s, `move:${id}`),
+    });
+  },
+
+  nudgeFurniture: (id, dirX, dirY, fine) => {
+    const s = get();
+    const target = s.furniture.find((f) => f.id === id);
+    if (!target) return;
+    const pos = nudgeMove(target, dirX, dirY, fine, s.room);
+    if (pos.x === target.x && pos.y === target.y) return;
     set({
       furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
       dirty: true,

@@ -58,7 +58,7 @@ export function SelectionToolbar() {
   if (!selected) {
     return (
       <div className="flex h-9 items-center truncate whitespace-nowrap text-xs text-slate-400 coarse:h-12">
-        클릭: 선택 · 드래그: 이동(10cm 스냅) · 더블클릭/R: 회전 · Del: 삭제
+        클릭: 선택 · 드래그·방향키: 이동(10cm·정렬 스냅) · 더블클릭/R: 회전 · Del: 삭제
       </div>
     );
   }

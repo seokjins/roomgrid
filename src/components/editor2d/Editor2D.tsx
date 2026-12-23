@@ -1,28 +1,32 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
-import { DOORWAY_DEPTH } from '../../lib/diagnostics';
-import { doorSwing, doorSwingPath, doorwayRect, footprintSize, openingSegment, wallFrame } from '../../lib/geometry';
-import { isFloorWindow, snapOffset } from '../../lib/openings';
+import { footprintSize } from '../../lib/geometry';
+import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
+import { planLayout } from '../../lib/planLayout';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Point, Room, Wall } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
+import { MoveGuides } from './plan/MoveGuides';
+import { OpeningSymbol } from './plan/OpeningSymbol';
+import { PlanBase } from './plan/PlanBase';
+import { PlanDimensions } from './plan/PlanDimensions';
+import { SunOverlay } from './plan/SunOverlay';
 
-const PAD = 48;
-const WALL = 8;
-/** 손가락·펜으로 잡기 쉬운 최소 터치 영역 (화면 px) */
-const MIN_TOUCH_PX = 44;
 /** 다른 벽이 지금 벽보다 이만큼(cm) 더 가까워야 벽을 바꿈 (모서리 근처에서 깜빡이지 않게) */
 const WALL_SWITCH_HYSTERESIS = 15;
 /** 마우스는 4px 만 움직여도 드래그 시작 (손가락·펜은 TAP_SLOP_PX = 10px) */
 const DRAG_SLOP_MOUSE_PX = 4;
 /** 회전 핸들을 가구 모서리에서 대각선으로 띄우는 거리(화면 px): 44px 터치 원이 가구 몸체를 덮지 않게 (22/√2 ≈ 16) */
 const HANDLE_OFFSET_PX = 16;
+/** 방향키로 옮긴 뒤 정렬선·이격 거리를 보여 두는 시간 */
+const NUDGE_GUIDE_MS = 1500;
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 type DragState =
   | { kind: 'furniture'; id: string; dx: number; dy: number }
@@ -56,152 +60,6 @@ function pickWall(p: Point, current: Wall, room: Room): Wall {
   let best = current;
   for (const w of ['N', 'E', 'S', 'W'] as Wall[]) if (dist[w] < dist[best]) best = w;
   return best !== current && dist[best] + WALL_SWITCH_HYSTERESIS < dist[current] ? best : current;
-}
-
-/** 벽 위 구간을 벽 두께 방향으로 [from, to] 만큼 펼친 사각형 (to 가 바깥쪽 음수) */
-function wallBand(start: Point, end: Point, normal: Point, from: number, to: number) {
-  const xs = [start.x + normal.x * from, end.x + normal.x * from, start.x + normal.x * to, end.x + normal.x * to];
-  const ys = [start.y + normal.y * from, end.y + normal.y * from, start.y + normal.y * to, end.y + normal.y * to];
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-}
-
-interface OpeningShapeProps {
-  op: Opening;
-  room: Room;
-  blocked: boolean;
-  selected: boolean;
-  dragging: boolean;
-  /** 화면 1px 이 몇 cm 인지 (터치 영역 계산) */
-  unit: number;
-  onPointerDown: (e: PointerEvent<SVGGElement>, op: Opening) => void;
-}
-
-function OpeningShape({ op, room, blocked, selected, dragging, unit, onPointerDown }: OpeningShapeProps) {
-  const { start, end } = openingSegment(op, room);
-  const { normal, dir } = wallFrame(op.wall, room);
-  const body = wallBand(start, end, normal, 0, -WALL);
-  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-
-  // 터치 영역: 벽 두께 중앙 기준, 가로·세로 모두 최소 44px
-  const touch = MIN_TOUCH_PX * unit;
-  const extra = Math.max(0, (touch - op.width) / 2);
-  const hs = { x: start.x - dir.x * extra, y: start.y - dir.y * extra };
-  const he = { x: end.x + dir.x * extra, y: end.y + dir.y * extra };
-  const half = Math.max(touch, 24) / 2;
-  const hit = wallBand(hs, he, normal, -WALL / 2 + half, -WALL / 2 - half);
-
-  const accent = selected ? '#4f46e5' : null;
-  // 좌·우 벽의 라벨은 벽을 따라 세로로 (치수선 글자와 겹치지 않게)
-  const rot = op.wall === 'W' ? -90 : op.wall === 'E' ? 90 : 0;
-  const labelTransform = (p: Point) => (rot ? `rotate(${rot} ${p.x} ${p.y})` : undefined);
-  const handle = (
-    <rect
-      {...hit}
-      fill="transparent"
-      pointerEvents="all"
-      style={{ cursor: dragging ? 'grabbing' : 'grab' }}
-      data-opening-hit={op.id}
-    />
-  );
-
-  if (op.kind === 'window') {
-    const floor = isFloorWindow(op);
-    const label = { x: mid.x - normal.x * (WALL + 14), y: mid.y - normal.y * (WALL + 14) };
-    const line = (t: number) => ({
-      x1: start.x - normal.x * WALL * t,
-      y1: start.y - normal.y * WALL * t,
-      x2: end.x - normal.x * WALL * t,
-      y2: end.y - normal.y * WALL * t,
-    });
-    return (
-      <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`창문 ${op.width}cm`}>
-        <rect {...body} fill={floor ? '#cffafe' : '#e0f2fe'} stroke={accent ?? '#0ea5e9'} strokeWidth={accent ? 2.5 : 1.5} />
-        {floor ? (
-          <>
-            <line {...line(0.33)} stroke="#0ea5e9" strokeWidth={1} />
-            <line {...line(0.67)} stroke="#0ea5e9" strokeWidth={1} />
-          </>
-        ) : (
-          <line {...line(0.5)} stroke="#0ea5e9" strokeWidth={1} />
-        )}
-        <text
-          x={label.x}
-          y={label.y}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize={10}
-          fill={accent ?? '#0369a1'}
-          fontWeight={600}
-          pointerEvents="none"
-          transform={labelTransform(label)}
-        >
-          {floor ? '통창' : '창문'} {op.width}
-          {!floor && <tspan fontWeight={400}> · 창대 {op.sillHeight}</tspan>}
-        </text>
-        {handle}
-      </g>
-    );
-  }
-
-  const swing = doorSwing(op, room);
-  const color = blocked ? '#ef4444' : '#f59e0b';
-  // 안여닫이는 라벨을 벽 바깥에, 밖여닫이는 부채꼴이 바깥에 있으므로 라벨을 방 안쪽에
-  const labelOff = swing.inward ? -(WALL + 14) : 14;
-  const label = { x: mid.x + normal.x * labelOff, y: mid.y + normal.y * labelOff };
-  const doorway = swing.inward ? null : doorwayRect(op, room, DOORWAY_DEPTH);
-  return (
-    <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`문 ${op.width}cm`}>
-      <rect {...body} fill="#ffffff" stroke={accent ?? 'none'} strokeWidth={accent ? 2.5 : 0} />
-      {doorway && (
-        <rect
-          {...doorway}
-          fill={color}
-          fillOpacity={blocked ? 0.12 : 0.05}
-          stroke={color}
-          strokeWidth={0.8}
-          strokeDasharray="2 3"
-          pointerEvents="none"
-        />
-      )}
-      <path
-        d={doorSwingPath(swing)}
-        fill={color}
-        fillOpacity={blocked ? 0.18 : 0.1}
-        stroke={accent ?? color}
-        strokeWidth={accent ? 1.5 : 1}
-        strokeDasharray="4 3"
-        pointerEvents="none"
-      />
-      <line
-        x1={swing.hinge.x}
-        y1={swing.hinge.y}
-        x2={swing.openTip.x}
-        y2={swing.openTip.y}
-        stroke={accent ?? '#78350f'}
-        strokeWidth={3}
-        strokeLinecap="round"
-        pointerEvents="none"
-      />
-      <circle cx={swing.hinge.x} cy={swing.hinge.y} r={2.5} fill={accent ?? '#78350f'} pointerEvents="none" />
-      <text
-        x={label.x}
-        y={label.y}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={10}
-        fill={accent ?? '#92400e'}
-        fontWeight={600}
-        pointerEvents="none"
-        transform={labelTransform(label)}
-      >
-        문 {op.width}
-        <tspan fontWeight={400}> · {swing.inward ? '안' : '밖'}여닫이</tspan>
-      </text>
-      {handle}
-    </g>
-  );
 }
 
 /**
@@ -246,22 +104,8 @@ function RotateHandle({ item, unit }: { item: Furniture; unit: number }) {
   );
 }
 
-/** viewBox: 방 + 여백, 바깥으로 열리는 문의 부채꼴이 잘리지 않게 확장 */
-function planBounds(room: Room, openings: Opening[]) {
-  let x0 = -PAD;
-  let y0 = -PAD;
-  let x1 = room.width + PAD;
-  let y1 = room.depth + PAD;
-  for (const op of openings) {
-    if (op.kind !== 'door' || op.swing !== 'outward') continue;
-    const b = doorSwing(op, room).box;
-    x0 = Math.min(x0, b.x - 16);
-    y0 = Math.min(y0, b.y - 16);
-    x1 = Math.max(x1, b.x + b.w + 16);
-    y1 = Math.max(y1, b.y + b.h + 16);
-  }
-  return { x0, y0, w: x1 - x0, h: y1 - y0 };
-}
+/** 손가락·펜으로 같은 자리를 곧바로 다시 누르면 직전에 탭한 가구 (화면이 밀렸거나 회전으로 모양이 바뀌었어도) */
+const repeatTarget = (e: PointerEvent<Element>) => (e.pointerType === 'mouse' ? null : repeatTapTarget(e));
 
 export function Editor2D() {
   const room = useLayoutStore((s) => s.room);
@@ -272,7 +116,9 @@ export function Editor2D() {
   const moveFurniture = useLayoutStore((s) => s.moveFurniture);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const moveOpening = useLayoutStore((s) => s.moveOpening);
+  const nudgeFurniture = useLayoutStore((s) => s.nudgeFurniture);
   const facing = useLayoutStore((s) => s.facing);
+  const hour = useLayoutStore((s) => s.hour);
   const { conflicts, conflictIds } = useConflicts();
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
@@ -287,23 +133,50 @@ export function Editor2D() {
   const lastPointerType = useRef('mouse');
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
-  const { width: W, depth: D } = room;
-  const bounds = planBounds(room, openings);
+  /** 방향키로 막 옮긴 가구 (잠시 뒤 사라짐) */
+  const [nudgedId, setNudgedId] = useState<string | null>(null);
 
-  // 화면 1px 당 cm (터치 영역을 화면 크기 기준 44px 이상으로 유지)
-  const [unit, setUnit] = useState(1);
-  useEffect(() => {
+  // 도면은 cm, 치수·글자는 화면 px 기준이라 실제 표시 크기에 맞춰 viewBox 를 계산
+  const [size, setSize] = useState({ w: 640, h: 560 });
+  useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const measure = () => {
-      const ctm = svg.getScreenCTM();
-      if (ctm && ctm.a > 0) setUnit(1 / ctm.a);
+      const { width, height } = svg.getBoundingClientRect();
+      // 3D만 보기로 숨겨진 동안(0×0)에는 직전 크기 유지
+      if (width < 1 || height < 1) return;
+      setSize((s) => (Math.abs(s.w - width) < 0.5 && Math.abs(s.h - height) < 0.5 ? s : { w: width, h: height }));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(svg);
     return () => ro.disconnect();
-  }, [bounds.w, bounds.h]);
+  }, []);
+  const layout = useMemo(() => planLayout(room, openings, size), [room, openings, size]);
+  const { unit, viewBox } = layout;
+
+  // 방향키: 선택한 가구를 10cm 눈금씩 (Shift 는 1cm)
+  useEffect(() => {
+    let timer = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const dir = ARROWS[e.key];
+      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('input, textarea, select, [contenteditable], [role="dialog"]')) return;
+      const { selectedId: id, furniture: list } = useLayoutStore.getState();
+      if (!id || press.current?.drag || !list.some((f) => f.id === id)) return;
+      e.preventDefault();
+      nudgeFurniture(id, dir[0], dir[1], e.shiftKey);
+      setNudgedId(id);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setNudgedId(null), NUDGE_GUIDE_MS);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [nudgeFurniture]);
 
   const toLocal = (e: PointerEvent) => {
     const svg = svgRef.current;
@@ -317,7 +190,7 @@ export function Editor2D() {
    * 누르는 순간에는 선택만 하고 시작 좌표·시간만 기록한다.
    * (예전처럼 여기서 바로 setPointerCapture 하면 click·dblclick 이 <svg> 로 넘어가 가구의 더블클릭 회전이 실행되지 않음)
    */
-  const beginPress = (e: PointerEvent<Element>, kind: Press['target']['kind'], id: string) => {
+  const beginPress = useCallback((e: PointerEvent<Element>, kind: Press['target']['kind'], id: string) => {
     const wasSelected = useLayoutStore.getState().selectedId === id;
     select(id);
     press.current = {
@@ -330,25 +203,36 @@ export function Editor2D() {
       wasSelected,
       drag: null,
     };
-  };
+  }, [select]);
 
-  /** 손가락·펜으로 같은 자리를 곧바로 다시 누르면 직전에 탭한 가구 (화면이 밀렸거나 회전으로 모양이 바뀌었어도) */
-  const repeatTarget = (e: PointerEvent<Element>) => (e.pointerType === 'mouse' ? null : repeatTapTarget(e));
+  const handleItemDown = useCallback(
+    (e: PointerEvent<SVGGElement>, item: Furniture) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      lastPointerType.current = e.pointerType;
+      beginPress(e, 'furniture', repeatTarget(e) ?? item.id);
+    },
+    [beginPress],
+  );
 
-  const handleItemDown = (e: PointerEvent<SVGGElement>, item: Furniture) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    lastPointerType.current = e.pointerType;
-    beginPress(e, 'furniture', repeatTarget(e) ?? item.id);
-  };
+  const handleItemDoubleClick = useCallback(
+    (item: Furniture) => {
+      // 터치 더블탭은 탭 회전이 이미 처리 → 브라우저가 dblclick 을 또 보내도 180° 돌지 않게 마우스만
+      if (lastPointerType.current === 'mouse') rotateFurniture(item.id);
+    },
+    [rotateFurniture],
+  );
 
-  const handleOpeningDown = (e: PointerEvent<SVGGElement>, op: Opening) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    const repeat = repeatTarget(e);
-    if (repeat) beginPress(e, 'furniture', repeat);
-    else beginPress(e, 'opening', op.id);
-  };
+  const handleOpeningDown = useCallback(
+    (e: PointerEvent<SVGGElement>, op: Opening) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const repeat = repeatTarget(e);
+      if (repeat) beginPress(e, 'furniture', repeat);
+      else beginPress(e, 'opening', op.id);
+    },
+    [beginPress],
+  );
 
   /** 임계값을 넘은 순간의 화면 기준으로 잡은 위치 계산 → 선택 직후 미니 바가 떠서 평면이 움직였어도 가구가 튀지 않음 */
   const beginDrag = (e: PointerEvent<SVGSVGElement>, pr: Press): DragState | null => {
@@ -435,12 +319,14 @@ export function Editor2D() {
   const F = (FACING_AZIMUTH[facing] * Math.PI) / 180;
   const northAngle = Math.round((Math.atan2(Math.sin(F), -Math.cos(F)) * 180) / Math.PI);
 
+  const movingItem = furniture.find((f) => f.id === draggingId || (f.id === nudgedId && f.id === selectedId)) ?? null;
+
   return (
     <svg
       ref={svgRef}
       {...{ [PLAN_SVG_ATTR]: '' }}
       className="h-full w-full touch-none select-none"
-      viewBox={`${bounds.x0} ${bounds.y0} ${bounds.w} ${bounds.h}`}
+      viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
       preserveAspectRatio="xMidYMid meet"
       onPointerDown={(e) => {
         // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 바닥에 떨어진 경우 → 그 가구를 누른 것으로
@@ -458,51 +344,11 @@ export function Editor2D() {
       onPointerUp={endPress}
       onPointerCancel={endPress}
     >
-      <defs>
-        <pattern id="grid-minor" width={10} height={10} patternUnits="userSpaceOnUse">
-          <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#e2e8f0" strokeWidth={0.5} />
-        </pattern>
-        <pattern id="grid-major" width={50} height={50} patternUnits="userSpaceOnUse">
-          <rect width={50} height={50} fill="url(#grid-minor)" />
-          <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#cbd5e1" strokeWidth={0.8} />
-        </pattern>
-      </defs>
-
-      {/* 벽 + 바닥 그리드 */}
-      <rect x={-WALL} y={-WALL} width={W + WALL * 2} height={D + WALL * 2} rx={2} fill="#334155" />
-      <rect x={0} y={0} width={W} height={D} fill="#ffffff" />
-      <rect x={0} y={0} width={W} height={D} fill="url(#grid-major)" />
-
-      {/* 치수 표시 */}
-      <g fill="#64748b" fontSize={11} fontWeight={500} pointerEvents="none">
-        <line x1={0} y1={-30} x2={W} y2={-30} stroke="#94a3b8" strokeWidth={0.8} />
-        <line x1={0} y1={-34} x2={0} y2={-26} stroke="#94a3b8" strokeWidth={0.8} />
-        <line x1={W} y1={-34} x2={W} y2={-26} stroke="#94a3b8" strokeWidth={0.8} />
-        <text x={W / 2} y={-36} textAnchor="middle">{W} cm</text>
-        <line x1={-30} y1={0} x2={-30} y2={D} stroke="#94a3b8" strokeWidth={0.8} />
-        <line x1={-34} y1={0} x2={-26} y2={0} stroke="#94a3b8" strokeWidth={0.8} />
-        <line x1={-34} y1={D} x2={-26} y2={D} stroke="#94a3b8" strokeWidth={0.8} />
-        <text x={-36} y={D / 2} textAnchor="middle" transform={`rotate(-90 ${-36} ${D / 2})`}>{D} cm</text>
-        {/* 나침반: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
-        <g transform={`translate(${W + 26} ${-26})`}>
-          <circle r={11} fill="#ffffff" stroke="#cbd5e1" />
-          <path d="M 0 -7 L 4 3 L 0 1 L -4 3 Z" fill="#ef4444" transform={`rotate(${northAngle})`} />
-          <text
-            x={Math.sin((northAngle * Math.PI) / 180) * 18}
-            y={-Math.cos((northAngle * Math.PI) / 180) * 18}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize={9}
-            fontWeight={700}
-            fill="#ef4444"
-          >
-            N
-          </text>
-        </g>
-      </g>
+      <PlanBase room={room} unit={unit} />
+      <PlanDimensions room={room} openings={openings} layout={layout} selectedId={selectedId} northAngle={northAngle} />
 
       {openings.map((op) => (
-        <OpeningShape
+        <OpeningSymbol
           key={op.id}
           op={op}
           room={room}
@@ -522,16 +368,17 @@ export function Editor2D() {
           conflict={conflictIds.has(f.id)}
           coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
+          unit={unit}
           onPointerDown={handleItemDown}
-          onDoubleClick={(item) => {
-            // 터치 더블탭은 위 탭 회전이 이미 처리 → 브라우저가 dblclick 을 또 보내도 180° 돌지 않게 마우스만
-            if (lastPointerType.current === 'mouse') rotateFurniture(item.id);
-          }}
+          onDoubleClick={handleItemDoubleClick}
         />
       ))}
 
-      {/* 회전 핸들은 다른 가구에 가리지 않게 맨 위에 (끄는 중에는 숨김) */}
+      <SunOverlay room={room} openings={openings} facing={facing} hour={hour} unit={unit} />
+
+      {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
       {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
+      {movingItem && <MoveGuides item={movingItem} room={room} furniture={furniture} layout={layout} />}
     </svg>
   );
 }
