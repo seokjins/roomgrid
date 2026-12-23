@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from 'react';
+import { MeshStandardMaterial } from 'three';
 import { getFloor } from '../../data/interiorCatalog';
 import { pickFrameSpots, pickPlantSpot, pickRugRect, type FrameSpot } from '../../lib/decor';
 import { createPbrMaps, createTexture, disposePbrMaps, rugTexture, rugWeaveTexture, seedOf } from '../../lib/textures';
 import type { Furniture, InteriorSettings, Opening, Room } from '../../types/layout';
 import { M, toWorld, wallTransform } from './coords';
 import { paintMat, posterMat, woodMat } from './materials';
+import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide } from './parts';
 import { Plant } from './Plant';
 
@@ -19,6 +21,9 @@ function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: numbe
     return createPbrMaps(spec, M(rect.w) / spec.tileW, M(rect.h) / spec.tileH);
   }, [rect.w, rect.h]);
   useEffect(() => () => disposePbrMaps(weave), [weave]);
+  // JSX 로 넣은 텍스처는 R3F 가 모두 색(sRGB)으로 바꾸므로, 노멀·거칠기 맵이 있는 재질은 직접 만듦
+  const material = useMemo(() => new MeshStandardMaterial({ map, normalMap: weave.normalMap, roughnessMap: weave.roughnessMap, roughness: 1 }), [map, weave]);
+  useEffect(() => () => material.dispose(), [material]);
   const [x, z] = toWorld(rect.x + rect.w / 2, rect.y + rect.h / 2, room);
   const w = M(rect.w);
   const d = M(rect.h);
@@ -27,9 +32,8 @@ function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: numbe
     <DecorLayer>
     <group position={[x, 0, z]}>
       <RBox args={[w, 0.009, d]} radius={0.004} position={[0, 0.0045, 0]} material={paintMat('#cbbda8', 0.95)} castShadow={false} />
-      <mesh position={[0, 0.0095, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, 0.0095, 0]} rotation={[-Math.PI / 2, 0, 0]} material={material} receiveShadow>
         <planeGeometry args={[w - 0.004, d - 0.004]} />
-        <meshStandardMaterial map={map} normalMap={weave.normalMap} roughnessMap={weave.roughnessMap} roughness={1} />
       </mesh>
     </group>
     </DecorLayer>
@@ -80,7 +84,9 @@ export function Decor({ room, openings, furniture, interior }: Props) {
       {showRug && <Rug key={`${rug.w}x${rug.h}`} rect={rug} room={room} />}
       {plantPos && (
         <group position={[plantPos[0], 0, plantPos[1]]} rotation={[0, 0.6, 0]}>
-          <Plant seed={seedOf('floor-plant')} scale={1.15} potColor="#d8cfc2" />
+          <Merged>
+            <Plant seed={seedOf('floor-plant')} scale={1.15} potColor="#d8cfc2" />
+          </Merged>
         </group>
       )}
       {frames.map((f, i) => (

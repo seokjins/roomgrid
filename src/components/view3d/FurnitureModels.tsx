@@ -1,11 +1,12 @@
 import { memo, useEffect, useMemo } from 'react';
-import { BoxGeometry, ClampToEdgeWrapping, type BufferGeometry } from 'three';
+import { BoxGeometry, ClampToEdgeWrapping, MeshBasicMaterial, type BufferGeometry } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
 import type { FurnitureType } from '../../types/layout';
 import { M } from './coords';
 import { beddingMat, ceramicMat, fabricMat, gapMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
+import { Merged } from './Merged';
 import { RBox, type V3 } from './parts';
 import { Plant } from './Plant';
 import { SoftBox } from './soft';
@@ -516,11 +517,16 @@ function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: s
   const wood = woodMat(color, true);
   // 선반 안쪽 깊이 음영: 위 선반 바로 아래와 양옆 구석이 가장 어둡게
   const shade = useMemo(() => {
-    const t = createTexture(edgeFadeTexture(), 1, 1, 0, false);
-    t.wrapT = ClampToEdgeWrapping;
-    return t;
+    const map = createTexture(edgeFadeTexture());
+    map.wrapT = ClampToEdgeWrapping;
+    const [back, side] = [0.75, 0.4].map((opacity) => {
+      const m = new MeshBasicMaterial({ color: '#140e08', alphaMap: map, transparent: true, opacity, depthWrite: false });
+      m.userData.merge = true; // 칸마다 떨어져 있어 한꺼번에 그려도 순서 문제가 없음
+      return m;
+    });
+    return { map, back, side };
   }, []);
-  useEffect(() => () => shade.dispose(), [shade]);
+  useEffect(() => () => Object.values(shade).forEach((o) => o.dispose()), [shade]);
   const cells = Array.from({ length: cols * gaps }, (_, i) => ({
     x: -w / 2 + side + (i % cols) * (colW + side) + colW / 2,
     y: baseH + Math.floor(i / cols) * gap + shelfT,
@@ -550,14 +556,12 @@ function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: s
       ))}
       {cells.map(({ x, y }, i) => (
         <group key={`shade${i}`} position={[x, y, 0]}>
-          <mesh position={[0, clear / 2, backZ]} renderOrder={1}>
+          <mesh position={[0, clear / 2, backZ]} material={shade.back} renderOrder={1}>
             <planeGeometry args={[colW, clear]} />
-            <meshBasicMaterial color="#140e08" alphaMap={shade} transparent opacity={0.75} depthWrite={false} />
           </mesh>
           {[-1, 1].map((s) => (
-            <mesh key={s} position={[s * (colW / 2 - 0.0008), clear / 2, 0]} rotation={[0, (-s * Math.PI) / 2, (s * Math.PI) / 2]} renderOrder={1}>
+            <mesh key={s} position={[s * (colW / 2 - 0.0008), clear / 2, 0]} rotation={[0, (-s * Math.PI) / 2, (s * Math.PI) / 2]} material={shade.side} renderOrder={1}>
               <planeGeometry args={[clear, innerD]} />
-              <meshBasicMaterial color="#140e08" alphaMap={shade} transparent opacity={0.4} depthWrite={false} />
             </mesh>
           ))}
         </group>
@@ -592,10 +596,11 @@ function Bookshelf({ w, d, h, seed }: { w: number; d: number; h: number; seed: s
 }
 
 /** 타입별 모델. 크기·종류가 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
-export const FurnitureModel = memo(function FurnitureModel({ type, w: wCm, d: dCm, h: hCm, seed }: ModelProps) {
-  const w = M(wCm);
-  const d = M(dCm);
-  const h = M(hCm);
+export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed }: ModelProps) {
+  return <Merged>{modelOf(type, M(w), M(d), M(h), seed)}</Merged>;
+});
+
+function modelOf(type: FurnitureType, w: number, d: number, h: number, seed: string) {
   switch (type) {
     case 'bed':
       return <Bed w={w} d={d} h={h} />;
@@ -610,4 +615,4 @@ export const FurnitureModel = memo(function FurnitureModel({ type, w: wCm, d: dC
     case 'bookshelf':
       return <Bookshelf w={w} d={d} h={h} seed={seed} />;
   }
-});
+}
