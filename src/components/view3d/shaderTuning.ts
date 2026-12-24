@@ -66,7 +66,7 @@ ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
 
 /**
  * 3. 창 면광원의 반사(글린트)는 마루·책상처럼 누운 면에만 계산.
- * 선 면(옷장 문)에 맺히던 크고 둥근 광택 얼룩이 사라지고, 그 면에는 반사 환경(RoomProbe) 속 창이 은은하게 비친다.
+ * 선 면(옷장 문)에 맺히던 크고 둥근 광택 얼룩이 사라지고, 그 면에는 반사 환경(environment.ts) 속 창이 은은하게 비친다.
  */
 ShaderChunk.lights_physical_pars_fragment = ShaderChunk.lights_physical_pars_fragment.replace(
   /reflectedLight\.directSpecular \+= lightColor \* fresnel \* (LTC_Evaluate\( normal, viewDir, position, mInv, rectCoords \));\s*reflectedLight\.directDiffuse \+= lightColor \* material\.diffuseColor \* (LTC_Evaluate\( normal, viewDir, position, mat3\( 1\.0 \), rectCoords \));/,
