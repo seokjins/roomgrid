@@ -5,6 +5,7 @@ import { createTexture, edgeFadeTexture, softSpotTexture } from '../../lib/textu
 import type { TraceTag } from '../../lib/trace/tags';
 import type { Opening, Room, Wall } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
+import { useDaylight } from './daylight';
 import { M, wallTransform } from './coords';
 import { useEntered, useLook, useLookStore } from './look';
 import { lacquerMaps, paintMat, plasterMaps } from './materials';
@@ -90,9 +91,9 @@ function CornerShade({ length, from, to, height, inset, material }: { length: nu
   );
 }
 
-/** 조명 밝기·색에 따라 바뀌는 재질 (켜고 끌 때 재질만 바꿔 형상은 다시 만들지 않음) */
+/** 조명 밝기·색에 따라 바뀌는 재질 (서서히 켜지는 동안에도 재질만 바꿔 형상은 다시 만들지 않음) */
 function useCeilingMaterials() {
-  const { level, color, cove } = useCeilingLight();
+  const { color, cove } = useCeilingLight();
   const fx = useLookStore((s) => s.fx);
   const kit = useMemo(() => {
     const spot = createTexture(softSpotTexture());
@@ -129,22 +130,25 @@ function useCeilingMaterials() {
   useLayoutEffect(() => {
     if (entered) Object.assign(kit.board, plasterMaps());
   }, [kit, entered]);
-  useLayoutEffect(() => {
-    kit.board.emissive.set('#fff6ea');
-    // 바닥·벽에서 되튄 빛: 천장이 시커멓게 죽지 않게 아주 옅게 스스로 밝음
-    kit.board.emissiveIntensity = 0.035 + 0.045 * level;
-    kit.cone.emissive.set(color);
-    kit.cone.emissiveIntensity = 0.55 * level;
-    kit.lens.emissive.set(color);
-    kit.lens.emissiveIntensity = 0.04 + 5.2 * level;
-    kit.cove.emissive.set(cove);
-    kit.cove.emissiveIntensity = 1.5 * level;
-    kit.box.emissive.set(cove);
-    kit.box.emissiveIntensity = 0.35 * level;
-    kit.halo.color.set(color);
-    kit.halo.opacity = (fx ? 0.1 : 0.2) * level;
-    kit.shade.opacity = fx ? 0.05 : 0.15;
-  }, [kit, level, color, cove, fx]);
+  useDaylight(
+    ({ level }) => {
+      kit.board.emissive.set('#fff6ea');
+      // 바닥·벽에서 되튄 빛: 천장이 시커멓게 죽지 않게 아주 옅게 스스로 밝음
+      kit.board.emissiveIntensity = 0.035 + 0.045 * level;
+      kit.cone.emissive.set(color);
+      kit.cone.emissiveIntensity = 0.55 * level;
+      kit.lens.emissive.set(color);
+      kit.lens.emissiveIntensity = 0.04 + 5.2 * level;
+      kit.cove.emissive.set(cove);
+      kit.cove.emissiveIntensity = 1.5 * level;
+      kit.box.emissive.set(cove);
+      kit.box.emissiveIntensity = 0.35 * level;
+      kit.halo.color.set(color);
+      kit.halo.opacity = (fx ? 0.1 : 0.2) * level;
+      kit.shade.opacity = fx ? 0.05 : 0.15;
+    },
+    [kit, color, cove, fx],
+  );
   return kit;
 }
 

@@ -3,13 +3,12 @@ import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
 import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, sofaSeats } from '../../lib/furnitureSize';
-import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import type { Sides } from '../../lib/treatments';
-import { useLayoutStore } from '../../store/layoutStore';
 import type { FurnitureType, PlantStyle, Rect } from '../../types/layout';
 import { M } from './coords';
+import { useDaylight } from './daylight';
 import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat, steelMat, woodMat } from './materials';
 import { FlutedPartition, SlatPartition } from './Partitions';
 import { RBox, type V3 } from './parts';
@@ -768,10 +767,9 @@ function DryingRack({ w, d, h, tint }: PieceProps) {
 
 /** 장스탠드: 원형 받침 + 가는 기둥 + 패브릭 드럼 갓. 밤이 되면(또는 [스탠드 켜기]) 갓과 전구가 2700K 로 빛남 */
 function FloorLamp({ w, h, tint }: PieceProps) {
-  const lit = useLayoutStore((s) => s.interior.lampOn || computeSun(s.hour, s.facing).isNight);
   const metal = metalMat(tint ?? FURNITURE_CATALOG.floorLamp.color);
   const shade = floorLampShade(w, h);
-  // 켜고 끌 때 혼자 바뀌므로 공유 재질이 아닌 이 스탠드만의 재질을 씀 (재질 구성은 협탁 스탠드와 같아 셰이더는 공유)
+  // 켜질 때 혼자 밝아지므로 공유 재질이 아닌 이 스탠드만의 재질을 씀 (재질 구성은 협탁 스탠드와 같아 셰이더는 공유)
   const own = useMemo(() => {
     const map = createTexture(lampShadeTexture());
     const emissive = new Color(LAMP_COLOR);
@@ -782,10 +780,13 @@ function FloorLamp({ w, h, tint }: PieceProps) {
     };
   }, []);
   useEffect(() => () => Object.values(own).forEach((o) => o.dispose()), [own]);
-  useEffect(() => {
-    own.cloth.emissiveIntensity = lit ? 1.5 : 0;
-    own.bulb.emissiveIntensity = lit ? 4 : 0;
-  }, [own, lit]);
+  useDaylight(
+    ({ lamp }) => {
+      own.cloth.emissiveIntensity = 1.5 * lamp;
+      own.bulb.emissiveIntensity = 4 * lamp;
+    },
+    [own],
+  );
 
   return (
     <>

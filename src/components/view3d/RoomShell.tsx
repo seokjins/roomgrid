@@ -1,27 +1,37 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { AdditiveBlending, ClampToEdgeWrapping, Color, DoubleSide, MeshStandardMaterial, Vector2 } from 'three';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  AdditiveBlending,
+  BufferGeometry,
+  ClampToEdgeWrapping,
+  Color,
+  DoubleSide,
+  Float32BufferAttribute,
+  MeshStandardMaterial,
+  Vector2,
+  type Mesh,
+  type MeshBasicMaterial,
+} from 'three';
 import { accentShownColor, floorShownColor, getFloor, getWall, wallShownColor, type FinishPreset } from '../../data/interiorCatalog';
 import { COVE_RISE, coveWalls } from '../../lib/ceiling';
 import { mixColor } from '../../lib/colors';
 import { finishSpec, type FinishSpec } from '../../lib/finishes';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
-import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
-import { computeSun } from '../../lib/sun';
 import { createPbrMaps, createTexture, disposePbrMaps, edgeFadeTexture, skyTexture } from '../../lib/textures';
 import type { DoorOpening, InteriorSettings, Opening, Room, Wall, WindowOpening } from '../../types/layout';
 import { Ceiling } from './Ceiling';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
+import { useDaylight } from './daylight';
 import { InteriorSky } from './InteriorSky';
 import { useEntered, useLook, useLookStore } from './look';
-import { chromeMat, glassMat, metalMat, paintMat, plasticMat, shadowOnlyMat, woodMat } from './materials';
+import { chromeMat, metalMat, paintMat, plasticMat, shadowOnlyMat, windowGlassMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
 import { useMeterPlane } from './soft';
 import { SelectedOutline, WALL_T, WallGuide, WallPick, type Hole } from './wallMarks';
-import { ChiffonCurtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, type Glow } from './WindowTreatment3D';
+import { ChiffonCurtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, showGlow, type Glow } from './WindowTreatment3D';
 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 const T = WALL_T;
@@ -35,8 +45,7 @@ interface FinishUse {
 }
 
 /**
- * 안쪽을 향한 단면 벽 판 (로컬 좌표 cm).
- * 그림자 계산은 뒷면으로 하므로 바깥에서 비치는 햇빛을 막아 창으로만 빛이 들어온다.
+ * 안쪽을 향한 단면 벽 판 (로컬 좌표 cm). 햇빛을 막는 일은 두께가 있는 WallShadow 가 맡음.
  * UV 가 벽 시작점 기준 미터 단위라 문·창 구멍으로 나뉜 조각끼리도 벽지 무늬가 이어진다.
  */
 function Panel({ u0, u1, v0, v1, finish }: Hole & { finish: FinishUse }) {
@@ -45,7 +54,7 @@ function Panel({ u0, u1, v0, v1, finish }: Hole & { finish: FinishUse }) {
   // 웨인스코팅은 문·창 사이 벽마다 프레임이 딱 떨어지게 칸 폭을 조절. 좁은 벽에는 프레임 사이의 민무늬 부분만
   const frames = !once ? 0 : w < 0.24 ? 0.08 : Math.max(1, Math.round(w / tileW));
   const geometry = useMeterPlane(w, M(v1 - v0), once ? (frames < 1 ? -0.04 * tileW : 0) : M(u0), M(v0), once ? (frames * tileW) / w : 1);
-  return <mesh geometry={geometry} material={finish.material} position={[M((u0 + u1) / 2), M((v0 + v1) / 2), 0]} receiveShadow castShadow />;
+  return <mesh geometry={geometry} material={finish.material} position={[M((u0 + u1) / 2), M((v0 + v1) / 2), 0]} receiveShadow />;
 }
 
 /**
@@ -100,28 +109,42 @@ function WallWash({ panel, height, glow }: { panel: Hole; height: number; glow: 
   const h = Math.min(reach, M(panel.v1 - panel.v0));
   const alphaMap = useFadeMap(reach);
   const geometry = useMeterPlane(w, h, 0, reach - h);
+  const mesh = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  useDaylight(({ level }) => showGlow(mesh.current, opacity * level), [opacity]);
   return (
-    <mesh geometry={geometry} position={[M((panel.u0 + panel.u1) / 2), M(height) - h / 2, 0.0025]} renderOrder={1}>
-      <meshBasicMaterial color={color} alphaMap={alphaMap} transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} />
+    <mesh ref={mesh} geometry={geometry} position={[M((panel.u0 + panel.u1) / 2), M(height) - h / 2, 0.0025]} renderOrder={1}>
+      <meshBasicMaterial color={color} alphaMap={alphaMap} transparent blending={AdditiveBlending} depthWrite={false} />
     </mesh>
   );
 }
 
-/** 벽 상단 2단 몰딩 + 불을 켜면 빛나는 간접등 띠. 전체뷰 전용 (실내뷰는 몰딩 없는 천장) */
-function CrownMolding({ length, height, color, level }: { length: number; height: number; color: string; level: number }) {
+/** 벽 상단 2단 몰딩. 전체뷰 전용 (실내뷰는 몰딩 없는 천장) */
+function CrownMolding({ length, height }: { length: number; height: number }) {
   const mat = paintMat(TRIM, 0.45);
-  const strip = useMemo(() => new Color(color).multiplyScalar(level), [color, level]);
   return (
     <>
       <RBox args={[length, 0.05, 0.014]} radius={0.003} position={[length / 2, height - 0.025, 0.007]} material={mat} castShadow={false} />
       <RBox args={[length, 0.018, 0.03]} radius={0.005} position={[length / 2, height - 0.009, 0.015]} material={mat} castShadow={false} />
-      {level > 0 && (
-        <mesh position={[length / 2, height - 0.052, 0.009]}>
-          <boxGeometry args={[length - 0.04, 0.006, 0.01]} />
-          <meshBasicMaterial color={strip} toneMapped={false} />
-        </mesh>
-      )}
     </>
+  );
+}
+
+/** 불을 켜면 몰딩 아래에서 빛나는 간접등 띠. 전체뷰 전용 */
+function CrownStrip({ length, height, color }: { length: number; height: number; color: string }) {
+  const mesh = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  useDaylight(
+    ({ level }) => {
+      if (!mesh.current) return;
+      mesh.current.visible = level > 0;
+      mesh.current.material.color.set(color).multiplyScalar(level);
+    },
+    [color],
+  );
+  return (
+    <mesh ref={mesh} position={[length / 2, height - 0.052, 0.009]}>
+      <boxGeometry args={[length - 0.04, 0.006, 0.01]} />
+      <meshBasicMaterial toneMapped={false} />
+    </mesh>
   );
 }
 
@@ -224,9 +247,8 @@ const SKY_TILE = 3;
 /** 전체뷰의 창밖 풍경: 낮 하늘 ↔ 딥 네이비 야경 (실내에서 볼 때만 보임, 햇빛은 가리지 않음). 실내뷰에서는 InteriorSky 가 대신함 */
 function SkyPane({ hole }: { hole: Hole }) {
   const overview = useLook() === 'overview';
-  const hour = useLayoutStore((s) => s.hour);
-  const facing = useLayoutStore((s) => s.facing);
-  const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
+  const night = useRef<Mesh>(null);
+  const day = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
   const maps = useMemo(
     () => [false, true].map((night) => createTexture(skyTexture(night), 1 / SKY_TILE, 1 / SKY_TILE)),
     [],
@@ -234,20 +256,22 @@ function SkyPane({ hole }: { hole: Hole }) {
   useEffect(() => () => maps.forEach((m) => m.dispose()), [maps]);
   const geometry = useMeterPlane(M(hole.u1 - hole.u0), M(hole.v1 - hole.v0), M(hole.u0), M(hole.v0));
   const pos: V3 = [M((hole.u0 + hole.u1) / 2), M((hole.v0 + hole.v1) / 2), -T - 0.004];
-  // 하늘색은 시간대 배경색에서 가져와 노을이 창밖에도 보이게
-  const tint = useMemo(() => new Color(sun.backgroundTop).lerp(new Color('#ffffff'), 0.45), [sun.backgroundTop]);
+  useDaylight(({ sun }) => {
+    if (night.current) night.current.visible = sun.nightAmount > 0;
+    if (!day.current) return;
+    day.current.visible = sun.nightAmount < 1;
+    day.current.material.opacity = 1 - sun.nightAmount;
+    // 하늘색은 시간대 배경색에서 가져와 노을이 창밖에도 보이게
+    day.current.material.color.set(sun.backgroundTop).lerp(new Color('#ffffff'), 0.45);
+  }, []);
   return (
     <group visible={overview}>
-      {sun.nightAmount > 0 && (
-        <mesh geometry={geometry} position={pos}>
-          <meshBasicMaterial map={maps[1]} toneMapped={false} />
-        </mesh>
-      )}
-      {sun.nightAmount < 1 && (
-        <mesh geometry={geometry} position={[pos[0], pos[1], pos[2] + 0.002]}>
-          <meshBasicMaterial map={maps[0]} color={tint} toneMapped={false} transparent opacity={1 - sun.nightAmount} depthWrite={false} />
-        </mesh>
-      )}
+      <mesh ref={night} geometry={geometry} position={pos}>
+        <meshBasicMaterial map={maps[1]} toneMapped={false} />
+      </mesh>
+      <mesh ref={day} geometry={geometry} position={[pos[0], pos[1], pos[2] + 0.002]}>
+        <meshBasicMaterial map={maps[0]} toneMapped={false} transparent depthWrite={false} />
+      </mesh>
     </group>
   );
 }
@@ -255,10 +279,12 @@ function SkyPane({ hole }: { hole: Hole }) {
 /** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·이중 유리·창틀 홈·잠금장치·손잡이·창대·몰딩 */
 function WindowUnit({ hole }: { hole: Hole }) {
   const m = useMemo(() => windowMembers(hole), [hole]);
-  const night = useLayoutStore((st) => computeSun(st.hour, st.facing).isNight);
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
-  const glass = glassMat(night, inside && !fx);
+  const soft = inside && !fx;
+  const glass = windowGlassMat(soft);
+  // 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함
+  useDaylight(({ sun }) => void (glass.specularIntensity = soft ? 0.07 : 1 - 0.83 * sun.nightAmount), [glass, soft]);
   const pvc = paintMat('#f7f7f5', 0.35);
   const { a0, a1, b0, b1, ww, cx } = m;
   // 통창(창대 10cm 이하): 선반·앞판 없이 옆 몰딩이 바닥까지
@@ -426,6 +452,52 @@ function DoorUnit({ door, flip, length }: { door: DoorOpening; flip: boolean; le
   );
 }
 
+/**
+ * 벽 조각들을 한 덩어리로 이은 두께 T 의 겉면 (벽 로컬 m).
+ * 조각끼리 맞닿은 안쪽 면은 만들지 않아, 벽이 잘려 보일 때 받침에 세모난 그림자가 생기지 않음
+ */
+function wallBlock(panels: Hole[]): BufferGeometry {
+  const cuts = (pick: (p: Hole) => number[]) => [...new Set(panels.flatMap(pick))].sort((a, b) => a - b);
+  const us = cuts((p) => [p.u0, p.u1]);
+  const vs = cuts((p) => [p.v0, p.v1]);
+  const filled = (i: number, j: number) =>
+    panels.some((p) => us[i] >= p.u0 && us[i + 1] <= p.u1 && vs[j] >= p.v0 && vs[j + 1] <= p.v1);
+  const position: number[] = [];
+  const normal: number[] = [];
+  /** 바깥에서 볼 때 반시계 방향인 네 꼭짓점 */
+  const face = (n: V3, ...[a, b, c, d]: V3[]) => {
+    for (const q of [a, b, c, a, c, d]) {
+      position.push(...q);
+      normal.push(...n);
+    }
+  };
+  for (let i = 0; i < us.length - 1; i++) {
+    for (let j = 0; j < vs.length - 1; j++) {
+      if (!filled(i, j)) continue;
+      const [l, r, b, t] = [M(us[i]), M(us[i + 1]), M(vs[j]), M(vs[j + 1])];
+      face([0, 0, 1], [l, b, 0], [r, b, 0], [r, t, 0], [l, t, 0]);
+      face([0, 0, -1], [r, b, -T], [l, b, -T], [l, t, -T], [r, t, -T]);
+      if (!filled(i - 1, j)) face([-1, 0, 0], [l, b, -T], [l, b, 0], [l, t, 0], [l, t, -T]);
+      if (!filled(i + 1, j)) face([1, 0, 0], [r, b, 0], [r, b, -T], [r, t, -T], [r, t, 0]);
+      if (!filled(i, j - 1)) face([0, -1, 0], [l, b, -T], [r, b, -T], [r, b, 0], [l, b, 0]);
+      if (!filled(i, j + 1)) face([0, 1, 0], [l, t, 0], [r, t, 0], [r, t, -T], [l, t, -T]);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new Float32BufferAttribute(normal, 3));
+  return g;
+}
+
+/** 벽 두께 그대로의 햇빛 가림막: 벽이 잘려 숨겨져도, 창 옆면·모서리 틈으로 비스듬히 드는 빛까지 막아 창 구멍으로만 햇살이 듦 */
+function WallShadow({ panels }: { panels: Hole[] }) {
+  const key = panels.map((p) => `${p.u0},${p.u1},${p.v0},${p.v1}`).join(';');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 조각 값이 같으면 다시 만들지 않음
+  const geometry = useMemo(() => wallBlock(panels), [key]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={shadowOnlyMat()} castShadow />;
+}
+
 /** 문 그림자 전용 판: 문이 있는 벽이 잘려 숨겨져도, 문짝과 문틀 사이 틈으로도 햇빛이 새지 않게 문 구멍 전체를 막음 */
 function DoorShadowProxy({ door, flip, length }: { door: DoorOpening; flip: boolean; length: number }) {
   const { cx, ww, dh, leafZ } = doorParts(door, flip, length);
@@ -512,12 +584,11 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
   // 천장 조명이 벽을 타고 내려오는 빛: 커튼박스 간접등이 있는 벽은 길고 진하게
   const inside = useLook() === 'inside';
   const marks = useLookStore((s) => s.marks);
-  const { level, type, color, cove } = useCeilingLight();
+  const { type, color, cove } = useCeilingLight();
   const grooved = type === 'cove' && coveWalls(room, openings).includes(wall);
   const glow: Glow = grooved
-    ? { color: cove, opacity: (inside ? 0.62 : 0.5) * level, reach: COVE_WASH }
-    : { color: mixColor(color, cove, 0.5), opacity: (inside ? 0.1 : 0.4) * level, reach: WASH };
-  const lit = glow.opacity > 0;
+    ? { color: cove, opacity: inside ? 0.62 : 0.5, reach: COVE_WASH }
+    : { color: mixColor(color, cove, 0.5), opacity: inside ? 0.1 : 0.4, reach: WASH };
   // 커튼박스가 있는 실내뷰에서는 커튼이 천장 홈 속까지 올라감
   const railTop = M(H) + (inside && grooved ? COVE_RISE - 0.035 : -0.022);
 
@@ -530,8 +601,9 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           ))}
         </Merged>
         <DecorLayer>
-          {/* 창틀·문짝 그림자 전용 복제 (항상 보임, 화면에는 안 그려짐) */}
+          {/* 벽·창틀·문짝 그림자 전용 복제 (항상 보임, 화면에는 안 그려짐) */}
           <Merged>
+            <WallShadow panels={solid} />
             {windows.map(({ op, hole }) => (
               <WindowShadowProxy key={op.id} hole={hole} />
             ))}
@@ -543,7 +615,9 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
             <TreatmentShadow key={`t-${op.id}`} win={op} hole={hole} room={room} length={t.length} flip={t.flip} />
           ))}
           <EdgeShade length={M(t.length)} height={M(H)} />
-          {lit && panels.filter((p) => p.v1 >= H - 0.01).map((p, i) => <WallWash key={`w${i}`} panel={p} height={H} glow={glow} />)}
+          {panels.filter((p) => p.v1 >= H - 0.01).map((p, i) => (
+            <WallWash key={`w${i}`} panel={p} height={H} glow={glow} />
+          ))}
           {selected && showGuides && marks && <SelectedOutline hole={selected.hole} door={selected.op.kind === 'door'} />}
         </DecorLayer>
         {items.map(({ op, hole }) => (
@@ -579,15 +653,16 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           </Merged>
           <group visible={!inside}>
             <Merged>
-              <CrownMolding length={M(t.length)} height={M(H)} color={glow.color} level={level} />
+              <CrownMolding length={M(t.length)} height={M(H)} />
             </Merged>
+            <CrownStrip length={M(t.length)} height={M(H)} color={glow.color} />
           </group>
           {windows.map(({ op, hole }) => {
             const style = treatmentOf(op);
             if (style === 'roller') return <RollerScreen key={op.id} win={op} hole={hole} room={room} />;
             if (style !== 'chiffon') return null;
             // 커튼박스 간접등은 벽보다 앞에 있는 커튼도 물들임
-            const wash = lit && grooved ? { ...glow, opacity: glow.opacity * 0.8 } : null;
+            const wash = grooved ? { ...glow, opacity: glow.opacity * 0.8 } : null;
             return <ChiffonCurtain key={op.id} win={op} hole={hole} room={room} length={t.length} flip={t.flip} top={railTop} glow={wash} />;
           })}
         </DecorLayer>

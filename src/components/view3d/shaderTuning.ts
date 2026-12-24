@@ -1,4 +1,5 @@
 import { ShaderChunk } from 'three';
+import { SUN_SHADOW_GLSL } from './sunShadowGlsl';
 
 /**
  * Three.js 기본 조명 셰이더에서 결과에 영향이 없는 계산을 건너뛴다. (내장 GPU 노트북·휴대폰의 프레임 확보)
@@ -45,54 +46,23 @@ ShaderChunk.lights_pars_begin = `#define SOFT_PATCH( d ) ( ( d ) * ( d ) / ( ( d
 ${ShaderChunk.lights_pars_begin}`;
 
 /**
- * 2. 햇빛 그림자: 가린 물체에서 멀어질수록 경계가 부드럽게 번지는 반그림자(PCSS).
- * 의자 다리처럼 바닥에 붙은 그림자는 또렷하고, 창틀 그림자는 바닥에서 넓게 풀린다.
- * 먼저 몇 군데만 보고 모두 밝거나 모두 그늘이면 끝내므로 무거운 계산은 경계에서만 한다.
- * 표본을 픽셀마다 돌려 찍어(interleaved gradient noise) 계단 대신 고운 입자로 풀리게 한다.
- * 밉맵이 없는 그림자 맵이라 textureLod 로 읽어도 값이 같고, 그래야 GPU 가 분기를 실제로 건너뛴다.
- * 표본 수를 상수로 쓰면 컴파일러가 반복을 모두 펼쳐 첫 화면의 셰이더 준비가 몇 배로 늘어나므로, 실행 중에 정해지는 값으로 센다.
+ * 2. 햇빛 그림자: 화면 한 픽셀이 덮는 만큼을 고르게 읽는 필터(sunShadowGlsl)로 바꿔 창살 경계까지 또렷하게.
+ * 픽셀이 덮는 크기는 분기 밖에서 재야 하므로 광원 계산에 들어가기 전에 구해 둔다.
+ * receiveShadow 를 빠뜨린 작은 부품만 벽 안쪽에서도 햇빛에 빛나는 일(빛샘)이 없도록, 빛을 받는 재질은 모두 그림자를 받음.
  */
-const PROBES = 9;
-const TAPS = 22;
-const SUN_FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
-  float texel = 1.0 / shadowMapSize.x;
-  float reach = max( 4.0 * texel, shadowRadius * 0.34 );
-  float turn = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-  float blocked = 0.0;
-  float depthSum = 0.0;
-  int probes = shadowMapSize.x > 1.0 ? ${PROBES} : 1;
-  for ( int i = 0; i < probes; i ++ ) {
-    float a = turn + float( i ) * 2.3999632;
-    vec2 at = shadowCoord.xy + vec2( cos( a ), sin( a ) ) * reach * sqrt( float( i ) / ${(PROBES - 1).toFixed(1)} );
-    float d = unpackRGBAToDepth( textureLod( shadowMap, at, 0.0 ) );
-    if ( d < shadowCoord.z ) {
-      blocked += 1.0;
-      depthSum += d;
-    }
-  }
-  shadow = blocked < 0.5 ? 1.0 : 0.0;
-  if ( blocked > 0.5 && blocked < ${(PROBES - 0.5).toFixed(1)} ) {
-    float blur = clamp( ( shadowCoord.z - depthSum / blocked ) * shadowRadius, 1.6 * texel, reach );
-    int taps = shadowMapSize.x > 1.0 ? ${TAPS} : 1;
-    for ( int i = 0; i < taps; i ++ ) {
-      float a = turn + float( i ) * 2.3999632;
-      vec2 at = shadowCoord.xy + vec2( cos( a ), sin( a ) ) * blur * sqrt( ( float( i ) + 0.5 ) / ${TAPS.toFixed(1)} );
-      shadow += texture2DCompare( shadowMap, at, shadowCoord.z );
-    }
-    shadow /= ${TAPS.toFixed(1)};
-  }
-#elif defined( SHADOWMAP_TYPE_VSM )`;
-const LAMP_FILTER = /* glsl */ `
-  #define TAP( o ) texture2DCompare( shadowMap, cubeToUV( bd3D + o, texelSize.y ), dp )
-  float probe = TAP( offset.yyy ) + TAP( offset.xxy ) + TAP( offset.xyx ) + TAP( offset.yxx ) + TAP( vec3( 0.0 ) );
-  shadow = probe / 5.0;
-  if ( probe > 0.5 && probe < 4.5 ) shadow = ( probe + TAP( offset.xyy ) + TAP( offset.yyx ) + TAP( offset.yxy ) + TAP( offset.xxx ) ) / 9.0;
-  #undef TAP
-#else`;
-ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment
-  .replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )')
-  .replace(/#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_VSM \)/, SUN_FILTER)
-  .replace(/(vec2 offset = vec2\( - 1, 1 \) \* shadowRadius \* texelSize\.y;)[\s\S]*?#else/, `$1${LAMP_FILTER}`);
+ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment.replace('float texture2DCompare(', `${SUN_SHADOW_GLSL}
+	float texture2DCompare(`);
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
+  .replace(
+    /DirectionalLightShadow directionalLightShadow;/,
+    `$&
+	vec3 sunDx = dFdx( vDirectionalShadowCoord[ 0 ].xyz );
+	vec3 sunDy = dFdy( vDirectionalShadowCoord[ 0 ].xyz );`,
+  )
+  .replace(
+    /\( directLight\.visible && receiveShadow \) \? getShadow\( (directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \]) \)/,
+    'directLight.visible ? sunShadow( $1.xyz, sunDx, sunDy )',
+  );
 
 /**
  * 3. 창 면광원의 반사(글린트)는 마루·책상처럼 누운 면에만 계산.

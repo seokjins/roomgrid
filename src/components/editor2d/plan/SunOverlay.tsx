@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { openingSegment, wallFrame } from '../../../lib/geometry';
 import { computeSun, sunHitsWall } from '../../../lib/sun';
+import { useLayoutStore } from '../../../store/layoutStore';
 import type { Facing, Opening, Room } from '../../../types/layout';
 import { PLAN_ID } from './planStyle';
 
@@ -12,15 +13,15 @@ export const SunOverlay = memo(function SunOverlay({
   room,
   openings,
   facing,
-  hour,
   unit,
 }: {
   room: Room;
   openings: Opening[];
   facing: Facing;
-  hour: number;
   unit: number;
 }) {
+  // 시각은 여기서만 읽음: 채광을 재생하는 동안 평면도 전체가 다시 그려지지 않게
+  const hour = useLayoutStore((s) => s.hour);
   const sun = computeSun(hour, facing);
   const [sx, , sz] = sun.direction;
   const len = Math.hypot(sx, sz) || 1;

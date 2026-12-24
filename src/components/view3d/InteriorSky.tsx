@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ShaderMaterial } from 'three';
 import { SKY_GLSL, setSky, skyUniforms } from '../../lib/sky';
 import type { TraceTag } from '../../lib/trace/tags';
-import { useLayoutStore } from '../../store/layoutStore';
 import { M } from './coords';
+import { useDaylight } from './daylight';
 import { useLook } from './look';
 import type { V3 } from './parts';
 import { WALL_T, type Hole } from './wallMarks';
@@ -37,11 +37,9 @@ void main() {
 
 /** 시간대에 맞춰 바뀌는 하늘 재질 */
 function useSkyMaterial() {
-  const hour = useLayoutStore((s) => s.hour);
-  const facing = useLayoutStore((s) => s.facing);
   const material = useMemo(() => new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: skyUniforms() }), []);
   useEffect(() => () => material.dispose(), [material]);
-  useLayoutEffect(() => setSky(material.uniforms, hour, facing), [material, hour, facing]);
+  useDaylight(({ hour, facing }) => setSky(material.uniforms, hour, facing), [material]);
   return material;
 }
 

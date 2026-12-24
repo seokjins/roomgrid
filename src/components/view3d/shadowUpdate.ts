@@ -6,8 +6,22 @@ export function requestShadowUpdate(frames = 2) {
   pending = Math.max(pending, frames);
 }
 
+export const shadowPending = () => pending > 0;
+
+let kept = false;
+
+/** draw 가 장면을 그리는 동안 그림자 맵은 그대로 둠 (다른 시각의 장면을 미리 그릴 때) */
+export function keepShadowMap(draw: () => void) {
+  kept = true;
+  try {
+    draw();
+  } finally {
+    kept = false;
+  }
+}
+
 export function takeShadowUpdate(): boolean {
-  if (pending <= 0) return false;
+  if (kept || pending <= 0) return false;
   pending--;
   return true;
 }

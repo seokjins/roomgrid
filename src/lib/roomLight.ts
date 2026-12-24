@@ -1,8 +1,8 @@
-import type { CeilingLightType, Opening, Room } from '../types/layout';
+import type { CeilingLightType, Opening, Room, Wall } from '../types/layout';
 import { mixColor } from './colors';
 import { offWall } from './interiorView';
-import { mainWindow, sunHitsWall, type SunState } from './sun';
-import { coverOf } from './treatments';
+import { MIN_INCIDENCE, mainWindow, sunOnWall, type SunState } from './sun';
+import { clearWindow, coverOf } from './treatments';
 
 /**
  * 실내를 채우는 보조광(Fake GI) 계산 (순수 함수, 단위 m · 방 중심 원점).
@@ -11,6 +11,10 @@ import { coverOf } from './treatments';
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 /** 불을 끈 밤에 남는 푸르스름한 빛 */
 const MOON = '#8c9ccb';
@@ -27,7 +31,7 @@ export interface RoomLight {
   environment: number;
   /** 천장등 광원 4개 각각의 세기 */
   spot: number;
-  /** 바닥에 되튄 빛: 낮에는 햇살이 닿은 자리, 밤에는 방 가운데 */
+  /** 되튄 빛: 낮에는 햇살이 닿은 바닥·벽 위를 따라다니고, 밤에는 방 가운데 */
   bounce: { color: string; intensity: number; decay: number; position: [number, number, number] };
   /** 창 전체로 드는 하늘빛 세기 */
   window: number;
@@ -41,6 +45,8 @@ interface Input {
   light: string;
   cove: string;
   floor: string;
+  /** 벽 색. 햇살이 벽을 타고 오를 때 되튀는 빛에 섞임 */
+  wall?: string;
   type: CeilingLightType;
   /** 천장등이 켜진 정도 0~1 */
   level: number;
@@ -48,21 +54,49 @@ interface Input {
   inside: boolean;
 }
 
-/** 창으로 든 햇살이 바닥에 닿는 자리. 방 밖이면 벽 앞까지로 당김 */
-function sunPatch(sun: SunState, room: Room, openings: Opening[]): { x: number; z: number; direct: boolean } {
-  const win = mainWindow(openings);
-  if (!win) return { x: 0, z: 0, direct: false };
-  const at = offWall(win.wall, win.offset + win.width / 2, 0, room);
-  const direct = sunHitsWall(sun, win.wall);
-  const reach = direct ? (win.sillHeight + win.height / 2) / 100 / sun.direction[1] : 0;
-  const near = offWall(win.wall, win.offset + win.width / 2, 1, room);
-  const [x, z] = direct ? [at.x - sun.direction[0] * reach, at.z - sun.direction[2] * reach] : [near.x, near.z];
-  const [w, d] = [room.width / 200 - 0.6, room.depth / 200 - 0.6];
-  return { x: clamp(x, -w, w), z: clamp(z, -d, d), direct };
+type Point = [number, number, number];
+
+/** 이 벽의 창으로 직사광이 드는 정도 0~1. 해가 벽을 돌아 나올 때와 질 때 서서히 바뀜 */
+export const sunEntering = (sun: SunState, wall: Wall): number => smooth(MIN_INCIDENCE, 0.32, sunOnWall(sun, wall)) * clamp(sun.sunIntensity / 3, 0, 1);
+
+/** 되튄 빛을 바닥·벽에서 띄우는 거리 (m) */
+const LIFT = 0.1;
+
+/**
+ * 햇살이 방 안에서 닿는 자리. 창의 트인 부분 한가운데를 지나는 햇살이 바닥이나 맞은편 벽과 만나는 점을 구한다.
+ * 해가 움직이면 바닥을 훑고 지나가고, 해가 낮아지면 벽을 타고 오른다.
+ * 두 창에 함께 들면 빛이 많이 드는 창 쪽으로 기움. amount = 직사광이 드는 정도 0~1, up = 벽으로 올라간 정도 0~1
+ */
+export function sunPatch(sun: SunState, room: Room, openings: Opening[]): { at: Point; amount: number; up: number } {
+  const [w, h, d] = [room.width / 200, room.wallHeight / 100, room.depth / 200];
+  const [dx, dy, dz] = sun.direction;
+  const at: Point = [0, 0, 0];
+  let total = 0;
+  let amount = 0;
+  for (const o of openings) {
+    if (o.kind !== 'window') continue;
+    const enter = sunEntering(sun, o.wall);
+    if (enter <= 0) continue;
+    const clear = clearWindow(o);
+    const from = offWall(clear.wall, clear.offset + clear.width / 2, 0, room);
+    const y = (clear.sillHeight + clear.height / 2) / 100;
+    // 창에서 나아가 바닥·벽 가운데 가장 먼저 닿는 면까지의 거리
+    const reach = Math.min(y / dy, (from.x + Math.sign(dx) * w) / (dx || 1e-9), (from.z + Math.sign(dz) * d) / (dz || 1e-9));
+    const weight = (enter * clear.width * clear.height) ** 3;
+    at[0] += clamp(from.x - dx * reach, LIFT - w, w - LIFT) * weight;
+    at[1] += clamp(y - dy * reach, LIFT, h - LIFT) * weight;
+    at[2] += clamp(from.z - dz * reach, LIFT - d, d - LIFT) * weight;
+    total += weight;
+    amount = Math.max(amount, enter);
+  }
+  if (total <= 0) return { at: [0, LIFT, 0], amount: 0, up: 0 };
+  const patch: Point = [at[0] / total, at[1] / total, at[2] / total];
+  return { at: patch, amount, up: smooth(LIFT, 0.7, patch[1]) };
 }
 
-export function roomLight({ sun, room, openings, light, cove, floor, type, level, inside }: Input): RoomLight {
-  const night = sun.isNight;
+export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', type, level, inside }: Input): RoomLight {
+  // 낮과 밤의 값을 해 질 무렵 천천히 이어 붙여, 재생할 때 밝기가 툭 바뀌지 않게 함
+  const night = sun.nightAmount;
   const H = room.wallHeight / 100;
   // 넓은 방에서도 바닥 밝기가 비슷하도록 (기준 360×320cm)
   const scale = clamp((room.width * room.depth) / 115200, 0.8, 1.8);
@@ -70,20 +104,20 @@ export function roomLight({ sun, room, openings, light, cove, floor, type, level
   const window = sun.windowIntensity * (win ? coverOf(win).sky : 1);
   const warm = mixColor('#fff3e4', sun.sunColor, 0.4);
   // 밤에 불을 끄면 간접광도 함께 어두워짐
-  const dim = night ? 0.4 + 0.6 * level : 1;
+  const dim = mix(1, 0.4 + 0.6 * level, night);
   const environment = sun.envIntensity * dim;
   const spot = 1.45 * scale * level * (type === 'cove' ? 0.85 : 1);
 
   if (!inside) {
     return {
       hemi: { sky: sun.sky, ground: sun.ground, intensity: sun.hemiIntensity },
-      ambient: { color: night ? mixColor(MOON, cove, level) : warm, intensity: sun.ambientIntensity },
+      ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity },
       environment,
       spot,
       // 낮에는 은은한 보조광, 불을 켜면 천장 가까이에서 벽으로 퍼지는 빛
       bounce: {
         color: level > 0 ? mixColor(light, cove, level) : light,
-        intensity: mix(night ? 0.12 : 1, 2.4 * scale, level),
+        intensity: mix(mix(1, 0.12, night), 2.4 * scale, level),
         decay: mix(2, 1.6, level),
         position: [0, H - 0.22, 0],
       },
@@ -95,25 +129,33 @@ export function roomLight({ sun, room, openings, light, cove, floor, type, level
   // (창 면광원 · 방을 본뜬 반사 환경 · 햇살이 닿은 바닥의 반사광)이 밝고 어두운 자리를 만들게 함
   const patch = sunPatch(sun, room, openings);
   const day = clamp(sun.windowIntensity / 5, 0, 1);
-  const lit = level * (night ? 1 : 0.7);
+  const lit = level * mix(0.7, 1, night);
   const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.66), sun.sunColor, 0.2 * day);
+  const wallGlow = mixColor(wall, sun.sunColor, 0.3);
   const lampGlow = mixColor(mixColor(floor, '#ffffff', 0.45), light, 0.6);
+  // 직사광이 없을 때: 창 앞 바닥에 고인 하늘빛
+  const near = win ? offWall(win.wall, win.offset + win.width / 2, 1, room) : { x: 0, z: 0 };
+  const [px, py, pz] = patch.at;
+  const place = (sky: number, direct: number, lamp: number) => mix(mix(sky, direct, patch.amount), lamp, lit);
   return {
     hemi: {
       sky: mixColor(sun.sky, light, 0.75 * lit),
       ground: mixColor(mixColor(sun.ground, floorGlow, day), lampGlow, 0.85 * lit),
-      intensity: sun.hemiIntensity * (night ? 0.7 : 0.4) + 0.3 * lit,
+      intensity: sun.hemiIntensity * mix(0.4, 0.7, night) + 0.3 * lit,
     },
-    ambient: { color: mixColor(night ? MOON : warm, light, 0.8 * lit), intensity: sun.ambientIntensity * (night ? 0.9 : 0.35) + 0.06 * lit },
+    ambient: {
+      color: mixColor(mixColor(warm, MOON, night), light, 0.8 * lit),
+      intensity: sun.ambientIntensity * mix(0.35, 0.9, night) + 0.06 * lit,
+    },
     // 방을 본떠 구운 환경은 그 안의 밝기가 이미 시간·조명에 맞춰져 있음
     environment: ROOM_PROBE,
     spot,
     bounce: {
-      color: mixColor(patch.direct ? mixColor(floorGlow, sun.sunColor, 0.5) : sun.sky, lampGlow, lit),
-      intensity: mix(day * (patch.direct ? 2.2 : 0.7), 1.2 * scale, lit),
+      color: mixColor(mixColor(sun.sky, mixColor(mixColor(floorGlow, wallGlow, patch.up), sun.sunColor, 0.5), patch.amount), lampGlow, lit),
+      intensity: mix(mix(0.7 * day, (2.2 * sun.sunIntensity) / 4.4, patch.amount), 1.2 * scale, lit),
       decay: 2,
-      // 햇살이 닿은 바닥 바로 위에서 위로 퍼져, 책상 밑과 흰 벽 아래쪽부터 따뜻하게 물듦
-      position: [mix(patch.x, 0, lit), mix(patch.direct ? 0.1 : 0.6, 1, lit), mix(patch.z, 0, lit)],
+      // 햇살이 닿은 바로 그 자리에서 퍼져, 책상 밑과 흰 벽이 햇살을 따라 따뜻하게 물듦
+      position: [place(near.x, px, 0), place(0.6, py, 1), place(near.z, pz, 0)],
     },
     window: window * WINDOW_GAIN,
   };

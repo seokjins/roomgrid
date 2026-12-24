@@ -136,7 +136,7 @@ export interface AccentWall {
 
 /** 천장 조명: 매입등(다운라이트) · 슬림 라인등 · 매입등 + 커튼박스 간접등 */
 export type CeilingLightType = 'downlight' | 'linear' | 'cove';
-/** 천장 조명 전원: 자동은 18시~06시에 켜짐 */
+/** 천장 조명 전원: 자동은 19시~06시에 켜짐 */
 export type LightPower = 'auto' | 'on' | 'off';
 
 /** 인테리어 서치 패널에서 고른 마감재·조명 */

@@ -1,12 +1,26 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial } from 'three';
-import { computeSun, sunHitsWall } from '../../lib/sun';
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  AdditiveBlending,
+  BufferGeometry,
+  ClampToEdgeWrapping,
+  Color,
+  DoubleSide,
+  Float32BufferAttribute,
+  MeshDepthMaterial,
+  MeshPhysicalMaterial,
+  PlaneGeometry,
+  RGBADepthPacking,
+  type Mesh,
+  type MeshBasicMaterial,
+} from 'three';
+import { sunEntering } from '../../lib/roomLight';
 import { createTexture, edgeFadeTexture, paneGlowTexture } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import { BLIND_DROP, ROLLER_DROP, curtainBottom, curtainPanels } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Room, WindowOpening } from '../../types/layout';
 import { M } from './coords';
+import { useDaylight } from './daylight';
 import { metalMat, paintMat, shadowOnlyMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { RBox, type V3 } from './parts';
@@ -29,7 +43,7 @@ const SLAT = { depth: 0.036, thick: 0.0028, pitch: 0.031, tilt: 0.62 };
 const BLIND_Z = 0.047;
 const BLIND_WOOD = '#c39a6b';
 
-/** 천장 조명이 벽·커튼을 타고 내려오는 빛. reach = 내려오는 길이 (m) */
+/** 천장 조명이 벽·커튼을 타고 내려오는 빛. opacity = 다 켰을 때의 진하기, reach = 내려오는 길이 (m) */
 export interface Glow {
   color: string;
   opacity: number;
@@ -163,8 +177,6 @@ export function sheerMaterial(kind: 'chiffon' | 'roller') {
  * 햇살이 직접 닿는 창이면 햇빛 색으로 더 밝게, 밤에 간접등을 켜면 위쪽부터 따뜻하게 물든다.
  */
 function useSheer(win: WindowOpening, kind: 'chiffon' | 'roller') {
-  const hour = useLayoutStore((s) => s.hour);
-  const facing = useLayoutStore((s) => s.facing);
   const material = useMemo(() => sheerMaterial(kind), [kind]);
   useEffect(
     () => () => {
@@ -173,14 +185,23 @@ function useSheer(win: WindowOpening, kind: 'chiffon' | 'roller') {
     },
     [material],
   );
-  useLayoutEffect(() => {
-    const sun = computeSun(hour, facing);
-    const direct = sunHitsWall(sun, win.wall) ? Math.min(1, sun.sunIntensity / 4) : 0;
-    const day = Math.min(1, sun.windowIntensity / 5);
-    material.emissive.set(sun.sky).lerp(new Color(sun.sunColor), 0.55 * direct);
-    material.emissiveIntensity = kind === 'chiffon' ? 0.66 * day + 0.5 * direct : 0.42 * day + 0.3 * direct;
-  }, [material, kind, hour, facing, win.wall]);
+  useDaylight(
+    ({ sun }) => {
+      const direct = sunEntering(sun, win.wall);
+      const day = Math.min(1, sun.windowIntensity / 5);
+      material.emissive.set(sun.sky).lerp(new Color(sun.sunColor), 0.55 * direct);
+      material.emissiveIntensity = kind === 'chiffon' ? 0.66 * day + 0.5 * direct : 0.42 * day + 0.3 * direct;
+    },
+    [material, kind, win.wall],
+  );
   return material;
+}
+
+/** 천장 조명이 켜진 만큼만 보이게 하고, 꺼지면 그리지 않음 */
+export function showGlow(mesh: Mesh<BufferGeometry, MeshBasicMaterial> | null, opacity: number) {
+  if (!mesh) return;
+  mesh.visible = opacity > 0;
+  mesh.material.opacity = opacity;
 }
 
 /** 간접등이 커튼 앞면을 타고 내려오는 빛. 커튼과 같은 모양을 한 번 더 겹쳐 주름 가장자리까지 딱 맞음. height = 빛이 시작되는 높이 (m) */
@@ -194,13 +215,14 @@ function CurtainWash({ geometry, glow, height }: { geometry: BufferGeometry; glo
     return t;
   }, [reach, height]);
   useEffect(() => () => map.dispose(), [map]);
+  const mesh = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
+  useDaylight(({ level }) => showGlow(mesh.current, glow.opacity * level), [glow.opacity]);
   return (
-    <mesh geometry={geometry} renderOrder={4}>
+    <mesh ref={mesh} geometry={geometry} renderOrder={4}>
       <meshBasicMaterial
         color={glow.color}
         alphaMap={map}
         transparent
-        opacity={glow.opacity}
         blending={AdditiveBlending}
         depthWrite={false}
         side={DoubleSide}
@@ -332,7 +354,38 @@ export function RollerParts({ hole, room }: { hole: Hole; room: Room }) {
   );
 }
 
-/** 햇빛 그림자 전용: 벽이 잘려 커튼이 안 보여도 바닥에 커튼·살 그림자가 생김. 커튼은 주름 사이로 빛이 새는 세로 줄무늬 */
+/**
+ * 얇은 천의 그림자 재질. 그림자 맵의 칸을 바둑판처럼 걸러 햇빛이 절반쯤 새게 한다.
+ * 그림자를 읽는 셰이더(sunShadowGlsl)가 늘 2×2 칸을 함께 읽으므로, 무늬가 보이지 않고 고르게 옅은 그늘이 된다.
+ */
+const sheerShadow = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+sheerShadow.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vPleat;\nvoid main() {\n  vPleat = uv.x;');
+  shader.fragmentShader = shader.fragmentShader.replace(
+    'void main() {',
+    `varying float vPleat;
+void main() {
+  ivec2 cell = ivec2( gl_FragCoord.xy ) & 1;
+  // 주름이 접힌 자리는 천이 겹쳐 조금 더 짙음 (3/4), 나머지는 절반
+  bool fold = abs( fract( vPleat ) - 0.5 ) < 0.17;
+  if ( cell.x + cell.y == ( fold ? 2 : 1 ) ) discard;`,
+  );
+};
+sheerShadow.customProgramCacheKey = () => 'sheer-shadow';
+
+/** 커튼 한 폭의 그림자 (가로 uv 가 주름 번호) */
+function SheerShadow({ from, to, bottom, top }: { from: number; to: number; bottom: number; top: number }) {
+  const geometry = useGeometry(() => {
+    const g = new PlaneGeometry(to - from, top - bottom);
+    const pleats = Math.max(3, Math.round((to - from) / PLEAT));
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * pleats);
+    return g;
+  }, [from, to, bottom, top]);
+  return <mesh geometry={geometry} position={[(from + to) / 2, (top + bottom) / 2, CURTAIN_Z]} material={shadowOnlyMat()} customDepthMaterial={sheerShadow} castShadow />;
+}
+
+/** 햇빛 그림자 전용: 벽이 잘려 커튼이 안 보여도 바닥에 커튼·살 그림자가 생김 */
 export function TreatmentShadow(props: Props) {
   const { win, hole, room } = props;
   const { panels, bottoms } = useCurtainBottoms(props);
@@ -347,16 +400,15 @@ export function TreatmentShadow(props: Props) {
   if (win.treatment === 'chiffon') {
     const top = M(room.wallHeight) - 0.02;
     return (
-      <Merged>
-        {side(M(panels[0][0]), M(bottoms[0]), top, CURTAIN_Z)}
-        {side(M(panels[1][1]), M(bottoms[1]), top, CURTAIN_Z)}
-        {panels.flatMap(([a, b], k) => {
-          const n = Math.max(3, Math.round(M(b - a) / PLEAT));
-          const step = M(b - a) / n;
-          const y = M(bottoms[k]);
-          return Array.from({ length: n }, (_, i) => box(`${k}-${i}`, [M(a) + step * (i + 0.5), (top + y) / 2, CURTAIN_Z], [step * 0.56, top - y, 0.004]));
-        })}
-      </Merged>
+      <>
+        <Merged>
+          {side(M(panels[0][0]), M(bottoms[0]), top, CURTAIN_Z)}
+          {side(M(panels[1][1]), M(bottoms[1]), top, CURTAIN_Z)}
+        </Merged>
+        {panels.map(([a, b], k) => (
+          <SheerShadow key={k} from={M(a)} to={M(b)} bottom={M(bottoms[k])} top={top} />
+        ))}
+      </>
     );
   }
   if (win.treatment === 'blind') {

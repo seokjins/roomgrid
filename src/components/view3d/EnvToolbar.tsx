@@ -14,6 +14,7 @@ import {
   sunHitsWall,
   wallFacing,
 } from '../../lib/sun';
+import { pauseDay, playDay, useDayClock } from '../../store/dayClock';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Facing, FurnitureType } from '../../types/layout';
@@ -31,7 +32,7 @@ function useEnv() {
   const setFacing = useLayoutStore((s) => s.setFacing);
   const setHour = useLayoutStore((s) => s.setHour);
   const rendering = useUiStore((s) => s.rendering);
-  const [playing, setPlaying] = useState(false);
+  const playing = useDayClock((s) => s.playing);
 
   const sun = computeSun(hour, facing);
   const main = mainWindow(openings);
@@ -40,32 +41,13 @@ function useEnv() {
   // 어느 창이든 해가 그 벽 바깥쪽에 있으면 직사광 유입
   const sunIn = openings.some((o) => o.kind === 'window' && sunHitsWall(sun, o.wall));
 
-  // 재생: 하루를 약 12초에 훑어봄
+  // 실사 렌더 창이 열리거나 이 도구가 사라지면(쇼룸 구경) 재생을 멈춤
   useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => {
-      const next = useLayoutStore.getState().hour + 0.15;
-      if (next >= MAX_HOUR) {
-        setHour(MAX_HOUR);
-        setPlaying(false);
-      } else {
-        setHour(next);
-      }
-    }, 100);
-    return () => clearInterval(timer);
-  }, [playing, setHour]);
-
-  // 실사 렌더 창이 열리면 재생을 멈춤
-  useEffect(() => {
-    if (rendering) setPlaying(false);
+    if (rendering) pauseDay();
   }, [rendering]);
+  useEffect(() => pauseDay, []);
 
-  const togglePlay = () => {
-    if (!playing && hour >= MAX_HOUR) setHour(MIN_HOUR);
-    setPlaying((p) => !p);
-  };
-
-  const ceilingOn = ceilingLevel(lightPower, hour) > 0.5;
+  const ceilingOn = ceilingLevel(lightPower, hour) > 0;
   // 요약 바에는 짧게, 펼친 곳에는 자세히
   const [light, lightShort] = sun.isNight
     ? ceilingOn
@@ -83,11 +65,13 @@ function useEnv() {
     facing: mainFacing,
     chooseFacing: (f: Facing) => setFacing(roomFacingFor(mainWall, f)),
     slide: (h: number) => {
-      setPlaying(false);
-      setHour(h);
+      pauseDay();
+      setHour(Math.round(h * 4) / 4);
     },
     playing,
-    togglePlay,
+    togglePlay: playing ? pauseDay : playDay,
+    /** 재생 중에는 글자가 1분마다 떨리지 않게 5분 단위로 */
+    clock: formatHour(playing ? Math.round(hour * 12) / 12 : hour),
     sunIn,
     light,
     lightShort,
@@ -124,11 +108,12 @@ function HourSlider({ env }: { env: Env }) {
       type="range"
       min={MIN_HOUR}
       max={MAX_HOUR}
-      step={0.25}
+      // 재생 중에는 손잡이가 15분씩 튀지 않고 부드럽게 미끄러짐
+      step={env.playing ? 0.01 : 0.25}
       value={env.hour}
       onChange={(e) => env.slide(Number(e.target.value))}
       aria-label="시뮬레이션 시각"
-      aria-valuetext={formatHour(env.hour)}
+      aria-valuetext={env.clock}
       className="time-slider w-full"
       style={{
         background: `linear-gradient(to right, #fcd9b8 0%, #fde68a 18%, #fef9c3 40%, #fdba74 ${NIGHT_PCT - 4}%, #7c6a9c ${NIGHT_PCT}%, #1e293b 100%)`,
@@ -179,7 +164,7 @@ export function EnvToolbar() {
           <HourSlider env={env} />
         </div>
         <span className="w-[92px] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-slate-700">
-          {env.sun.phase.icon} {formatHour(env.hour)} <span className="font-normal text-slate-400">{env.sun.phase.label}</span>
+          {env.sun.phase.icon} {env.clock} <span className="font-normal text-slate-400">{env.sun.phase.label}</span>
         </span>
       </div>
 
@@ -205,12 +190,12 @@ export function EnvBar() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="env-popover"
-        aria-label={`채광 설정: ${formatHour(env.hour)} ${env.sun.phase.label}, 창문 ${FACING_LABEL[env.facing]}, ${env.lightShort}`}
+        aria-label={`채광 설정: ${env.clock} ${env.sun.phase.label}, 창문 ${FACING_LABEL[env.facing]}, ${env.lightShort}`}
         className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap pl-3 text-xs text-slate-600"
       >
         <span>{env.sun.phase.icon}</span>
         <span className="font-semibold tabular-nums text-slate-800">
-          {formatHour(env.hour)} {env.sun.phase.label}
+          {env.clock} {env.sun.phase.label}
         </span>
         <span className="text-slate-300">·</span>
         <span>{FACING_LABEL[env.facing]}</span>
@@ -246,7 +231,7 @@ export function EnvBar() {
           </div>
           <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
             <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700">
-              {env.sun.phase.icon} {formatHour(env.hour)} <span className="font-normal text-slate-500">{env.sun.phase.label}</span>
+              {env.sun.phase.icon} {env.clock} <span className="font-normal text-slate-500">{env.sun.phase.label}</span>
             </span>
             <LightBadge env={env} />
           </div>

@@ -18,6 +18,7 @@ import { RenderFallback } from '../render/RenderFallback';
 import { CaptureBridge } from './CaptureBridge';
 import { ContactShadows } from './ContactShadows';
 import { FLOOR_Y, M } from './coords';
+import { DayDriver } from './DayDriver';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { OVERVIEW_FOV } from './insideCamera';
@@ -45,10 +46,14 @@ import { WallFrames3D } from './WallFrames3D';
 
 const loadStudio = () => lazy(loadRenderStudio);
 
-/** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
-const MAX_DPR: Record<Quality, { touch: number; desktop: number }> = {
-  high: { touch: 1.5, desktop: 2 },
-  standard: { touch: 1.25, desktop: 1.25 },
+/** 화면 해상도 배율 상한. 고화질은 화면 배율 그대로(최대 2배) 고정해, 채광을 재생하는 동안에도 낮추지 않음 */
+const MAX_DPR: Record<Quality, number> = { high: 2, standard: 1.25 };
+/** 화면이 큰 태블릿의 픽셀 수 상한 (그래픽 메모리·발열 보호) */
+const TOUCH_PIXELS = 2_600_000;
+/** 햇빛 그림자 맵 한 변의 칸 수 */
+const SHADOW_SIZE: Record<Quality, { touch: number; desktop: number }> = {
+  high: { touch: 2048, desktop: 4096 },
+  standard: { touch: 1024, desktop: 1024 },
 };
 const QUALITY_LABEL: Record<Quality, string> = { high: '고화질', standard: '표준' };
 
@@ -76,9 +81,12 @@ function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room
   );
 }
 
-/** 시간대에 따라 바뀌는 배경 그라데이션 (캔버스는 투명) */
+/** 시간대에 따라 바뀌는 배경 그라데이션 (캔버스는 투명). 방에 가려 안 보이는 실내뷰에서는 다시 칠하지 않음 */
 function SkyBackdrop() {
-  const hour = useLayoutStore((s) => s.hour);
+  const inside = useUiStore((s) => s.inside);
+  const last = useRef(14);
+  const hour = useLayoutStore((s) => (inside ? last.current : s.hour));
+  last.current = hour;
   const facing = useLayoutStore((s) => s.facing);
   const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
   return (
@@ -180,7 +188,9 @@ export function Scene3D() {
   // 셰이더 준비가 끝난 화질. 준비 중에는 렌더를 멈춰 첫 화면은 배경만, 화질 전환 때는 직전 화면을 그대로 보여 줌
   const [compiled, setCompiled] = useState<Quality | null>(null);
   const preparing = compiled !== quality;
-  const maxDpr = MAX_DPR[compiled ?? quality][useTouchDevice() ? 'touch' : 'desktop'];
+  const touch = useTouchDevice();
+  const shown = compiled ?? quality;
+  const maxDpr = touch ? Math.max(1, Math.min(MAX_DPR[shown], Math.sqrt(TOUCH_PIXELS / (window.screen.width * window.screen.height)))) : MAX_DPR[shown];
   // 로딩 화면에 알림: 3D 를 쓸 수 없는 기기면 안내를 볼 수 있게 끝난 것으로
   useEffect(() => {
     if (!preparing || broken) useBootStore.setState({ scene: 'ready' });
@@ -256,7 +266,7 @@ export function Scene3D() {
             dpr={[1, maxDpr]}
             // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
             // 노출(toneMappingExposure)은 시간대마다 달라 SceneLighting 에서 설정. shadows="soft" = PCFSoftShadowMap
-            gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
+            gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
             camera={{ position: OVERVIEWS.persp.position, fov: OVERVIEW_FOV, near: 0.1, far: 100 }}
             onCreated={({ gl, camera, raycaster }) => {
               if (useBootStore.getState().scene === 'waiting') useBootStore.setState({ scene: 'mounted' });
@@ -292,9 +302,10 @@ export function Scene3D() {
                 }
               }}
             />
+            <DayDriver />
             <MarkWarmup />
             <group position={[0, FLOOR_Y, 0]}>
-              <SceneLighting />
+              <SceneLighting shadowSize={SHADOW_SIZE[quality][touch ? 'touch' : 'desktop']} />
               <RoomShell
                 room={room}
                 openings={openings}

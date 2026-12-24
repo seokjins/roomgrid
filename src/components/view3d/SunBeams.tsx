@@ -1,10 +1,10 @@
-import { useEffect, useMemo } from 'react';
-import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3 } from 'three';
-import { computeSun, sunHitsWall, type SunState } from '../../lib/sun';
+import { useEffect, useMemo, useRef } from 'react';
+import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3, type Mesh } from 'three';
+import { sunHitsWall } from '../../lib/sun';
 import { clearWindow } from '../../lib/treatments';
-import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
+import { useDaylight } from './daylight';
 import { useLook, useLookStore } from './look';
 import { DecorLayer } from './parts';
 
@@ -13,6 +13,7 @@ import { DecorLayer } from './parts';
  * 창 사각형을 햇빛 방향으로 밀어낸 기둥과 시선이 겹치는 길이를 픽셀마다 계산해 농도로 쓴다.
  * → 창의 위치·크기·태양 각도가 바뀌면 그대로 따라가고, 옆에서 보면 옅게·따라 보면 짙게 보인다.
  * 실내뷰에서는 빛을 더하기만 하는(Additive) 아주 옅은 먼지 광선으로, 낮(08~17시)에만 보인다.
+ * 해가 드는 창을 바라볼 때만 살짝 보이고, 햇살이 닿은 바닥·가구를 내려다볼 때는 사라져 그 대비를 가리지 않는다.
  */
 
 /** 단위 기둥: x·y 는 창 가로·세로(-1~1), z 는 빛이 나아간 거리(0~1) */
@@ -35,6 +36,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform mat4 projectionMatrix;
 uniform mat4 modelViewMatrix;
+uniform mat3 uFromBeam;
 uniform mat3 uToBeam;   // 방 좌표 → (창 가로, 창 세로, 빛이 나아간 거리)
 uniform vec3 uCenter;   // 창 중심
 uniform vec2 uHalf;     // 창 반폭·반높이
@@ -83,7 +85,9 @@ void main() {
   float fine = 0.5 + 0.5 * sin(across * 21.0 + 2.2);
   float shaft = smoothstep(0.02, 0.14, abs(across)) * (0.16 + 1.3 * wide * wide * (0.5 + 0.5 * fine));
   float dust = 0.86 + 0.14 * sin(mid.z * 3.1 + across * 4.0) * sin(mid.z * 1.3 - mid.y * 5.0);
-  alpha *= mix(1.0, shaft * dust, uShafts);
+  // 먼지는 해 쪽을 볼 때 빛나고, 아래를 내려다보면 뿌연 막이 되므로 걷어 냄
+  float glint = mix(0.2, 1.0, smoothstep(-0.1, 0.85, -dot(rd, normalize(uFromBeam[2])))) * smoothstep(-0.42, -0.06, rd.y);
+  alpha *= mix(1.0, shaft * dust * glint, uShafts);
   gl_FragColor = vec4(uColor, alpha);
   #include <colorspace_fragment>
 
@@ -94,7 +98,7 @@ void main() {
 }`;
 
 /** 실내뷰 광선의 세기: 안개처럼 뿌옇게 뜨지 않을 만큼만 [기본 렌더, 후처리] */
-const DUST = [0.1, 0.2];
+const DUST = [0.06, 0.11];
 /** 실내뷰에서 광선이 보이는 시간. 양 끝 30분은 서서히 */
 const DUST_HOURS = [8, 17];
 const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0]) * 2 + 0.2, (DUST_HOURS[1] - hour) * 2 + 0.2));
@@ -102,9 +106,10 @@ const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0
 /** 후처리 버퍼에서는 빛을 실제 밝기로 더해 어두운 가구가 훨씬 뿌옇게 보이므로 빔을 옅게 */
 const FX_STRENGTH = 0.3;
 
-function Beam({ win, room, sun, hour }: { win: WindowOpening; room: Room; sun: SunState; hour: number }) {
+function Beam({ win, room }: { win: WindowOpening; room: Room }) {
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
+  const mesh = useRef<Mesh>(null);
   const mat = useMemo(
     () =>
       new ShaderMaterial({
@@ -131,42 +136,48 @@ function Beam({ win, room, sun, hour }: { win: WindowOpening; room: Room; sun: S
   );
   useEffect(() => () => mat.dispose(), [mat]);
 
-  const W = M(room.width);
-  const D = M(room.depth);
-  const H = M(room.wallHeight);
+  const shape = useMemo(() => {
+    const t = wallTransform(win.wall, room);
+    const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
+    const along = new Vector3(Math.cos(t.rotationY), 0, -Math.sin(t.rotationY));
+    const inward = new Vector3(Math.sin(t.rotationY), 0, Math.cos(t.rotationY));
+    const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
+    center.y = M(win.sillHeight + win.height / 2);
+    // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
+    return { along, inward, center, halfW: M(win.width) / 2 - 0.05, halfH: M(win.height) / 2 - 0.05 };
+  }, [win, room]);
 
-  const t = wallTransform(win.wall, room);
-  const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
-  const along = new Vector3(Math.cos(t.rotationY), 0, -Math.sin(t.rotationY));
-  const inward = new Vector3(Math.sin(t.rotationY), 0, Math.cos(t.rotationY));
-  const travel = new Vector3(...sun.direction).negate();
-  // 창에 비스듬히 스칠수록 들어오는 빛이 줄어듦
-  const facing = Math.max(0, travel.dot(inward));
-
-  const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
-  center.y = M(win.sillHeight + win.height / 2);
-  // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
-  const halfW = M(win.width) / 2 - 0.05;
-  const halfH = M(win.height) / 2 - 0.05;
-
-  const u = mat.uniforms;
-  u.uCenter.value.copy(center);
-  u.uHalf.value = [halfW, halfH];
-  u.uReach.value = beamReach(center, along.clone().multiplyScalar(halfW), halfH, travel, W, H, D);
-  // P = 중심 + a·가로 + b·세로 + s·빛방향, 그리고 이를 (a, b, s) 로 푸는 행렬
-  u.uFromBeam.value.set(along.x, 0, travel.x, along.y, 1, travel.y, along.z, 0, travel.z);
-  u.uToBeam.value.copy(u.uFromBeam.value).invert();
-  u.uRoomMin.value.set(-W / 2, 0, -D / 2);
-  u.uRoomMax.value.set(W / 2, H, D / 2);
-  // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
-  u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
-  const sunny = Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
-  u.uStrength.value = sunny * (inside ? DUST[fx ? 1 : 0] * dustLevel(hour) : 0.7 * (fx ? FX_STRENGTH : 1));
-  u.uShafts.value = inside ? 1 : 0;
-  mat.blending = inside ? AdditiveBlending : NormalBlending;
+  useDaylight(
+    ({ sun, hour }) => {
+      const { along, inward, center, halfW, halfH } = shape;
+      const [W, D, H] = [M(room.width), M(room.depth), M(room.wallHeight)];
+      const travel = new Vector3(...sun.direction).negate();
+      // 창에 비스듬히 스칠수록 들어오는 빛이 줄어듦
+      const facing = sunHitsWall(sun, win.wall) ? Math.max(0, travel.dot(inward)) : 0;
+      const sunny = Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
+      const strength = sunny * (inside ? DUST[fx ? 1 : 0] * dustLevel(hour) : 0.7 * (fx ? FX_STRENGTH : 1));
+      if (mesh.current) mesh.current.visible = strength > 0.001;
+      if (strength <= 0.001) return;
+      const u = mat.uniforms;
+      u.uCenter.value.copy(center);
+      u.uHalf.value = [halfW, halfH];
+      u.uReach.value = beamReach(center, along.clone().multiplyScalar(halfW), halfH, travel, W, H, D);
+      // P = 중심 + a·가로 + b·세로 + s·빛방향, 그리고 이를 (a, b, s) 로 푸는 행렬
+      u.uFromBeam.value.set(along.x, 0, travel.x, along.y, 1, travel.y, along.z, 0, travel.z);
+      u.uToBeam.value.copy(u.uFromBeam.value).invert();
+      u.uRoomMin.value.set(-W / 2, 0, -D / 2);
+      u.uRoomMax.value.set(W / 2, H, D / 2);
+      // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
+      u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
+      u.uStrength.value = strength;
+      u.uShafts.value = inside ? 1 : 0;
+      mat.blending = inside ? AdditiveBlending : NormalBlending;
+    },
+    [shape, room, win, inside, fx, mat],
+  );
 
   // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
-  return <mesh visible={u.uStrength.value > 0.001} geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
+  return <mesh ref={mesh} geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
 }
 
 /** 창 네 모서리에서 출발한 햇빛이 방(바닥·벽)을 벗어날 때까지 가장 멀리 가는 거리 (m) */
@@ -177,16 +188,12 @@ function beamReach(center: Vector3, side: Vector3, halfH: number, travel: Vector
 }
 
 export function SunBeams({ room, openings }: { room: Room; openings: Opening[] }) {
-  const hour = useLayoutStore((s) => s.hour);
-  const facing = useLayoutStore((s) => s.facing);
-  const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
-  const windows = openings.filter((o): o is WindowOpening => o.kind === 'window' && sunHitsWall(sun, o.wall));
-  if (windows.length === 0) return null;
+  // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
+  const windows = useMemo(() => openings.filter((o): o is WindowOpening => o.kind === 'window').map(clearWindow), [openings]);
   return (
     <DecorLayer>
       {windows.map((w) => (
-        // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
-        <Beam key={w.id} win={clearWindow(w)} room={room} sun={sun} hour={hour} />
+        <Beam key={w.id} win={w} room={room} />
       ))}
     </DecorLayer>
   );

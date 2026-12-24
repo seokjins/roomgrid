@@ -241,7 +241,7 @@ function LightSection({ ceiling, colors, wide }: { ceiling: boolean; colors: Lig
         {ceiling && <PowerPicker />}
         {colors.length > 0 && <LightColorPicker items={colors} />}
       </div>
-      {ceiling && <p className="px-0.5 text-[11px] text-slate-400">자동은 18시~06시에 켜져요.</p>}
+      {ceiling && <p className="px-0.5 text-[11px] text-slate-400">자동은 19시~06시에 켜져요.</p>}
     </section>
   );
 }

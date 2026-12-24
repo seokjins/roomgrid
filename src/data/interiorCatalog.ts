@@ -269,7 +269,7 @@ export const CEILING_LIGHTS: ChoiceOption<CeilingLightType>[] = [
 ];
 
 export const LIGHT_POWERS: ChoiceOption<LightPower>[] = [
-  { id: 'auto', label: '자동', short: '자동', description: '18시~06시에 자동 점등' },
+  { id: 'auto', label: '자동', short: '자동', description: '19시~06시에 자동 점등' },
   { id: 'on', label: '켜기', short: '켜기', description: '낮에도 항상 켜기' },
   { id: 'off', label: '끄기', short: '끄기', description: '밤에도 끄기' },
 ];

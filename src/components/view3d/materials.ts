@@ -177,12 +177,10 @@ export const leafMat = (color: string) => sheetMat('leaf', color, 0.55);
 export const lampConeMat = (color: string) => sheetMat('cone', color, 0.35, 0.6);
 
 /**
- * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리.
- * 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함.
+ * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리. 반사의 세기는 시간에 따라 바뀌므로 창(WindowUnit)이 직접 정함.
  * soft = 후처리 없이 그리는 실내뷰: 반사가 이미 화면 밝기로 바뀐 색 위에 더해져 하늘이 하얗게 날아가므로 아주 옅게
  */
-export const glassMat = (night = false, soft = false) =>
-  memo(`glass-${night ? 'night' : 'day'}${soft ? '-soft' : ''}`, () => clearGlass('#10202c', soft ? 0.07 : night ? 0.17 : 1, 0.1));
+export const windowGlassMat = (soft: boolean) => memo(`glass-window${soft ? '-soft' : ''}`, () => clearGlass('#10202c', soft ? 0.07 : 1, 0.1));
 
 /** 액자 앞 유리: 색 없이, 그림이 묻히지 않을 만큼 옅고 부드러운 반사만 */
 export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0.045, 0.02, 0.1));

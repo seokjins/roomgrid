@@ -19,16 +19,24 @@ export const RECESS = 0.034;
 export const LINE_W = 0.036;
 export const LINE_RECESS = 0.007;
 
+/** 해 질 무렵 from 시부터 to 시까지 서서히 밝아짐 (0~1) */
+function dusk(hour: number, from: number, to: number): number {
+  if (hour < 6) return 1;
+  const t = clamp((hour - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * 천장 조명이 켜진 정도 (0 = 꺼짐, 1 = 다 켜짐).
- * 자동은 18시~06시 점등: 17:45 부터 은은하게 밝아져 18시 무렵 켜지고, 해가 뜨는 06시에 꺼진다.
+ * 자동은 19시~06시 점등: 해가 넘어가는 18:30 부터 은은하게 밝아져 19:36 이면 다 켜지고, 해가 뜨는 06시에 꺼진다.
  */
 export function ceilingLevel(power: LightPower, hour: number): number {
   if (power !== 'auto') return power === 'on' ? 1 : 0;
-  if (hour < 6) return 1;
-  const t = clamp((hour - 17.75) / 0.4, 0, 1);
-  return t * t * (3 - 2 * t);
+  return dusk(hour, 18.5, 19.6);
 }
+
+/** 장스탠드·탁상 조명이 켜진 정도. 천장등보다 조금 먼저 켜져 노을에서 밤으로 이어 줌 */
+export const lampLevel = (on: boolean, hour: number): number => (on ? 1 : dusk(hour, 18.3, 19.3));
 
 /** 간접등 홈(커튼박스)을 두는 벽: 창이 있는 벽, 창이 없으면 문이 없는 가장 긴 벽 */
 export function coveWalls(room: Room, openings: Opening[]): Wall[] {

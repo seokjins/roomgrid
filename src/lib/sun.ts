@@ -58,31 +58,65 @@ export const mainWindowFacing = (openings: Opening[], facing: Facing): Facing =>
 /** 3D 방 좌표계(+x = 오른쪽 벽, +z = 아래쪽 벽)에서 벽 바깥 방향 */
 const WALL_OUT: Record<Wall, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 
-/** 해가 떠 있고 이 벽 바깥쪽 하늘에 있어 이 벽의 창으로 직사광이 들어올 수 있는지 */
-export function sunHitsWall(sun: SunState, wall: Wall): boolean {
-  if (sun.sunIntensity <= 0) return false;
+/** 해가 이 벽을 비추는 각도: 1 = 정면, 0 = 벽과 나란함, 음수 = 벽 뒤쪽 (평면에서 본 각도의 코사인) */
+export function sunOnWall(sun: Pick<SunState, 'direction'>, wall: Wall): number {
   const [dx, , dz] = sun.direction;
-  const h = Math.hypot(dx, dz) || 1;
   const [ox, oz] = WALL_OUT[wall];
-  return (dx * ox + dz * oz) / h > 0.05;
+  return (dx * ox + dz * oz) / (Math.hypot(dx, dz) || 1);
+}
+
+/** 이보다 비스듬한 햇살은 창 두께에 가려 방에 들지 않음 */
+export const MIN_INCIDENCE = 0.05;
+
+/** 해가 떠 있고 이 벽 바깥쪽 하늘에 있어 이 벽의 창으로 직사광이 들어올 수 있는지 */
+export const sunHitsWall = (sun: SunState, wall: Wall): boolean => sun.sunIntensity > 0 && sunOnWall(sun, wall) > MIN_INCIDENCE;
+
+/**
+ * 시간대별 햇빛 색온도 (K).
+ * 아침: 상쾌한 웜 화이트 → 한낮: 투명한 중성 백색 → 골든아워·노을: 앰버와 골드.
+ */
+const SUN_KELVIN: [number, number][] = [
+  [6, 4800],
+  [9, 5200],
+  [10, 5600],
+  [12.5, 6000],
+  [15, 5600],
+  [16, 3800],
+  [17.5, 3500],
+  [19, 3200],
+];
+
+/** 색온도 → 색 (흑체 복사 근사식, 6600K 아래) */
+function kelvin(k: number): string {
+  const t = k / 100;
+  const g = 99.4708 * Math.log(t) - 161.1196;
+  const b = 138.5177 * Math.log(t - 10) - 305.0448;
+  return `#${new Color(`rgb(255, ${Math.round(g)}, ${Math.round(b)})`).getHexString()}`;
+}
+
+function sunKelvin(h: number): number {
+  const i = Math.max(1, SUN_KELVIN.findIndex(([at]) => at > h));
+  const [[h0, k0], [h1, k1]] = h >= SUNSET ? SUN_KELVIN.slice(-2) : SUN_KELVIN.slice(i - 1, i + 1);
+  return k0 + (k1 - k0) * Math.min(1, (h - h0) / (h1 - h0));
 }
 
 /**
- * 시간대별 조명 키프레임 (사이 시간은 선형 보간).
- * 이른 아침: 낮은 금빛 햇살 → 오전·한낮: 중성 백색 → 오후·노을: 골든아워 → 밤: 태양 소등, 창밖 딥 네이비.
+ * 시간대별 조명 키프레임 (사이 시간은 선형 보간). 햇빛 색은 위의 색온도 표를 따름.
+ * 낮: 창가에 시원한 하늘빛 → 노을: 따뜻한 하늘 → 해가 진 직후: 푸른 여명이 잠깐 남음 → 밤: 창밖 딥 네이비.
  * exp 는 톤매핑 노출: 해가 강한 한낮은 낮추고, 어두운 시간에는 눈이 적응하듯 조금 올린다.
  */
 const KEYS = [
-  { h: 6, sun: '#ffa56b', sunI: 1.8, sky: '#ffd9c4', ground: '#3a2c20', hemiI: 0.37, ambI: 0.19, envI: 0.17, winI: 1.6, exp: 1.26, bgTop: '#f3cdb8', bgBottom: '#fbeee6' },
-  { h: 7.5, sun: '#ffc78c', sunI: 3.6, sky: '#ffe9d6', ground: '#3f3226', hemiI: 0.50, ambI: 0.23, envI: 0.23, winI: 3.2, exp: 1.20, bgTop: '#f1dccb', bgBottom: '#fbf4ec' },
-  { h: 9.5, sun: '#ffecd2', sunI: 4.2, sky: '#e4efff', ground: '#443a2e', hemiI: 0.58, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#d3e4f8', bgBottom: '#f3f8fd' },
-  { h: 12.5, sun: '#fff6ea', sunI: 4.4, sky: '#e8f4fd', ground: '#473d31', hemiI: 0.63, ambI: 0.30, envI: 0.29, winI: 5.6, exp: 1.10, bgTop: '#dde9f5', bgBottom: '#f7f9fb' },
-  { h: 15.5, sun: '#ffdca6', sunI: 4.3, sky: '#f4efe6', ground: '#46392b', hemiI: 0.57, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#eee2d2', bgBottom: '#faf6f0' },
-  { h: 17.3, sun: '#ffa64f', sunI: 4.4, sky: '#ffd9ae', ground: '#40301f', hemiI: 0.43, ambI: 0.21, envI: 0.20, winI: 3.8, exp: 1.20, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
-  { h: 18.6, sun: '#ff7838', sunI: 2.8, sky: '#e9a07c', ground: '#35261b', hemiI: 0.30, ambI: 0.15, envI: 0.13, winI: 1.8, exp: 1.26, bgTop: '#c9868a', bgBottom: '#efc2a8' },
-  { h: 19, sun: '#ff6a3d', sunI: 0, sky: '#4a4f86', ground: '#1c1712', hemiI: 0.16, ambI: 0.049, envI: 0.2, winI: 0, exp: 1.22, bgTop: '#1b2250', bgBottom: '#3c447a' },
-  { h: 20.5, sun: '#1e293b', sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.17, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
-  { h: 24, sun: '#0f172a', sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
+  { h: 6, sunI: 1.8, sky: '#ffd9c4', ground: '#3a2c20', hemiI: 0.37, ambI: 0.19, envI: 0.17, winI: 1.6, exp: 1.26, bgTop: '#f3cdb8', bgBottom: '#fbeee6' },
+  { h: 7.5, sunI: 3.6, sky: '#fbe9da', ground: '#3f3226', hemiI: 0.50, ambI: 0.23, envI: 0.23, winI: 3.2, exp: 1.20, bgTop: '#f1dccb', bgBottom: '#fbf4ec' },
+  { h: 9.5, sunI: 4.2, sky: '#e2edff', ground: '#443a2e', hemiI: 0.58, ambI: 0.28, envI: 0.26, winI: 5, exp: 1.14, bgTop: '#d3e4f8', bgBottom: '#f3f8fd' },
+  { h: 12.5, sunI: 4.5, sky: '#e5f1fd', ground: '#473d31', hemiI: 0.63, ambI: 0.30, envI: 0.29, winI: 5.6, exp: 1.10, bgTop: '#dde9f5', bgBottom: '#f7f9fb' },
+  { h: 15, sunI: 4.4, sky: '#edf0f5', ground: '#46392c', hemiI: 0.58, ambI: 0.28, envI: 0.27, winI: 5.1, exp: 1.13, bgTop: '#eae5da', bgBottom: '#f9f7f2' },
+  { h: 17.3, sunI: 4.4, sky: '#ffd9ae', ground: '#40301f', hemiI: 0.43, ambI: 0.21, envI: 0.20, winI: 3.8, exp: 1.20, bgTop: '#f2c08f', bgBottom: '#fbe7d2' },
+  { h: 18.6, sunI: 2.8, sky: '#e9a07c', ground: '#35261b', hemiI: 0.30, ambI: 0.15, envI: 0.13, winI: 1.8, exp: 1.26, bgTop: '#c9868a', bgBottom: '#efc2a8' },
+  { h: 19, sunI: 0, sky: '#5a5f96', ground: '#1c1712', hemiI: 0.19, ambI: 0.07, envI: 0.19, winI: 1.1, exp: 1.25, bgTop: '#1b2250', bgBottom: '#3c447a' },
+  { h: 19.7, sunI: 0, sky: '#2f3d6e', ground: '#19140f', hemiI: 0.13, ambI: 0.042, envI: 0.185, winI: 0.25, exp: 1.25, bgTop: '#121939', bgBottom: '#2b3565' },
+  { h: 20.5, sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.17, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
+  { h: 24, sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
 ];
 
 const mix = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
@@ -162,7 +196,7 @@ export function computeSun(hour: number, facing: Facing): SunState {
     elevation,
     azimuth,
     direction,
-    sunColor: mix(a.sun, b.sun, k),
+    sunColor: kelvin(sunKelvin(h)),
     sunIntensity: isDay ? lerp(a.sunI, b.sunI, k) : 0,
     sky: mix(a.sky, b.sky, k),
     ground: mix(a.ground, b.ground, k),

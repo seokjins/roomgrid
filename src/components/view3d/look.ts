@@ -1,4 +1,4 @@
-import type { Camera, Object3D, WebGLRenderer } from 'three';
+import type { Camera, Object3D, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { create } from 'zustand';
 import { useUiStore } from '../../store/uiStore';
 
@@ -32,10 +32,19 @@ export function useEntered(): boolean {
   return entered;
 }
 
+export interface DrawOptions {
+  /** 가장자리를 매끈하게 다듬음(MSAA). 카메라가 움직이는 동안 느린 기기에서만 끔 */
+  smooth?: boolean;
+  /** 카메라와 가구가 그대로라 접촉 음영을 다시 계산하지 않아도 됨 */
+  keepShade?: boolean;
+}
+
 /** 후처리로 화면 한 장을 그리는 방법 */
 export interface Pipeline {
-  /** sharp: 가장자리까지 매끈하게 (멈춘 화면·사진). 움직이는 동안에는 false 로 가볍게 */
-  render: (sharp: boolean) => void;
+  /** 방을 새로 그려 화면까지 */
+  render: (options: DrawOptions) => void;
+  /** 이미 그려 둔 방 그림에 접촉 음영·빛 번짐·톤만 입혀 화면에 냄 */
+  finish: (picture: WebGLRenderTarget) => void;
   /** 그리다가 오류가 났을 때 */
   fail: (error: unknown) => void;
 }
@@ -46,21 +55,28 @@ export function setPipeline(p: Pipeline | null) {
   pipeline = p;
 }
 
-/** 화면 한 장 그리기: 후처리가 켜져 있으면 후처리로, 꺼져 있거나 오류가 나면 기본 렌더러로 (화면이 비지 않게) */
-export function drawFrame(gl: WebGLRenderer, scene: Object3D, camera: Camera, sharp = true) {
-  if (pipeline) {
-    try {
-      pipeline.render(sharp);
-      return;
-    } catch (e) {
-      const broken = pipeline;
-      pipeline = null;
-      gl.setRenderTarget(null);
-      broken.fail(e);
-    }
+/** 후처리로 그려 보고, 오류가 나면 후처리를 끔. 그렸으면 true */
+function attempt(gl: WebGLRenderer, draw: (p: Pipeline) => void): boolean {
+  const p = pipeline;
+  if (!p) return false;
+  try {
+    draw(p);
+    return true;
+  } catch (e) {
+    pipeline = null;
+    gl.setRenderTarget(null);
+    p.fail(e);
+    return false;
   }
-  gl.render(scene, camera);
 }
+
+/** 화면 한 장 그리기: 후처리가 켜져 있으면 후처리로, 꺼져 있거나 오류가 나면 기본 렌더러로 (화면이 비지 않게) */
+export function drawFrame(gl: WebGLRenderer, scene: Object3D, camera: Camera, options: DrawOptions = {}) {
+  if (!attempt(gl, (p) => p.render(options))) gl.render(scene, camera);
+}
+
+/** 미리 그려 둔 방 그림을 마무리해 화면에 냄. 후처리가 꺼졌으면 false */
+export const finishFrame = (gl: WebGLRenderer, picture: WebGLRenderTarget) => attempt(gl, (p) => p.finish(picture));
 
 let movedAt = -Infinity;
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Source, type Texture } from 'three';
+import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type Source, type Texture } from 'three';
 import { CPU_CANVAS, anisoNoise, fbm, fieldFromContext, grayCanvas, normalCanvas, type Field } from './relief';
 
 /**
@@ -672,6 +672,9 @@ function mipChain(canvas: HTMLCanvasElement): HTMLCanvasElement[] {
   return levels;
 }
 
+/** 비스듬히 누운 면(마루·천장·침대)의 무늬를 멀리까지 또렷하게. 기기가 낼 수 있는 값이 더 작으면 three.js 가 거기에 맞춤 */
+const ANISOTROPY = 16;
+
 /** 캔버스 → Three.js 텍스처 (반복 설정 포함). 같은 캔버스를 쓰는 텍스처는 GPU 메모리를 함께 씀 */
 export function canvasTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, rotation = 0, srgb = true): CanvasTexture {
   const t = new CanvasTexture(canvas);
@@ -685,7 +688,9 @@ export function canvasTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 
   t.repeat.set(repeatX, repeatY);
   t.rotation = rotation;
   if (srgb) t.colorSpace = SRGBColorSpace;
-  t.anisotropy = 8;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.anisotropy = ANISOTROPY;
   return t;
 }
 
@@ -703,14 +708,11 @@ export interface PbrMaps {
 export function createPbrMaps(s: TextureSpec, repeatX = 1 / s.tileW, repeatY = 1 / s.tileH, rotation = 0): PbrMaps {
   const relief = s.relief?.();
   if (!relief) throw new Error(`relief map missing: ${s.key}`);
-  const maps = {
+  return {
     map: canvasTexture(s.canvas, repeatX, repeatY, rotation),
     normalMap: canvasTexture(relief.normal, repeatX, repeatY, rotation, false),
     roughnessMap: canvasTexture(relief.rough, repeatX, repeatY, rotation, false),
   };
-  // 비스듬한 면의 선명도는 색 맵이 좌우하므로, 요철·광택 맵은 표본 수를 줄여 GPU 부담을 던다
-  maps.normalMap.anisotropy = maps.roughnessMap.anisotropy = 2;
-  return maps;
 }
 
 export const disposePbrMaps = (m: PbrMaps) => {

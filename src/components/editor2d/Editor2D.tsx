@@ -125,7 +125,6 @@ export function Editor2D() {
   const moveWallFrame = useLayoutStore((s) => s.moveWallFrame);
   const nudgeFurniture = useLayoutStore((s) => s.nudgeFurniture);
   const facing = useLayoutStore((s) => s.facing);
-  const hour = useLayoutStore((s) => s.hour);
   const floor = useLayoutStore((s) => planFloorTint(floorShownColor(s.interior)));
   const { conflicts, conflictIds } = useConflicts();
   const coaching = useCoaching();
@@ -426,7 +425,7 @@ export function Editor2D() {
         />
       ))}
 
-      <SunOverlay room={room} openings={openings} facing={facing} hour={hour} unit={unit} />
+      <SunOverlay room={room} openings={openings} facing={facing} unit={unit} />
 
       {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
       {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
