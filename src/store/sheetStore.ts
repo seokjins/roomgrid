@@ -5,9 +5,10 @@ import { FLOOR_COLORS, WALL_COLORS, colorLabel } from '../lib/colors';
 import { getConflicts } from '../lib/diagnostics';
 import { WALL_PLAN_LABEL, treatmentOf } from '../lib/openings';
 import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
+import { loadAppIcon } from '../lib/appIcon';
 import { capturePlan } from '../lib/planCapture';
 import { roomArea } from '../lib/roomSize';
-import { CELL_H, CELL_W, composeSheet, dateStamp, downloadCanvas, type SheetInfo } from '../lib/sheet';
+import { CELL_H, CELL_W, composeSheet, dateStamp, downloadCanvas, labelArea, type SheetInfo } from '../lib/sheet';
 import { FACING_LABEL, computeSun, formatHour, mainWindowFacing } from '../lib/sun';
 import { getViewCapturer, nextFrames } from '../lib/viewCapture';
 import { useCloudStore } from './cloudStore';
@@ -16,8 +17,7 @@ import { useUiStore } from './uiStore';
 
 /** 3D 컷은 카드보다 1.5배 크게 렌더 후 축소 → 가장자리 계단 현상 감소 */
 const SUPERSAMPLE = 1.5;
-/** 카드 왼쪽 위 '01 2D 평면도' 라벨이 차지하는 자리 (px): 도면 치수선이 라벨에 가리지 않게 비워 둠 */
-const PLAN_LABEL_AREA = { w: 400, h: 84 };
+const PLAN_LABEL = { no: '01', title: '2D 평면도', caption: 'FLOOR PLAN' };
 /** 3D 장면이 붙기를 기다리는 최대 프레임 수 (60Hz 에서 약 10초) */
 const READY_FRAMES = 600;
 
@@ -105,7 +105,8 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
       if (prevSelected) layout.select(null);
       await nextFrames(2);
 
-      const plan = await capturePlan(CELL_W, CELL_H, PLAN_LABEL_AREA);
+      const icon = loadAppIcon();
+      const plan = await capturePlan(useLayoutStore.getState().room, { w: CELL_W, h: CELL_H }, labelArea(PLAN_LABEL));
       const w = Math.round(CELL_W * SUPERSAMPLE);
       const h = Math.round(CELL_H * SUPERSAMPLE);
       const [persp, top, corner] = await capture([
@@ -119,13 +120,14 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
       const backdrop = { top: sun.backgroundTop, bottom: sun.backgroundBottom };
       const sheet = composeSheet(
         [
-          { no: '01', title: '2D 평면도', caption: 'FLOOR PLAN', image: plan },
+          { ...PLAN_LABEL, image: plan },
           { no: '02', title: '3D 투시도', caption: 'PERSPECTIVE', image: persp, backdrop },
           { no: '03', title: '3D 탑뷰', caption: 'TOP VIEW', image: top, backdrop },
           // 천장까지 닫힌 실내뷰의 '코너 광각 1' 구도. 고른 조명·커튼이 그대로 담기고, 고화질이면 접촉 음영·빛 번짐까지 들어감
           { no: '04', title: '3D 실내뷰', caption: 'INTERIOR VIEW', image: corner, backdrop },
         ],
         buildInfo(),
+        await icon,
       );
       const filename = `roomgrid-sheet-${dateStamp()}.png`;
       await downloadCanvas(sheet, filename);

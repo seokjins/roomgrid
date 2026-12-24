@@ -105,6 +105,27 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return kept;
 }
 
+/** 카드 왼쪽 위 라벨의 자리와 높이 */
+const LABEL = { inset: 22, h: 50 };
+type CellLabel = Pick<SheetCell, 'no' | 'title' | 'caption'>;
+
+function labelWidths(ctx: CanvasRenderingContext2D, { no, title, caption }: CellLabel, font: string) {
+  const width = (style: string, text: string) => {
+    ctx.font = `${style} ${font}`;
+    return ctx.measureText(text).width;
+  };
+  const noW = width('800 24px', no);
+  const titleW = width('700 24px', title);
+  return { noW, titleW, pillW: 24 + noW + 12 + titleW + 14 + width('600 16px', caption) + 24 };
+}
+
+/** 카드 왼쪽 위 모서리에서 라벨까지 덮는 크기 (px). 도면의 치수선이 라벨에 가리지 않게 할 때 씀 */
+export function labelArea(label: CellLabel): { w: number; h: number } {
+  const ctx = document.createElement('canvas').getContext('2d');
+  const pillW = ctx ? labelWidths(ctx, label, fontStack()).pillW : 380;
+  return { w: LABEL.inset + pillW, h: LABEL.inset + LABEL.h };
+}
+
 function drawCell(ctx: CanvasRenderingContext2D, cell: SheetCell, x: number, y: number, font: string) {
   card(ctx, x, y, CELL_W, CELL_H);
   ctx.save();
@@ -129,23 +150,17 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: SheetCell, x: number, y: 
   ctx.restore();
 
   // 좌측 상단 라벨
-  ctx.font = `800 24px ${font}`;
-  const noW = ctx.measureText(cell.no).width;
-  ctx.font = `700 24px ${font}`;
-  const titleW = ctx.measureText(cell.title).width;
-  ctx.font = `600 16px ${font}`;
-  const capW = ctx.measureText(cell.caption).width;
-  const pillW = 24 + noW + 12 + titleW + 14 + capW + 24;
-  const px = x + 22;
-  const py = y + 22;
+  const { noW, titleW, pillW } = labelWidths(ctx, cell, font);
+  const px = x + LABEL.inset;
+  const py = y + LABEL.inset;
   ctx.save();
   ctx.shadowColor = 'rgba(15, 23, 42, 0.10)';
   ctx.shadowBlur = 12;
-  roundRect(ctx, px, py, pillW, 50, 25);
+  roundRect(ctx, px, py, pillW, LABEL.h, 25);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.fill();
   ctx.restore();
-  roundRect(ctx, px + 0.5, py + 0.5, pillW - 1, 49, 24.5);
+  roundRect(ctx, px + 0.5, py + 0.5, pillW - 1, LABEL.h - 1, 24.5);
   ctx.strokeStyle = C.border;
   ctx.lineWidth = 1;
   ctx.stroke();
@@ -165,8 +180,24 @@ function drawCell(ctx: CanvasRenderingContext2D, cell: SheetCell, x: number, y: 
   ctx.fillText(cell.caption, tx, py + 27);
 }
 
-function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  roundRect(ctx, x, y, size, size, size * 0.24);
+/** 앱 아이콘을 상단 로고와 같은 둥근 모서리·테두리로. 아이콘을 받지 못했을 때만 도형 로고 */
+function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, icon: HTMLImageElement | null) {
+  const radius = size * 0.25;
+  if (icon) {
+    ctx.save();
+    roundRect(ctx, x, y, size, size, radius);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(icon, x, y, size, size);
+    ctx.restore();
+    roundRect(ctx, x - 0.75, y - 0.75, size + 1.5, size + 1.5, radius + 0.75);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    return;
+  }
+  roundRect(ctx, x, y, size, size, radius);
   ctx.fillStyle = C.indigo;
   ctx.fill();
   const pad = size * 0.19;
@@ -182,13 +213,13 @@ function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   }
 }
 
-function drawHeader(ctx: CanvasRenderingContext2D, info: SheetInfo, font: string) {
+function drawHeader(ctx: CanvasRenderingContext2D, info: SheetInfo, font: string, icon: HTMLImageElement | null) {
   const x = PAD;
   const y = HEADER_Y;
   const w = SHEET_W - PAD * 2;
   card(ctx, x, y, w, HEADER_H, 26);
 
-  drawLogo(ctx, x + 36, y + 39, 72);
+  drawLogo(ctx, x + 36, y + 39, 72, icon);
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = C.ink;
   ctx.font = `800 48px ${font}`;
@@ -303,7 +334,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, info: SheetInfo, font: string
   }
 }
 
-export function composeSheet(cells: SheetCell[], info: SheetInfo): HTMLCanvasElement {
+export function composeSheet(cells: SheetCell[], info: SheetInfo, icon: HTMLImageElement | null): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = SHEET_W;
   canvas.height = SHEET_H;
@@ -313,7 +344,7 @@ export function composeSheet(cells: SheetCell[], info: SheetInfo): HTMLCanvasEle
 
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, SHEET_W, SHEET_H);
-  drawHeader(ctx, info, font);
+  drawHeader(ctx, info, font, icon);
   cells.slice(0, 4).forEach((cell, i) => {
     const cx = PAD + (i % 2) * (CELL_W + GAP);
     const cy = GRID_Y + Math.floor(i / 2) * (CELL_H + GAP);

@@ -1,3 +1,4 @@
+import { APP_ICON } from '../../lib/appIcon';
 import { setUrlLayoutId } from '../../lib/snapshot';
 import { useLayoutStore } from '../../store/layoutStore';
 import { CloudControls } from './CloudControls';
@@ -20,13 +21,8 @@ export function TopBar() {
   return (
     // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로
     <header className="slim pt-safe px-safe relative z-20 box-content flex h-14 max-md:h-[42px] max-md:[--touch:36px] shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white [--safe-pad:0.5rem] sm:gap-2 md:[--safe-pad:1.25rem] lg:gap-3">
-      <div className="flex shrink-0 items-center gap-2.5 max-[399px]:hidden sm:max-md:hidden">
-        <div className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg bg-indigo-600 p-1.5">
-          <span className="rounded-[2px] bg-white/90" />
-          <span className="rounded-[2px] bg-white/50" />
-          <span className="rounded-[2px] bg-white/50" />
-          <span className="rounded-[2px] bg-white/90" />
-        </div>
+      <div className="flex shrink-0 items-center gap-2.5 max-[359px]:hidden sm:max-md:hidden">
+        <img src={APP_ICON} width={32} height={32} alt="" draggable={false} className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm ring-1 ring-black/5" />
         <div className="hidden leading-tight lg:block">
           <h1 className="text-[15px] font-bold tracking-tight text-slate-900">RoomGrid</h1>
           <p className="text-[11px] text-slate-500 xl:max-[1399px]:hidden">자취방 · 기숙사 가구 배치 시뮬레이터</p>
