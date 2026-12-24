@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { ShowroomBar, ShowroomHeader, useShowroomDialog } from './components/showroom/Showroom';
+import { ShowroomButton } from './components/layout/ShowroomButton';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
 import { FrameInspector } from './components/editor2d/FrameInspector';
@@ -15,12 +17,13 @@ import { ViewToggle } from './components/layout/ViewToggle';
 import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
 import { EnvToolbar } from './components/view3d/EnvToolbar';
 import { Scene3D } from './components/view3d/Scene3D';
+import { showroomStore } from './data/showrooms';
 import { extractLayoutId } from './lib/snapshot';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { isSupabaseConfigured } from './lib/supabase';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useCloudStore } from './store/cloudStore';
-import { useLayoutStore } from './store/layoutStore';
+import { LayoutScope, useLayoutStore } from './store/layoutStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
 
 /** 화면 구성별 본문 그리드: 한쪽만 볼 때는 그 패널이 본문 높이를 꽉 채움 */
@@ -58,6 +61,9 @@ export default function App() {
   // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
   const windowFacing = useLayoutStore((s) => mainWindowFacing(s.openings, s.facing));
   const view = useUiStore((s) => s.view);
+  const showroom = useUiStore((s) => s.showroom);
+  const stage = useRef<HTMLElement>(null);
+  useShowroomDialog(stage);
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   // 폭 768px 이하: 접히는 [+ 가구 / 인테리어] 서랍 + 1줄 선택 편집 바 (그보다 넓은 화면은 기존 배치 그대로)
   const mobile = useIsMobile();
@@ -73,6 +79,7 @@ export default function App() {
       <div className="px-safe relative z-20 flex shrink-0 items-center gap-2 pt-1.5 [--safe-pad:0.75rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
+        <ShowroomButton />
         <InstallButton />
       </div>
 
@@ -118,18 +125,32 @@ export default function App() {
         </section>
 
         {/* 우측: 3D 실시간 투시도 + 방위·시간 시뮬레이션 */}
+        {/* 쇼룸을 열면 이 칸이 화면 전체로 커지고 같은 3D 화면에 쇼룸 배치를 그림 (3D 화면을 하나 더 만들지 않고, 내 방 배치는 그대로) */}
         <section
-          className={`min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
-            mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
-          } ${view === '2d' ? 'hidden' : 'flex'}`}
+          ref={stage}
+          {...(showroom && { role: 'dialog', 'aria-modal': true, 'aria-label': '스타일 쇼룸', tabIndex: -1 })}
+          className={
+            showroom
+              ? 'fixed inset-0 z-40 flex flex-col bg-white outline-none'
+              : `min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
+                  mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
+                } ${view === '2d' ? 'hidden' : 'flex'}`
+          }
         >
-          <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
-            <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
-            <EnvToolbar />
-          </div>
-          <div className="min-h-[300px] flex-1">
-            <Scene3D />
-          </div>
+          <LayoutScope.Provider value={showroom && showroomStore(showroom)}>
+            {showroom ? (
+              <ShowroomHeader id={showroom} />
+            ) : (
+              <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
+                <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
+                <EnvToolbar />
+              </div>
+            )}
+            <div className={showroom ? 'min-h-0 flex-1' : 'min-h-[300px] flex-1'}>
+              <Scene3D />
+            </div>
+            {showroom && <ShowroomBar key={showroom} />}
+          </LayoutScope.Provider>
         </section>
       </main>
 

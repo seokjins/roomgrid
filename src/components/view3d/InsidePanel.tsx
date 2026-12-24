@@ -110,6 +110,27 @@ interface Props {
   onSave: () => void;
 }
 
+/** 원탭 구도 4개 */
+export function PresetButtons({ preset, onPreset }: Pick<Props, 'preset' | 'onPreset'>) {
+  return (
+    <div role="group" aria-label="실내뷰 구도" className="grid grid-cols-4 gap-1">
+      {INSIDE_PRESETS.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          aria-pressed={preset === p.id}
+          onClick={() => onPreset(p.id)}
+          className={`touch-target whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition sm:text-xs ${
+            preset === p.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
+          }`}
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * 실내뷰 조작판: 원탭 구도 4개와 사진 저장은 늘 보이고,
  * [조명]·[창문]을 누르면 결과를 보면서 바꿀 수 있게 바로 위에 펼침. 좁은 화면에서는 화각 슬라이더도 접어 둠.
@@ -152,21 +173,7 @@ export function InsidePanel({ preset, onPreset, saving, onSave }: Props) {
             {tool === 'fov' && <FovSlider className="flex" />}
           </div>
         )}
-        <div role="group" aria-label="실내뷰 구도" className="grid grid-cols-4 gap-1">
-          {INSIDE_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={preset === p.id}
-              onClick={() => onPreset(p.id)}
-              className={`touch-target whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition sm:text-xs ${
-                preset === p.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <PresetButtons preset={preset} onPreset={onPreset} />
         <div className="flex items-center gap-1">
           <FovSlider className="fov-inline" />
           {toggle('fov', `화각 ${fov}°`, `화각 조절 (지금 ${fov}도)`, 'fov-toggle')}

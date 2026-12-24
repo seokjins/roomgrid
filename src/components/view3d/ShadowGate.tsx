@@ -2,7 +2,7 @@ import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { DECOR_LAYER } from './parts';
 import { requestShadowUpdate, takeShadowUpdate } from './shadowUpdate';
-import { useLayoutStore } from '../../store/layoutStore';
+import { useLayoutSource } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 
 /**
@@ -12,6 +12,7 @@ import { useUiStore } from '../../store/uiStore';
 export function ShadowGate() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
+  const layout = useLayoutSource();
 
   useEffect(() => {
     const prevHook = scene.onBeforeRender;
@@ -21,7 +22,7 @@ export function ShadowGate() {
       // 접지 그림자를 굽는 보조 카메라는 장식 레이어(천장·창틀)를 못 보므로, 메인 카메라로 그릴 때만 갱신
       renderer.shadowMap.needsUpdate = camera.layers.isEnabled(DECOR_LAYER) && takeShadowUpdate();
     };
-    const offLayout = useLayoutStore.subscribe(() => requestShadowUpdate());
+    const offLayout = layout.subscribe(() => requestShadowUpdate());
     const offUi = useUiStore.subscribe(() => requestShadowUpdate());
     return () => {
       offLayout();
@@ -29,7 +30,7 @@ export function ShadowGate() {
       scene.onBeforeRender = prevHook;
       gl.shadowMap.autoUpdate = true;
     };
-  }, [gl, scene]);
+  }, [gl, scene, layout]);
 
   return null;
 }

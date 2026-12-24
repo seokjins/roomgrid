@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CategoryId } from '../data/furnitureCatalog';
+import type { ShowroomId } from '../data/showrooms';
 import { isTouchDevice } from '../hooks/useMediaQuery';
 
 /** 화면 구성: 2D만 · 2D+3D 분할 · 3D만 */
@@ -23,6 +24,11 @@ interface UiState {
   /** 실내뷰 화각 (저장하지 않음) */
   fov: number;
   setInside: (inside: boolean) => void;
+  /** 열려 있는 쇼룸 스타일. null 이면 내 방 (저장하지 않음) */
+  showroom: ShowroomId | null;
+  openShowroom: (id: ShowroomId) => void;
+  /** 내 방으로 돌아감. 3D 시점(전체뷰·실내뷰)은 쇼룸을 열기 전으로 */
+  closeShowroom: () => void;
   setFov: (fov: number) => void;
   /** 가구 팔레트에서 보고 있는 종류 (저장하지 않음) */
   paletteTab: CategoryId | 'all';
@@ -70,6 +76,9 @@ function savePrefs(s: Prefs) {
   }
 }
 
+/** 쇼룸을 열기 전에 실내뷰였는지 */
+let insideBefore = false;
+
 /** 기기별 화면 배치 설정 (레이아웃 데이터와 별개라 클라우드 저장·공유에 포함되지 않음) */
 export const useUiStore = create<UiState>()((set, get) => ({
   ...loadPrefs(),
@@ -77,6 +86,14 @@ export const useUiStore = create<UiState>()((set, get) => ({
   inside: false,
   fov: FOV.default,
   setInside: (inside) => set({ inside }),
+  showroom: null,
+  openShowroom: (showroom) => {
+    // 처음 열 때는 방 전체와 핀이 한눈에 보이는 전체뷰부터. 스타일을 바꿀 때는 보던 시점 그대로
+    if (get().showroom) return set({ showroom });
+    insideBefore = get().inside;
+    set({ showroom, inside: false });
+  },
+  closeShowroom: () => get().showroom && set({ showroom: null, inside: insideBefore }),
   setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
   paletteTab: 'all',
   setPaletteTab: (paletteTab) => set({ paletteTab }),

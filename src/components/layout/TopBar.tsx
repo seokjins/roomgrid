@@ -5,6 +5,7 @@ import { InstallButton } from './InstallButton';
 import { RoomSizeControl } from './RoomSizeControl';
 import { SheetButton } from './SheetButton';
 import { ShoppingButton } from './ShoppingButton';
+import { ShowroomButton } from './ShowroomButton';
 import { ViewToggle } from './ViewToggle';
 
 export function TopBar() {
@@ -47,6 +48,7 @@ export function TopBar() {
         <SheetButton />
         <ShoppingButton />
         <span className="hidden sm:contents">
+          <ShowroomButton />
           <InstallButton />
         </span>
         <button

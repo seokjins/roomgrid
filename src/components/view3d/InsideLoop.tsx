@@ -1,6 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { useLayoutStore } from '../../store/layoutStore';
+import { useLayoutSource } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { drawFrame, markMoved, useLookStore } from './look';
 
@@ -42,6 +42,7 @@ export function InsideLoop({ high }: { high: boolean }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
+  const layout = useLayoutSource();
   const loop = useRef({ view: new Float64Array(32), live: 0, moved: 0, sharp: false, drawn: 0, gaps: [] as number[], fast: 0, width: 0, height: 0 });
 
   // 배치·시간·화질·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
@@ -50,7 +51,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       loop.current.live = performance.now() + LIVE;
     };
     wake();
-    const off = [useLayoutStore.subscribe(wake), useUiStore.subscribe(wake), useLookStore.subscribe(wake)];
+    const off = [layout.subscribe(wake), useUiStore.subscribe(wake), useLookStore.subscribe(wake)];
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pageshow', wake);
     return () => {
@@ -58,7 +59,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
     };
-  }, []);
+  }, [layout]);
   useEffect(() => {
     loop.current.live = performance.now() + LIVE;
   }, [size, dpr, high, scene]);

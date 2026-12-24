@@ -18,13 +18,14 @@ import { FLOOR_Y, M } from './coords';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { OVERVIEW_FOV } from './insideCamera';
-import { InsidePanel, LookHint, LookSwitch } from './InsidePanel';
+import { InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { InsideLoop } from './InsideLoop';
 import { InteriorControls } from './InteriorControls';
 import { useLookStore } from './look';
 import { disposeSharedMaterials } from './materials';
-import { OVERVIEWS, OverviewControls, type OverviewMemory, type OverviewMode } from './OverviewControls';
+import { OVERVIEWS, OverviewControls, ShowroomOrbit, type OverviewMemory, type OverviewMode } from './OverviewControls';
 import { DECOR_LAYER, PICK_LAYER } from './parts';
+import { PinProjector, ShowroomPins, usePinBoard } from './ShowroomPins';
 import { PostStage } from './PostStage';
 import { RoomShell } from './RoomShell';
 import { SafeBoundary } from './SafeBoundary';
@@ -150,7 +151,8 @@ export function Scene3D() {
   const { conflictIds, doorBlocked } = useConflicts();
   const sheetBusy = useSheetStore((s) => s.busy);
   // [2D] 화면에서는 3D 패널이 숨겨지므로 렌더 루프를 멈춰 태블릿 배터리·발열 절약
-  const hidden = useUiStore((s) => s.view === '2d');
+  const showroom = useUiStore((s) => s.showroom);
+  const hidden = useUiStore((s) => s.view === '2d') && !showroom;
   const chosen = useUiStore((s) => s.quality);
   const setQuality = useUiStore((s) => s.setQuality);
   const { round, light, broken, lost, broke, retry, trust } = useRevive();
@@ -173,6 +175,12 @@ export function Scene3D() {
   const [roaming, setRoaming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [veil, cut] = useVeil();
+  const pins = usePinBoard();
+  // 내 방 ↔ 쇼룸, 다른 스타일로 옮기면 실내뷰는 첫 구도부터
+  useLayoutEffect(() => {
+    setRoaming(false);
+    setShot((s) => ({ preset: 'corner1', nonce: s.nonce + 1 }));
+  }, [showroom]);
   const frame = useRef<HTMLDivElement>(null);
   const roam = useCallback(() => setRoaming(true), []);
   const switchLook = (next: boolean) => {
@@ -181,6 +189,10 @@ export function Scene3D() {
       setRoaming(false);
       setInside(next);
     });
+  };
+  const pickShot = (preset: InsidePreset) => {
+    setRoaming(false);
+    setShot((s) => ({ preset, nonce: s.nonce + 1 }));
   };
   const savePhoto = async () => {
     const box = frame.current;
@@ -242,10 +254,11 @@ export function Scene3D() {
                 interior={interior}
                 selectedId={selectedId}
                 onSelect={select}
-                showGuides={!sheetBusy}
+                showGuides={!sheetBusy && !showroom}
               />
               <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
-              <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />
+              {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
+              {!showroom && <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />}
               {furniture.map((f) => (
                 <Furniture3D
                   key={f.id}
@@ -264,12 +277,15 @@ export function Scene3D() {
             <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
             {inside ? (
               <>
-                <InteriorControls room={room} openings={openings} furniture={furniture} request={shot} onCut={cut} onMove={roam} />
+                <InteriorControls key={showroom ?? 'mine'} room={room} openings={openings} furniture={furniture} request={shot} onCut={cut} onMove={roam} />
                 <InsideLoop high={quality === 'high'} />
               </>
+            ) : showroom ? (
+              <ShowroomOrbit key={showroom} room={room} />
             ) : (
               <OverviewControls mode={view.mode} nonce={view.nonce} width={room.width} depth={room.depth} memory={overview} />
             )}
+            {showroom && <PinProjector board={pins} />}
             <PostStage enabled={quality === 'high' && !preparing} />
             <ShaderWarmup variant={quality} onReady={setCompiled} />
             {!preparing && <IdleWarmup effects={quality === 'high'} />}
@@ -290,7 +306,7 @@ export function Scene3D() {
       <div className="absolute left-2 top-2 sm:left-3 sm:top-3">
         <LookSwitch inside={inside} onChange={switchLook} />
       </div>
-      {!inside && (
+      {!inside && !showroom && (
         <div className="absolute right-2 top-2 flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur sm:right-3 sm:top-3">
           {(Object.keys(OVERVIEWS) as OverviewMode[]).map((m) => (
             <button
@@ -309,15 +325,13 @@ export function Scene3D() {
       {inside ? (
         <>
           {!preparing && <LookHint roaming={roaming} />}
-          <InsidePanel
-            preset={roaming ? null : shot.preset}
-            onPreset={(preset) => {
-              setRoaming(false);
-              setShot((s) => ({ preset, nonce: s.nonce + 1 }));
-            }}
-            saving={saving}
-            onSave={() => void savePhoto()}
-          />
+          {showroom ? (
+            <div className="absolute inset-x-2 bottom-2 mx-auto max-w-lg rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur sm:bottom-3">
+              <PresetButtons preset={roaming ? null : shot.preset} onPreset={pickShot} />
+            </div>
+          ) : (
+            <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} />
+          )}
         </>
       ) : (
         <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur">
@@ -330,7 +344,7 @@ export function Scene3D() {
         role="radiogroup"
         aria-label="3D 화질"
         className={`absolute flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur ${
-          inside ? 'right-2 top-2 sm:right-3 sm:top-3' : 'bottom-3 right-3'
+          inside || showroom ? 'right-2 top-2 sm:right-3 sm:top-3' : 'bottom-3 right-3'
         }`}
       >
         {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
@@ -351,6 +365,8 @@ export function Scene3D() {
           </button>
         ))}
       </div>
+
+      {showroom && !preparing && !broken && <ShowroomPins key={showroom} board={pins} />}
 
       {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}
       {sheetBusy && (

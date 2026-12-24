@@ -26,11 +26,12 @@ export function aimInside(cam: PerspectiveCamera, pose: InsidePose, fov: number,
   cam.updateMatrixWorld();
 }
 
-/** 실내뷰에서 바꾼 렌즈 설정을 전체뷰 값으로 되돌림 (위치는 OrbitControls 가 정함) */
-export function releaseInside(cam: PerspectiveCamera) {
+/** 실내뷰에서 바꾼 렌즈 설정을 전체뷰 값으로 되돌림 (위치는 OrbitControls 가 정함). aspect = 지금 화면 비율: 화면 크기와 시점이 함께 바뀌면 실내뷰가 옛 비율을 남길 수 있음 */
+export function releaseInside(cam: PerspectiveCamera, aspect = cam.aspect) {
   cam.rotation.order = 'XYZ';
   cam.fov = OVERVIEW_FOV;
   cam.near = OVERVIEW_NEAR;
+  cam.aspect = aspect;
   cam.clearViewOffset();
   cam.updateProjectionMatrix();
 }

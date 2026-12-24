@@ -6,6 +6,7 @@ import { cornerDeskParts, isRoundRug } from '../../lib/furnitureSize';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import { curtainOver, type Sides } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { M, toWorld } from './coords';
 import { FurnitureModel } from './FurnitureModels';
@@ -60,6 +61,7 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   const rotY = (-item.rotation * Math.PI) / 180;
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);
   const inside = useLook() === 'inside';
+  const showroom = useUiStore((s) => s.showroom !== null);
   const marks = useLookStore((s) => s.marks);
   // 책상은 창가 커튼이 윗면을 지나가는 만큼 소품을 앞으로 당겨 놓음
   const curtain = useLayoutStore(useShallow((s) => (item.type === 'desk' || item.type === 'cornerDesk' ? curtainOver(item, room, s.openings) : NO_CURTAIN)));
@@ -73,8 +75,8 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
     e.stopPropagation();
     const p = press.current;
     press.current = null;
-    // 실내뷰는 사방이 가구와 벽이라, 둘러보려고 끈 것을 선택으로 보지 않음
-    if (inside && e.delta > TAP_SLOP_PX) return;
+    // 실내뷰는 사방이 가구와 벽이라, 둘러보려고 끈 것을 선택으로 보지 않음 (쇼룸에서는 상품 창이 열리므로 전체뷰도 같게)
+    if ((inside || showroom) && e.delta > TAP_SLOP_PX) return;
     // 손가락·펜으로 이미 선택된 가구를 짧게 다시 탭 → 시계 방향 90° (2D 평면과 같은 기준: 10px·300ms)
     // 화면을 돌리던 드래그·마우스 클릭은 기존대로 선택만
     const tap = p && p.touch && e.delta < TAP_SLOP_PX && e.nativeEvent.timeStamp - p.time < TAP_MAX_MS;

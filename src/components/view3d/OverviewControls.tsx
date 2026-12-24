@@ -2,6 +2,8 @@ import { OrbitControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
 import { Vector3, type PerspectiveCamera } from 'three';
+import { perspectivePose } from '../../lib/viewPoses';
+import type { Room } from '../../types/layout';
 import { releaseInside } from './insideCamera';
 
 export type OverviewMode = 'persp' | 'top' | 'corner';
@@ -34,21 +36,44 @@ interface Props {
   memory: MutableRefObject<OverviewMemory | null>;
 }
 
+const aspectOf = (size: { width: number; height: number }) => size.width / Math.max(1, size.height);
+
+/** 쇼룸 전체뷰: 휴대폰 세로 화면에서도 방 전체가 들어오도록 화면 비율에 맞춰 시작하고, 자유롭게 돌려 봄 */
+export function ShowroomOrbit({ room }: { room: Room }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
+  const aspect = useThree((s) => aspectOf(s.size));
+
+  const get = useThree((s) => s.get);
+
+  useLayoutEffect(() => releaseInside(camera, aspectOf(get().size)), [camera, get]);
+  useEffect(() => {
+    const pose = perspectivePose(room, aspect);
+    camera.position.set(...pose.position);
+    camera.lookAt(...pose.target);
+    controls?.target.set(...pose.target);
+    controls?.update();
+  }, [camera, controls, room, aspect]);
+
+  return <OrbitControls makeDefault enableDamping dampingFactor={0.1} minDistance={2} maxDistance={20} maxPolarAngle={Math.PI / 2.05} />;
+}
+
 /** 전체뷰 시점: 방을 모형처럼 돌려 봄. 시점 버튼을 누르거나 방 크기가 바뀌면 카메라와 타깃을 옮김 */
 export function OverviewControls({ mode, nonce, width, depth, memory }: Props) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
+  const get = useThree((s) => s.get);
   const key = [mode, nonce, width, depth].join();
   const latest = useRef({ key, controls });
   latest.current = { key, controls };
 
   useLayoutEffect(() => {
-    releaseInside(camera);
+    releaseInside(camera, aspectOf(get().size));
     return () => {
       const { key: at, controls: c } = latest.current;
       if (c) memory.current = { key: at, position: camera.position.clone(), target: c.target.clone() };
     };
-  }, [camera, memory]);
+  }, [camera, memory, get]);
 
   useEffect(() => {
     const v = OVERVIEWS[mode];
