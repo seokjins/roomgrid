@@ -19,7 +19,6 @@ create table if not exists public.affiliate_products (
   -- 작을수록 먼저 보인다
   priority        int not null default 10,
   created_at      timestamptz not null default now(),
-  constraint affiliate_products_url check (partner_url ~ '^https://([a-z0-9-]+\.)*coupang\.com/.+'),
   constraint affiliate_products_url_key unique (partner_url)
 );
 
@@ -70,6 +69,7 @@ create policy "anyone can record an affiliate click"
 
 -- 3) 상품 27종 (src/data/affiliateCatalog.ts 와 같은 내용) ------------------
 alter table public.affiliate_products drop constraint if exists affiliate_products_category;
+alter table public.affiliate_products drop constraint if exists affiliate_products_url;
 
 insert into public.affiliate_products (id, category_key, furniture_types, title, badge, description, partner_url) values
   ('a1f00000-0000-4000-8000-000000000001', 'bed', '{bed}', 'RoomGrid 픽 침대', 'RoomGrid 픽', '프레임 바깥 크기가 내 방에 놓은 치수와 맞는지 확인하세요.', 'https://link.coupang.com/a/jJOrgg1qNw'),
@@ -113,3 +113,6 @@ alter table public.affiliate_products add constraint affiliate_products_category
   'sofa', 'tvStand', 'microwaveRack', 'vanity', 'mirror', 'dryingRack', 'floorLamp',
   'rug', 'plant', 'slatPartition', 'flutedPartition', 'wallFrame', 'mattress'
 ));
+
+-- 파트너스 단축 주소만 허용. 공백·줄바꿈이 섞인 주소는 저장되지 않음 (앱의 normalizePartnerUrl 과 같은 기준)
+alter table public.affiliate_products add constraint affiliate_products_url check (partner_url ~ '^https://link\.coupang\.com/a/[A-Za-z0-9]+$');

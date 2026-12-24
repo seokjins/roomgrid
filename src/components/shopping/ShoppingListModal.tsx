@@ -63,17 +63,27 @@ function ProductLink({ item, product, roomSize }: { item: ShoppingItem; product:
       {product.badge && <span className="inline-block rounded bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white">{product.badge}</span>}
       <p className="mt-1 text-sm font-semibold text-slate-900">{product.title}</p>
       {product.description && <p className="mt-0.5 break-keep text-xs leading-relaxed text-slate-600">{product.description}</p>}
-      <a
-        href={product.partner_url}
-        target="_blank"
-        rel="noopener noreferrer sponsored"
-        onClick={track}
-        // 가운데 버튼으로 새 탭에 여는 경우
-        onAuxClick={(e) => e.button === 1 && track()}
-        className="mt-2.5 flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
-      >
-        쿠팡에서 보기 ↗
-      </a>
+      <div className="mt-2.5 flex gap-2">
+        {/* 이동은 브라우저 기본 동작에 맡기고, 클릭 기록은 기다리지 않고 따로 보냄 */}
+        <a
+          href={product.partner_url}
+          target="_blank"
+          rel="noopener noreferrer sponsored"
+          referrerPolicy="no-referrer"
+          onClick={track}
+          // 가운데 버튼으로 새 탭에 여는 경우
+          onAuxClick={(e) => e.button === 1 && track()}
+          className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+        >
+          쿠팡에서 보기 ↗
+        </a>
+        <CopyButton
+          text={product.partner_url}
+          label="링크 복사"
+          done="쿠팡 링크가 복사되었습니다"
+          className="min-h-11 min-w-[5.25rem] shrink-0 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+        />
+      </div>
     </div>
   );
 }
@@ -187,6 +197,11 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
 
         {items.length > 0 && (
           <footer className="shrink-0 border-t border-slate-200 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            {items.some((i) => i.product) && (
+              <p className="mb-2.5 break-keep text-xs leading-relaxed text-slate-600">
+                쿠팡 보안 화면이 표시되면 와이파이를 끄고 모바일 데이터로 접속하거나 링크를 복사해 새 탭에서 열어보세요.
+              </p>
+            )}
             <CopyButton
               text={sizeTableText(items)}
               label="내 방 가구 치수표 전체 복사"

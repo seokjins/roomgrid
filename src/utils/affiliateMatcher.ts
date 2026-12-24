@@ -23,24 +23,26 @@ export interface ShoppingItem {
   keyword: string;
 }
 
-/** 쿠팡 https 주소만 링크로 내보냄 (대시보드에 잘못 넣은 값이 깨진 링크로 보이지 않게) */
-export function isPartnerUrl(url: unknown): url is string {
-  if (typeof url !== 'string') return false;
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)coupang\.com$/.test(u.hostname) && u.pathname.length > 1;
-  } catch {
-    return false;
-  }
+/**
+ * 파트너스 단축 주소 정리: 앞뒤 공백·줄바꿈과 복사할 때 섞이는 보이지 않는 문자를 없애고,
+ * https://link.coupang.com/a/… 형식이 아니면 null (깨진 주소를 링크로 내보내지 않게)
+ */
+export function normalizePartnerUrl(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const clean = url.replace(/\p{Cf}/gu, '').trim();
+  return /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9]+$/.test(clean) ? clean : null;
 }
 
-/** 가구 타입에 맞는 상품 하나 (priority 가 작은 것 우선) */
+/** 가구 타입에 맞는 상품 하나 (priority 가 작은 것 우선). partner_url 은 정리된 주소로 돌려줌 */
 export function matchProduct(type: ShoppingType, products: readonly AffiliateProduct[]): AffiliateProduct | null {
-  return (
-    products
-      .filter((p) => p.furniture_types.includes(type) && isPartnerUrl(p.partner_url))
-      .sort((a, b) => a.priority - b.priority)[0] ?? null
-  );
+  const found = products
+    .filter((p) => p.furniture_types.includes(type))
+    .flatMap((p) => {
+      const partner_url = normalizePartnerUrl(p.partner_url);
+      return partner_url ? [{ ...p, partner_url }] : [];
+    })
+    .sort((a, b) => a.priority - b.priority);
+  return found[0] ?? null;
 }
 
 /** 색상 코드 → 검색에 쓸 수 있는 색 이름. 추천 색이면 그 이름, 아니면 가까운 일반 색 이름 */
