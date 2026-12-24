@@ -1,0 +1,187 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { INSIDE_PRESETS, type InsidePreset } from '../../lib/interiorView';
+import { useLayoutStore } from '../../store/layoutStore';
+import { FOV, useUiStore } from '../../store/uiStore';
+import { CeilingTypePicker, LightColorPicker, PowerPicker, TreatmentPicker } from '../panels/StylePickers';
+
+const CARD = 'rounded-lg border border-slate-200 bg-white/90 shadow-sm backdrop-blur';
+
+/** 3D 시점 전환: 위에서 보는 전체뷰 ↔ 천장까지 닫힌 방 안의 실내뷰(1인칭) */
+export function LookSwitch({ inside, onChange }: { inside: boolean; onChange: (inside: boolean) => void }) {
+  return (
+    <div role="radiogroup" aria-label="3D 시점" className={`flex gap-0.5 p-0.5 ${CARD}`}>
+      {[
+        { value: false, label: '전체뷰' },
+        { value: true, label: '실내뷰' },
+      ].map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          role="radio"
+          aria-checked={inside === o.value}
+          onClick={() => onChange(o.value)}
+          className={`touch-target whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+            inside === o.value ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 조작 안내를 보여 주는 시간 (ms). 한 번 둘러보면 다시 나오지 않음 */
+const HINT_MS = 6000;
+let learned = false;
+
+/** 실내뷰에 처음 들어왔을 때 둘러보는 방법을 잠깐 알려 줌 */
+export function LookHint({ roaming }: { roaming: boolean }) {
+  const [show, setShow] = useState(!learned);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(false), HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!roaming) return;
+    learned = true;
+    setShow(false);
+  }, [roaming]);
+  return (
+    <div
+      className={`pointer-events-none absolute inset-x-0 top-16 flex justify-center transition-opacity duration-500 ${show ? 'opacity-100' : 'opacity-0'}`}
+      aria-hidden={!show}
+    >
+      <p className="rounded-full bg-slate-900/70 px-3 py-1.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm">
+        <span className="coarse:hidden">드래그: 둘러보기 · 휠: 앞뒤로 걷기</span>
+        <span className="hidden coarse:inline">한 손가락: 둘러보기 · 두 손가락: 걷기</span>
+      </p>
+    </div>
+  );
+}
+
+/** 화각 슬라이더 (45°~65°) */
+function FovSlider({ className = '' }: { className?: string }) {
+  const fov = useUiStore((s) => s.fov);
+  const setFov = useUiStore((s) => s.setFov);
+  const pct = ((fov - FOV.min) / (FOV.max - FOV.min)) * 100;
+  return (
+    <label className={`min-w-0 flex-1 items-center gap-2 px-1.5 ${className}`}>
+      <span className="shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-600">화각 {fov}°</span>
+      <input
+        type="range"
+        min={FOV.min}
+        max={FOV.max}
+        step={1}
+        value={fov}
+        onChange={(e) => setFov(Number(e.target.value))}
+        aria-label="실내뷰 화각"
+        aria-valuetext={`${fov}도`}
+        className="time-slider min-w-0 flex-1"
+        style={{ background: `linear-gradient(to right, #6366f1 ${pct}%, #e2e8f0 ${pct}%)` }}
+      />
+    </label>
+  );
+}
+
+type Tool = 'fov' | 'light' | 'window';
+
+const icon = (path: ReactNode) => (
+  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {path}
+  </svg>
+);
+const ICONS = {
+  light: icon(<path d="M3 3.5h14M7 3.5l-.8 3.2h7.6L13 3.5M6 10l-1.8 6M10 10v6M14 10l1.8 6" />),
+  window: icon(<path d="M2.5 3h15M4 3v13.5c2.6-2.5 3.6-7 3.8-13.5M16 3v13.5c-2.6-2.5-3.6-7-3.8-13.5" />),
+  camera: icon(
+    <>
+      <path d="M3 6.5h3l1.3-2h5.4l1.3 2h3v9.5H3z" />
+      <circle cx="10" cy="11" r="2.9" />
+    </>,
+  ),
+};
+
+interface Props {
+  /** 지금 구도. 손으로 시점을 바꿨으면 null */
+  preset: InsidePreset | null;
+  onPreset: (preset: InsidePreset) => void;
+  saving: boolean;
+  onSave: () => void;
+}
+
+/**
+ * 실내뷰 조작판: 원탭 구도 4개와 사진 저장은 늘 보이고,
+ * [조명]·[창문]을 누르면 결과를 보면서 바꿀 수 있게 바로 위에 펼침. 좁은 화면에서는 화각 슬라이더도 접어 둠.
+ */
+export function InsidePanel({ preset, onPreset, saving, onSave }: Props) {
+  const [tool, setTool] = useState<Tool | null>(null);
+  const fov = useUiStore((s) => s.fov);
+  const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
+
+  const toggle = (t: Tool, content: ReactNode, name: string, className = '') => (
+    <button
+      type="button"
+      aria-expanded={tool === t}
+      aria-controls="inside-tool"
+      aria-label={name}
+      onClick={() => setTool(tool === t ? null : t)}
+      className={`touch-target flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[11px] font-semibold tabular-nums transition sm:text-xs ${
+        tool === t ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-300' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
+      } ${className}`}
+    >
+      {content}
+    </button>
+  );
+
+  return (
+    <div className={`inside-panel absolute inset-x-2 bottom-2 mx-auto max-w-lg sm:bottom-3 ${CARD}`}>
+      <div className="flex flex-col gap-1 p-1">
+        {tool && (
+          <div id="inside-tool" className="border-b border-slate-200/80 pb-1">
+            {tool === 'light' && (
+              <div className="flex flex-col gap-1">
+                <CeilingTypePicker />
+                <div className="grid grid-cols-2 gap-2">
+                  <PowerPicker />
+                  <LightColorPicker />
+                </div>
+              </div>
+            )}
+            {tool === 'window' && <TreatmentPicker columns="grid-cols-4" />}
+            {tool === 'fov' && <FovSlider className="flex" />}
+          </div>
+        )}
+        <div role="group" aria-label="실내뷰 구도" className="grid grid-cols-4 gap-1">
+          {INSIDE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={preset === p.id}
+              onClick={() => onPreset(p.id)}
+              className={`touch-target whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition sm:text-xs ${
+                preset === p.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1">
+          <FovSlider className="fov-inline" />
+          {toggle('fov', `화각 ${fov}°`, `화각 조절 (지금 ${fov}도)`, 'fov-toggle')}
+          {toggle('light', <>{ICONS.light}조명</>, '천장 조명 바꾸기')}
+          {hasWindow && toggle('window', <>{ICONS.window}창문</>, '커튼·블라인드 바꾸기')}
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving}
+            className="touch-target ml-auto flex items-center justify-center gap-1 whitespace-nowrap rounded-md bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60 sm:text-xs"
+          >
+            {saving ? '저장 중...' : <>{ICONS.camera}실내 사진 PNG 저장</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

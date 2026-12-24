@@ -1,5 +1,5 @@
 import { isFloorDecor } from '../data/furnitureCatalog';
-import type { Furniture, FurnitureType, Rect } from '../types/layout';
+import type { Furniture, FurnitureType, Rect, Room } from '../types/layout';
 import { cornerDeskParts } from './furnitureSize';
 import { footprint } from './geometry';
 
@@ -48,6 +48,28 @@ export function rugLabelSpot(rug: Furniture, furniture: Furniture[], w: number, 
     if (covers.every((c) => rectGap(c, { ...r, x: r.x + rug.x, y: r.y + rug.y }) > 0)) return r;
   }
   return null;
+}
+
+/**
+ * 파티션처럼 얇아서 안에 글자를 쓸 수 없는 가구의 글자 자리: 몸체 바로 옆 (가구 중심 기준, 방 방향).
+ * 양옆 중 방 안에 있고 다른 가구·이미 놓인 글자(taken)와 겹치지 않는 쪽을 고르고, 모두 가리면 null.
+ */
+export function sideLabelSpot(item: Furniture, furniture: Furniture[], room: Room, w: number, h: number, gap: number, taken: Rect[] = []): Rect | null {
+  const { w: fw, h: fh } = footprint(item);
+  const lying = fw >= fh;
+  const covers = [...furniture.filter((f) => f.id !== item.id && !isFloorDecor(f.type)).flatMap(footprintParts), ...taken];
+  const spots: Rect[] = [1, -1].flatMap((side) =>
+    [0, -1, 1].map((k) =>
+      lying
+        ? { x: -w / 2 + (k * Math.max(0, fw - w)) / 2, y: side > 0 ? fh / 2 + gap : -fh / 2 - gap - h, w, h }
+        : { x: side > 0 ? fw / 2 + gap : -fw / 2 - gap - w, y: -h / 2 + (k * Math.max(0, fh - h)) / 2, w, h },
+    ),
+  );
+  const clear = (s: Rect) => {
+    const r = { ...s, x: s.x + item.x, y: s.y + item.y };
+    return r.x >= 0 && r.y >= 0 && r.x + r.w <= room.width && r.y + r.h <= room.depth && covers.every((c) => rectGap(c, r) > 0);
+  };
+  return spots.find(clear) ?? null;
 }
 
 /** 두 사각형 사이의 빈 거리 (겹치면 0) */

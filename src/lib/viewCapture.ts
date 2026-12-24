@@ -3,7 +3,8 @@ import type { ShotKind } from './viewPoses';
 /** 3D 캔버스 밖(상단 바 버튼)에서 3D 시점 캡처를 요청하기 위한 연결 고리 */
 
 export interface ShotRequest {
-  kind: ShotKind;
+  /** photo = 지금 보고 있는 실내뷰 그대로 */
+  kind: ShotKind | 'photo';
   /** 출력 이미지 크기 (px) */
   width: number;
   height: number;

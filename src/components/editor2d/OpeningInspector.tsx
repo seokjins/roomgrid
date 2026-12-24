@@ -21,6 +21,7 @@ import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore, type OpeningPatch } from '../../store/layoutStore';
 import type { DoorOpening, Opening, Wall } from '../../types/layout';
+import { TreatmentPicker } from '../panels/StylePickers';
 import { NumberStepper } from './NumberStepper';
 import { WallPicker, WallPosition } from './WallControls';
 
@@ -188,6 +189,13 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
     </div>
   );
 
+  const styleControls = op.kind === 'window' && (
+    <div>
+      <p className="mb-1 text-[10px] font-semibold text-slate-400">창문 스타일</p>
+      <TreatmentPicker id={op.id} columns={sheet ? 'grid-cols-4' : 'grid-cols-2'} />
+    </div>
+  );
+
   // ── 프리셋·초기화 ──
   const presets = op.kind === 'door' ? DOOR_PRESETS : WINDOW_PRESETS;
   const activeId = activeOpeningPreset(op);
@@ -247,6 +255,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         <div className="mt-2">{positionControl}</div>
         <div className={`mt-2 grid gap-2 ${steppers.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{steppers}</div>
         {doorControls && <div className="mt-2">{doorControls}</div>}
+        {styleControls && <div className="mt-2">{styleControls}</div>}
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">
           <button
             type="button"
@@ -293,6 +302,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         <div className="mt-2">{positionControl}</div>
         <div className={`mt-2 grid gap-2 ${steppers.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{steppers}</div>
         {doorControls && <div className="mt-2">{doorControls}</div>}
+        {styleControls && <div className="mt-2">{styleControls}</div>}
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
       </section>
     );
@@ -317,6 +327,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
       {positionControl}
       <div className="space-y-1.5">{steppers}</div>
       {doorControls}
+      {styleControls}
       <div>
         <p className="mb-1 text-[10px] font-semibold text-slate-400">빠른 규격</p>
         <div className="grid grid-cols-3 gap-1">{presetButtons}</div>

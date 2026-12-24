@@ -169,6 +169,12 @@ export const glassMat = (night = false) => memo(night ? 'glass-night' : 'glass',
 /** 액자 앞 유리: 색 없이, 그림이 묻히지 않을 만큼 옅고 부드러운 반사만 */
 export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0.045, 0.02, 0.1));
 
+/**
+ * 모루유리: 뒤가 뿌옇게 비치는 옅은 청록빛. 골마다 맺히는 세로 반사는 형상(Partitions)이 만듦.
+ * 창 바로 앞에 세워도 새하얗게 날아가지 않도록 유리 자체 색은 어둡게, 반사는 약하고 넓게 잡음
+ */
+export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#4f5856', 0.22, 0.52, 0.26));
+
 const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04) =>
   new MeshPhysicalMaterial({
     // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음

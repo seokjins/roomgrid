@@ -14,8 +14,20 @@ const FACING = 'dot( geometryNormal, directLight.direction ) > 0.0;';
 ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
   .replace('getDirectionalLightInfo( directionalLight, directLight );', `$& directLight.visible = directionalLight.color != vec3( 0.0 ) && ${FACING}`)
   .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING}`)
+  .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING}`)
   .replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible ) $&')
   .replace('RE_Direct_RectArea( rectAreaLight,', 'if ( rectAreaLight.color != vec3( 0.0 ) ) $&');
+
+/**
+ * 실내뷰의 바닥 반사광(SceneLighting 의 첫 번째 점광원)은 넓게 퍼진 빛이라 유리·가구에 동그란 하이라이트가 맺히면 어색하다.
+ * 도달 거리를 이 값 이상으로 준 점광원은 확산광만 계산 (반사 계산을 건너뛰어 더 가벼움)
+ */
+export const DIFFUSE_ONLY = 60;
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(
+  /(getPointLightInfo\([\s\S]*?)(if \( directLight\.visible \) RE_Direct\( directLight,[^;]*;)/,
+  `$1if ( pointLight.distance >= ${DIFFUSE_ONLY.toFixed(1)} ) reflectedLight.directDiffuse += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+		else $2`,
+);
 
 /**
  * 2. 부드러운 그림자 필터: 몇 군데만 먼저 보고 모두 밝거나 모두 그늘이면 끝냄. 경계에서만 전체 표본을 계산.
@@ -67,4 +79,15 @@ ShaderChunk.lights_physical_pars_fragment = ShaderChunk.lights_physical_pars_fra
   if ( roughness < 0.85 ) glint = $1;
   reflectedLight.directSpecular += lightColor * fresnel * glint;
   reflectedLight.directDiffuse += lightColor * material.diffuseColor * spread;`,
+);
+
+/** 4. 같은 이유로 거의 무광인 면에 비친 주변 환경은 이미 구한 확산광으로 대신함 (환경맵을 읽는 횟수 3 → 1) */
+ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace(
+  /radiance \+= getIBLRadiance\( geometryViewDir, geometryNormal, material\.roughness \);/,
+  `#if defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
+			if ( material.roughness >= 0.85 ) radiance += iblIrradiance * RECIPROCAL_PI;
+			else $&
+		#else
+			$&
+		#endif`,
 );

@@ -5,6 +5,8 @@ export type CategoryId = 'bedroom' | 'desk' | 'storage' | 'living' | 'appliance'
 export interface CatalogItem {
   type: FurnitureType;
   label: string;
+  /** 2D 도면에 쓰는 짧은 이름 (없으면 label) */
+  planLabel?: string;
   category: CategoryId;
   w: number;
   d: number;
@@ -50,6 +52,8 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   floorLamp: { type: 'floorLamp', label: '장스탠드', category: 'appliance', w: 35, d: 35, h: 155, color: '#2f343b', accent: '#f3e9d8', fill: '#fdf1d8' },
   rug: { type: 'rug', label: '러그', category: 'appliance', w: 120, d: 170, h: 1, color: '#dccfbb', accent: '#a3826a', fill: '#f3ece1' },
   plant: { type: 'plant', label: '화분', category: 'appliance', w: 35, d: 35, h: 100, color: '#b86b52', accent: '#4a7a43', fill: '#ead0c5' },
+  slatPartition: { type: 'slatPartition', label: '간살 우드 파티션', planLabel: '간살 파티션', category: 'appliance', w: 100, d: 8, h: 230, color: '#c19a6b', accent: '#a67c52', fill: '#ecd9bf' },
+  flutedPartition: { type: 'flutedPartition', label: '모루유리 파티션', planLabel: '모루 파티션', category: 'appliance', w: 100, d: 10, h: 230, color: '#2f343b', accent: '#f1efea', fill: '#e2ecee' },
 };
 
 export const CATEGORY_TABS: { id: CategoryId | 'all'; label: string }[] = [
@@ -65,6 +69,9 @@ export const CATALOG_ORDER = Object.keys(FURNITURE_CATALOG) as FurnitureType[];
 
 /** 바닥 장식(러그): 가구 겹침·문 열림·통로 계산에서 빼고 다른 가구 아래에 그림 */
 export const isFloorDecor = (type: FurnitureType) => type === 'rug';
+
+/** 공간을 나누는 얇은 가벽 (바닥부터 천장 가까이까지) */
+export const isPartition = (type: FurnitureType) => type === 'slatPartition' || type === 'flutedPartition';
 
 /** 가로와 세로가 늘 같은 원형 가구: 치수는 지름 하나로 조절 */
 export const isRoundType = (type: FurnitureType) => type === 'cafeTable' || type === 'floorLamp' || type === 'plant';

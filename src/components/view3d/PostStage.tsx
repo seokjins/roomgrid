@@ -1,0 +1,38 @@
+import { Suspense, lazy, useCallback, useLayoutEffect, useState } from 'react';
+import { useCloudStore } from '../../store/cloudStore';
+import { useLook, useLookStore } from './look';
+import { SafeBoundary } from './SafeBoundary';
+
+/** 후처리 묶음은 첫 화면 용량에 넣지 않고 따로 불러옴 */
+export const loadPostEffects = () => import('./PostEffects');
+const PostEffects = lazy(loadPostEffects);
+
+/**
+ * 고화질 실내뷰에서만 후처리(접촉 음영·블룸)를 켠다.
+ * 불러오기나 실행에 실패하면 이번에는 후처리 없이 기본 렌더로 계속 보여 준다.
+ */
+export function PostStage({ enabled }: { enabled: boolean }) {
+  const inside = useLook() === 'inside';
+  const [failed, setFailed] = useState(false);
+  const wanted = enabled && inside && !failed;
+
+  const fail = useCallback((error: unknown) => {
+    console.warn('post effects disabled', error);
+    setFailed(true);
+    useCloudStore.getState().showToast('info', '이 기기에서는 빛 번짐·접촉 음영 효과를 빼고 보여 드려요.');
+  }, []);
+
+  useLayoutEffect(() => {
+    useLookStore.setState({ fxPending: wanted });
+    return () => useLookStore.setState({ fxPending: false });
+  }, [wanted]);
+
+  if (!wanted) return null;
+  return (
+    <SafeBoundary fallback={null} onError={fail}>
+      <Suspense fallback={null}>
+        <PostEffects onFail={fail} />
+      </Suspense>
+    </SafeBoundary>
+  );
+}

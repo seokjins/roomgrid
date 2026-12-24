@@ -11,7 +11,7 @@ function SheetIcon() {
   );
 }
 
-/** 2D 평면 + 3D 투시·탑뷰·코너뷰를 2×2 PNG 한 장으로 저장 */
+/** 2D 평면 + 3D 투시·탑뷰·실내뷰를 2×2 PNG 한 장으로 저장 */
 export function SheetButton() {
   const busy = useSheetStore((s) => s.busy);
   const exportSheet = useSheetStore((s) => s.exportSheet);
@@ -23,7 +23,7 @@ export function SheetButton() {
       disabled={busy}
       aria-busy={busy}
       aria-label={busy ? '4개 시점 생성 중' : '4컷 저장'}
-      title="2D 평면 · 3D 투시 · 탑뷰 · 코너뷰를 PNG 한 장으로 저장"
+      title="2D 평면 · 3D 투시 · 탑뷰 · 실내뷰를 PNG 한 장으로 저장"
       className="touch-target inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-wait disabled:bg-indigo-50 disabled:text-indigo-700 sm:px-3"
     >
       {busy ? (

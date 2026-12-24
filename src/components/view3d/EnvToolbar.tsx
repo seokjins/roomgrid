@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ceilingLevel } from '../../lib/ceiling';
 import {
   FACING_LABEL,
   FACING_ORDER,
@@ -13,6 +14,10 @@ import {
   wallFacing,
 } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
+import type { FurnitureType } from '../../types/layout';
+
+/** 스탠드·데스크 조명이 놓이는 가구 */
+const LAMP_HOSTS: FurnitureType[] = ['nightstand', 'desk', 'cornerDesk', 'floorLamp'];
 
 /**
  * 3D 상단: 창문 방위 선택 + 시간 슬라이더(06:00~24:00) + 하루 재생.
@@ -22,6 +27,8 @@ export function EnvToolbar() {
   const facing = useLayoutStore((s) => s.facing);
   const hour = useLayoutStore((s) => s.hour);
   const openings = useLayoutStore((s) => s.openings);
+  const lightPower = useLayoutStore((s) => s.interior.lightPower);
+  const hasLamp = useLayoutStore((s) => s.furniture.some((f) => LAMP_HOSTS.includes(f.type)));
   const setFacing = useLayoutStore((s) => s.setFacing);
   const setHour = useLayoutStore((s) => s.setHour);
   const [playing, setPlaying] = useState(false);
@@ -52,6 +59,9 @@ export function EnvToolbar() {
     if (!playing && hour >= MAX_HOUR) setHour(MIN_HOUR);
     setPlaying((p) => !p);
   };
+
+  const ceilingOn = ceilingLevel(lightPower, hour) > 0.5;
+  const nightLabel = ceilingOn ? `💡 천장 조명${hasLamp ? '·스탠드' : ''} 켜짐` : hasLamp ? '💡 스탠드만 켜짐' : '🌙 불을 모두 끔';
 
   const nightPct = ((NIGHT_START - MIN_HOUR) / (MAX_HOUR - MIN_HOUR)) * 100;
 
@@ -120,7 +130,7 @@ export function EnvToolbar() {
               : 'bg-slate-100 text-slate-500'
         }`}
       >
-        {sun.isNight ? '💡 실내등·스탠드 자동 점등' : sunIn ? '창으로 직사광 유입' : '간접광 (직사광 없음)'}
+        {sun.isNight ? nightLabel : sunIn ? '창으로 직사광 유입' : '간접광 (직사광 없음)'}
       </span>
     </div>
   );

@@ -1,5 +1,5 @@
 import { memo, type PointerEvent } from 'react';
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { FURNITURE_CATALOG, isPartition } from '../../data/furnitureCatalog';
 import { planFill } from '../../lib/colors';
 import { footprintSize } from '../../lib/geometry';
 import type { Furniture, Rect } from '../../types/layout';
@@ -26,6 +26,8 @@ const MIN_NAME_PX = 7;
 const MIN_SIZE_PX = 6.8;
 /** 이름을 줄여 쓰기 전에 허용하는 가장 작은 글자 */
 const TIGHT_NAME_PX = 6.2;
+/** 파티션처럼 얇은 가구도 손가락으로 잡을 수 있는 최소 폭 (화면 px) */
+const MIN_GRAB_PX = 34;
 
 interface LabelLine {
   text: string;
@@ -109,9 +111,10 @@ export const FurnitureItem = memo(function FurnitureItem({
   const sideways = !labelSpot && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const lines = labelSpot === null ? [] : fitLabel(meta.label, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
+  const lines = labelSpot === null ? [] : fitLabel(meta.planLabel ?? meta.label, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
+  const grab = { w: Math.max(fw, MIN_GRAB_PX * unit), h: Math.max(fd, MIN_GRAB_PX * unit) };
 
   return (
     <g
@@ -121,6 +124,7 @@ export const FurnitureItem = memo(function FurnitureItem({
       style={{ cursor: dragging ? 'grabbing' : 'grab' }}
       data-furniture={item.id}
     >
+      {isPartition(item.type) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
       <g transform={`rotate(${item.rotation})`}>
         <FurnitureSymbol
           type={item.type}

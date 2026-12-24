@@ -8,6 +8,9 @@ export type ViewMode = '2d' | 'split' | '3d';
 /** 3D 화질: 고화질은 선명한 해상도·그림자, 표준은 배터리·발열 우선 */
 export type Quality = 'high' | 'standard';
 
+/** 실내뷰 화각(세로 기준, 도): 건축 인테리어 사진에 가까운 52° 를 기본으로 45~65° */
+export const FOV = { min: 45, max: 65, default: 52 } as const;
+
 interface UiState {
   view: ViewMode;
   /** 좌측 [가구 / 인테리어 서치] 서랍 펼침 여부 */
@@ -15,6 +18,12 @@ interface UiState {
   /** 모바일 [+ 가구 / 인테리어] 서랍 펼침 여부 (기본 접힘, 저장하지 않음) */
   mobileDrawerOpen: boolean;
   quality: Quality;
+  /** 3D 시점: true 면 천장까지 닫힌 방 안에서 보는 실내뷰(1인칭), false 면 위에서 보는 전체뷰 (저장하지 않음) */
+  inside: boolean;
+  /** 실내뷰 화각 (저장하지 않음) */
+  fov: number;
+  setInside: (inside: boolean) => void;
+  setFov: (fov: number) => void;
   /** 가구 팔레트에서 보고 있는 종류 (저장하지 않음) */
   paletteTab: CategoryId | 'all';
   setPaletteTab: (tab: CategoryId | 'all') => void;
@@ -65,6 +74,10 @@ function savePrefs(s: Prefs) {
 export const useUiStore = create<UiState>()((set, get) => ({
   ...loadPrefs(),
   mobileDrawerOpen: false,
+  inside: false,
+  fov: FOV.default,
+  setInside: (inside) => set({ inside }),
+  setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
   paletteTab: 'all',
   setPaletteTab: (paletteTab) => set({ paletteTab }),
   setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),

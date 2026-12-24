@@ -1,0 +1,36 @@
+import type { PerspectiveCamera } from 'three';
+import { EYE, insideFov, type InsidePose } from '../../lib/interiorView';
+import { FLOOR_Y } from './coords';
+
+/** 전체뷰 화각 (세로, 도) */
+export const OVERVIEW_FOV = 42;
+const OVERVIEW_NEAR = 0.1;
+/** 실내뷰는 벽·가구 가까이 서므로 더 가까운 면까지 그림 (m) */
+const INSIDE_NEAR = 0.05;
+/** 카메라를 기울이지 않고 렌즈만 위아래로 밀어 보여 주는 최대 각도 */
+const LENS = (10 * Math.PI) / 180;
+
+/**
+ * 실내뷰 시점을 카메라에 적용. 건축 사진의 시프트 렌즈처럼 조금 내려다보거나 올려다보는 만큼은
+ * 카메라를 기울이지 않고 화면을 밀어, 벽 모서리와 문틀이 사다리꼴로 휘지 않고 곧게 선다.
+ */
+export function aimInside(cam: PerspectiveCamera, pose: InsidePose, fov: number, aspect: number) {
+  const vertical = insideFov(fov, aspect);
+  const lens = LENS * Math.tanh(pose.pitch / LENS);
+  cam.fov = vertical;
+  cam.near = INSIDE_NEAR;
+  cam.up.set(0, 1, 0);
+  cam.position.set(pose.x, FLOOR_Y + EYE, pose.z);
+  cam.rotation.set(pose.pitch - lens, pose.yaw, 0, 'YXZ');
+  cam.setViewOffset(aspect, 1, 0, -Math.tan(lens) / (2 * Math.tan((vertical * Math.PI) / 360)), aspect, 1);
+  cam.updateMatrixWorld();
+}
+
+/** 실내뷰에서 바꾼 렌즈 설정을 전체뷰 값으로 되돌림 (위치는 OrbitControls 가 정함) */
+export function releaseInside(cam: PerspectiveCamera) {
+  cam.rotation.order = 'XYZ';
+  cam.fov = OVERVIEW_FOV;
+  cam.near = OVERVIEW_NEAR;
+  cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+}

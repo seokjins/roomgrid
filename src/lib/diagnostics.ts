@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG, isFloorDecor } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, isFloorDecor, isPartition } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
@@ -18,8 +18,14 @@ export interface Conflict {
 
 const label = (f: Furniture) => FURNITURE_CATALOG[f.type].label;
 
+/** 받침이 있으면 '이', 없으면 '가' */
+const withSubject = (name: string) => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
+
+/** 펼치거나 세워 두면 방을 가르는 것: 걸어 들어갈 자리가 끊기는지까지 검사 */
+const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type);
+
 /**
- * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
+ * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
  * 러그는 바닥 장식이라 검사하지 않고, 상판 위에 올린 미니 화분은 받치는 가구와의 겹침으로 보지 않는다.
  */
 export function getConflicts(room: Room, openings: Opening[], all: Furniture[], frames: WallFrame[] = []): Conflict[] {
@@ -58,16 +64,16 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
           id: `door:${op.id}:${f.id}`,
           type: 'door',
           ids: [f.id],
-          message: doorway ? `${label(f)}이(가) 문 앞 통로를 막음` : `${label(f)}이(가) 문 스윙 반경 침범`,
+          message: doorway ? `${withSubject(label(f))} 문 앞 통로를 막음` : `${withSubject(label(f))} 문 스윙 반경 침범`,
         });
       }
     });
   }
 
   for (const f of furniture) {
-    if (f.type !== 'dryingRack' || conflicts.some((c) => c.type === 'door' && c.ids.includes(f.id))) continue;
+    if (!splitsRoom(f) || conflicts.some((c) => c.type === 'door' && c.ids.includes(f.id))) continue;
     if (blocksWalkway(f, room, openings, furniture)) {
-      conflicts.push({ id: `passage:${f.id}`, type: 'passage', ids: [f.id], message: `${label(f)}가 주 통로를 막음` });
+      conflicts.push({ id: `passage:${f.id}`, type: 'passage', ids: [f.id], message: `${withSubject(label(f))} 주 통로를 막음` });
     }
   }
 

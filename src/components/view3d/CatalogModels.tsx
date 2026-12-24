@@ -5,10 +5,12 @@ import { toneColor } from '../../lib/colors';
 import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, sofaSeats } from '../../lib/furnitureSize';
 import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
+import type { Sides } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { FurnitureType, PlantStyle, Rect } from '../../types/layout';
 import { M } from './coords';
 import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat, steelMat, woodMat } from './materials';
+import { FlutedPartition, SlatPartition } from './Partitions';
 import { RBox, type V3 } from './parts';
 import { Bedding, Keyboard, Monitor, Mug, Rod, Slab, Turned, discProfile, loftGeometry, useGeometry, type Ring } from './pieces';
 import { Plant } from './Plant';
@@ -27,6 +29,8 @@ interface PieceProps {
   h: number;
   tint?: string;
   plantStyle?: PlantStyle;
+  /** 창가 커튼이 윗면을 지나가는 깊이 (cm) */
+  curtain: Sides;
 }
 
 const clampNum = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -129,7 +133,7 @@ const SofaBed = (p: PieceProps) => <Couch {...p} fabric={p.tint ?? FURNITURE_CAT
 
 /* ---------- 책상·작업 ---------- */
 
-function CornerDesk({ w, d, h, tint }: PieceProps) {
+function CornerDesk({ w, d, h, tint, curtain }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.cornerDesk.color;
   const metal = metalMat(FURNITURE_CATALOG.cornerDesk.accent);
   const topT = 0.03;
@@ -159,7 +163,10 @@ function CornerDesk({ w, d, h, tint }: PieceProps) {
     return <RBox key={`${a}-${b}`} args={along ? [len, 0.03, 0.018] : [0.018, 0.03, len]} radius={0.005} position={[(a[0] + b[0]) / 2, legH - 0.016, (a[1] + b[1]) / 2]} material={metal} />;
   };
   // 모니터는 앉는 자리(안쪽 모서리) 쪽을 바라봄
-  const monX = -side.w / 2;
+  const [over, overSide] = curtain.map(M);
+  const monX = -side.w / 2 - overSide / 2;
+  const monZ = -d / 2 + Math.max(0.14, over + 0.1);
+  const keysZ = Math.min(main.z + main.d / 2 - 0.12, monZ + 0.22);
 
   return (
     <>
@@ -174,13 +181,13 @@ function CornerDesk({ w, d, h, tint }: PieceProps) {
       {beam([armX, front], [right, front])}
       {beam([left, inner], [armX, inner])}
       {beam([armX, inner], [armX, front])}
-      <Monitor w={Math.min(0.62, w * 0.42)} position={[monX, h, -d / 2 + 0.14]} />
-      <Keyboard position={[monX, h, Math.min(main.z + main.d / 2 - 0.12, -d / 2 + 0.36)]} />
-      <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[monX + 0.31, h + 0.013, Math.min(main.z + main.d / 2 - 0.12, -d / 2 + 0.36)]} material={plasticMat('#e5e7eb', 0.35)} />
+      <Monitor w={Math.min(0.62, w * 0.42)} position={[monX, h, monZ]} />
+      <Keyboard position={[monX, h, keysZ]} />
+      <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[monX + 0.31, h + 0.013, keysZ]} material={plasticMat('#e5e7eb', 0.35)} />
       {/* 보조 상판: 노트와 머그 */}
-      <RBox args={[0.18, 0.012, 0.25]} radius={0.003} position={[side.x, h + 0.006, side.z - side.d * 0.08]} rotation={[0, 0.08, 0]} material={paintMat('#e8dccb', 0.7)} />
-      <RBox args={[0.17, 0.01, 0.24]} radius={0.003} position={[side.x + 0.012, h + 0.017, side.z - side.d * 0.08]} rotation={[0, -0.06, 0]} material={paintMat('#7a8b6f', 0.6)} />
-      <Mug position={[side.x + side.w / 2 - 0.09, h, side.z + side.d / 2 - 0.12]} />
+      <RBox args={[0.18, 0.012, 0.25]} radius={0.003} position={[side.x - overSide / 2, h + 0.006, side.z - side.d * 0.08]} rotation={[0, 0.08, 0]} material={paintMat('#e8dccb', 0.7)} />
+      <RBox args={[0.17, 0.01, 0.24]} radius={0.003} position={[side.x + 0.012 - overSide / 2, h + 0.017, side.z - side.d * 0.08]} rotation={[0, -0.06, 0]} material={paintMat('#7a8b6f', 0.6)} />
+      <Mug position={[side.x + side.w / 2 - 0.09 - overSide, h, side.z + side.d / 2 - 0.12]} />
     </>
   );
 }
@@ -831,4 +838,6 @@ export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'cha
   floorLamp: FloorLamp,
   rug: NoModel,
   plant: PlantModel,
+  slatPartition: SlatPartition,
+  flutedPartition: FlutedPartition,
 };

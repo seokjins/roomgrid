@@ -1,17 +1,18 @@
 import { normalizeColor } from '../lib/colors';
-import type { AccentWall, InteriorSettings, Wall } from '../types/layout';
+import type { AccentWall, CeilingLightType, InteriorSettings, LightPower, Wall, WindowTreatment } from '../types/layout';
 
 /**
  * 인테리어 마감재·조명 프리셋 (자체 JSON 데이터, 외부 API/CDN 미사용).
  * 무늬와 요철은 src/lib/finishes.ts 에서 캔버스로 직접 그린다.
  */
 
-export type InteriorCategory = 'floor' | 'wall' | 'light';
+export type InteriorCategory = 'floor' | 'wall' | 'light' | 'window';
 
 export const CATEGORY_LABEL: Record<InteriorCategory, string> = {
   floor: '바닥',
   wall: '벽면',
   light: '조명',
+  window: '창문',
 };
 
 interface PresetBase {
@@ -218,33 +219,74 @@ export const WALL_PRESETS: WallPreset[] = [
 
 export const LIGHT_PRESETS: LightPreset[] = [
   {
-    id: 'light-6500',
+    id: 'light-3000',
     category: 'light',
-    name: '주광색 (6500K)',
-    description: '푸른빛 백색 · 공부·작업 집중',
-    kelvin: 6500,
-    color: '#dfe8ff',
-    keywords: ['주광색', '6500', '6500k', '하얀', '백색', '쿨', '공부', '집중', 'daylight', 'cool'],
+    name: '전구색 (3000K)',
+    short: '전구색',
+    description: '노란빛 · 휴식과 아늑한 분위기',
+    kelvin: 3000,
+    color: '#ffc88a',
+    keywords: ['전구색', '3000', '3000k', '노란', '따뜻', '웜', '아늑', '휴식', 'warm'],
   },
   {
     id: 'light-4000',
     category: 'light',
     name: '주백색 (4000K)',
+    short: '주백색',
     description: '자연스러운 중간 톤 · 일상 생활',
     kelvin: 4000,
     color: '#fff1da',
-    keywords: ['주백색', '4000', '4000k', '자연광', '중성', '일상', 'neutral'],
+    keywords: ['주백색', '4000', '4000k', '자연광', '중성', '일상', '내추럴', 'neutral'],
   },
   {
-    id: 'light-3000',
+    id: 'light-5500',
     category: 'light',
-    name: '전구색 (3000K)',
-    description: '노란빛 · 휴식과 아늑한 분위기',
-    kelvin: 3000,
-    color: '#ffc580',
-    keywords: ['전구색', '3000', '3000k', '노란', '따뜻', '웜', '아늑', '휴식', 'warm'],
+    name: '주광색 (5500K)',
+    short: '주광색',
+    description: '밝고 선명한 백색 · 공부·작업 집중',
+    kelvin: 5500,
+    color: '#eaf0ff',
+    keywords: ['주광색', '5500', '5500k', '6500', '하얀', '백색', '쿨', '공부', '집중', '선명', 'daylight', 'cool'],
   },
 ];
+
+/** 이름이 바뀐 조명 프리셋 (이전 저장본의 ID → 지금 ID) */
+const LEGACY_LIGHT: Record<string, string> = { 'light-6500': 'light-5500' };
+
+/** 고르는 항목 하나 (천장 조명·전원·창문 스타일) */
+export interface ChoiceOption<T extends string> {
+  id: T;
+  label: string;
+  /** 좁은 칸에 쓰는 짧은 이름 */
+  short: string;
+  description: string;
+}
+
+export const CEILING_LIGHTS: ChoiceOption<CeilingLightType>[] = [
+  { id: 'downlight', label: '미니멀 매입등', short: '매입등', description: '방 크기에 맞춰 4구·6구 자동 배치' },
+  { id: 'linear', label: '모던 슬림 라인등', short: '라인등', description: '천장을 가로지르는 직선 바 조명' },
+  { id: 'cove', label: '매입등 + 커튼박스 간접등', short: '간접등', description: '창가 벽과 커튼을 타고 흐르는 빛' },
+];
+
+export const LIGHT_POWERS: ChoiceOption<LightPower>[] = [
+  { id: 'auto', label: '자동', short: '자동', description: '18시~06시에 자동 점등' },
+  { id: 'on', label: '켜기', short: '켜기', description: '낮에도 항상 켜기' },
+  { id: 'off', label: '끄기', short: '끄기', description: '밤에도 끄기' },
+];
+
+export const WINDOW_TREATMENTS: ChoiceOption<WindowTreatment>[] = [
+  { id: 'none', label: '없음', short: '없음', description: '깔끔한 창틀과 이중 유리' },
+  { id: 'chiffon', label: '화이트 쉬폰 커튼', short: '쉬폰 커튼', description: '햇빛이 은은하게 비치는 양쪽 커튼' },
+  { id: 'blind', label: '우드 블라인드', short: '우드 블라인드', description: '상단만 내린 수평 원목 슬랫' },
+  { id: 'roller', label: '화이트 롤스크린', short: '롤스크린', description: '반투명 스크린과 알루미늄 바' },
+];
+
+/** 천장 조명·창문 스타일도 인테리어 검색에서 찾을 수 있도록 키워드 제공 */
+export const CEILING_KEYWORDS = ['조명', '천장', '매입등', '다운라이트', '라인등', '라인 조명', '간접등', '간접조명', '커튼박스', '코브', '실내등', '전원', 'downlight', 'linear', 'cove', 'led'];
+export const TREATMENT_KEYWORDS = ['창문', '커튼', '쉬폰', '시폰', '블라인드', '우드', '롤스크린', '스크린', '차광', '창', 'curtain', 'blind', 'roller'];
+
+export const getCeilingLight = (id: CeilingLightType) => CEILING_LIGHTS.find((c) => c.id === id) ?? CEILING_LIGHTS[0];
+export const getTreatment = (id: WindowTreatment | undefined) => WINDOW_TREATMENTS.find((t) => t.id === id) ?? WINDOW_TREATMENTS[0];
 
 /** 스탠드 조명 토글도 검색되도록 키워드 제공 */
 export const LAMP_KEYWORDS = ['스탠드', '조명', '램프', '무드등', '수면등', 'lamp', 'stand'];
@@ -255,6 +297,8 @@ export const DEFAULT_INTERIOR: InteriorSettings = {
   floorId: 'floor-oak',
   wallId: 'wall-white',
   lightId: 'light-4000',
+  ceilingLight: 'downlight',
+  lightPower: 'auto',
   lampOn: false,
   accentWall: null,
 };
@@ -320,7 +364,9 @@ export function normalizeInterior(v: unknown): InteriorSettings {
   return {
     floorId: pick(o.floorId, FLOOR_PRESETS, DEFAULT_INTERIOR.floorId),
     wallId: legacy?.wallId ?? (o.wallId === 'wall-sage' ? 'wall-stucco' : pick(o.wallId, WALL_PRESETS, DEFAULT_INTERIOR.wallId)),
-    lightId: pick(o.lightId, LIGHT_PRESETS, DEFAULT_INTERIOR.lightId),
+    lightId: pick(LEGACY_LIGHT[o.lightId as string] ?? o.lightId, LIGHT_PRESETS, DEFAULT_INTERIOR.lightId),
+    ceilingLight: CEILING_LIGHTS.find((c) => c.id === o.ceilingLight)?.id ?? DEFAULT_INTERIOR.ceilingLight,
+    lightPower: LIGHT_POWERS.find((p) => p.id === o.lightPower)?.id ?? DEFAULT_INTERIOR.lightPower,
     lampOn: typeof o.lampOn === 'boolean' ? o.lampOn : DEFAULT_INTERIOR.lampOn,
     ...(floorColor && { floorColor }),
     ...(wallColor && { wallColor }),

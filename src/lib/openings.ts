@@ -1,5 +1,5 @@
 import { DEFAULT_OPENINGS } from '../data/mockLayout';
-import type { DoorHinge, DoorOpening, DoorSwingDir, Opening, Room, Wall, WindowOpening } from '../types/layout';
+import type { DoorHinge, DoorOpening, DoorSwingDir, Opening, Room, Wall, WindowOpening, WindowTreatment } from '../types/layout';
 import { clamp, hingeAtStart, snap } from './geometry';
 
 /**
@@ -78,8 +78,14 @@ export function hingeFor(wall: Wall, atStart: boolean): DoorHinge {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+const TREATMENTS: WindowTreatment[] = ['none', 'chiffon', 'blind', 'roller'];
+
+/** 창문 스타일 (이전 저장본처럼 값이 없으면 없음) */
+export const treatmentOf = (win: Pick<WindowOpening, 'treatment'>): WindowTreatment => win.treatment ?? 'none';
+
 /**
  * 저장본 호환: 이전 버전에 없던 필드(문 높이·열림 방향, 'start'/'end' 경첩, 창 높이·창대 높이)를 기본값으로 채움.
+ * 창문 스타일은 비워 두면 '없음'으로 그리고, 모르는 값은 버린다.
  * 이미 올바른 개구부는 같은 객체를 그대로 돌려준다.
  */
 export function sanitizeOpening(op: Opening): Opening {
@@ -87,8 +93,10 @@ export function sanitizeOpening(op: Opening): Opening {
   if (op.kind === 'window') {
     const sillHeight = isNum(raw.sillHeight) ? raw.sillHeight : WINDOW_DEFAULT.sillHeight;
     const height = isNum(raw.height) ? raw.height : WINDOW_DEFAULT.height;
-    if (sillHeight === op.sillHeight && height === op.height) return op;
-    return { ...op, sillHeight, height } satisfies WindowOpening;
+    const { treatment: saved, ...rest } = op;
+    const treatment = TREATMENTS.find((t) => t === saved);
+    if (sillHeight === op.sillHeight && height === op.height && treatment === saved) return op;
+    return { ...rest, sillHeight, height, ...(treatment && { treatment }) } satisfies WindowOpening;
   }
   let hinge: DoorHinge;
   if (raw.hinge === 'left' || raw.hinge === 'right') hinge = raw.hinge;
@@ -213,10 +221,10 @@ function shallowEqual(a: object, b: object) {
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
-/** 개구부의 기본 상태 (같은 id 의 초기값, 없으면 종류별 기본 치수를 현재 벽 가운데에) */
+/** 개구부의 기본 위치·크기 (같은 id 의 초기값, 없으면 종류별 기본 치수를 현재 벽 가운데에). 커튼·블라인드는 그대로 둠 */
 export function defaultOpening(op: Opening, room: Room): Opening {
   const base = DEFAULT_OPENINGS.find((o) => o.id === op.id && o.kind === op.kind);
-  if (base) return base;
+  if (base) return op.kind === 'window' && op.treatment ? ({ ...base, treatment: op.treatment } as WindowOpening) : base;
   if (op.kind === 'door') {
     return { ...op, ...DOOR_DEFAULT, offset: (wallLength(op.wall, room) - DOOR_DEFAULT.width) / 2 };
   }

@@ -58,6 +58,8 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   floorLamp: { w: { min: 22, max: 50 }, d: { min: 22, max: 50 }, h: { min: 110, max: 190 } },
   rug: { w: { min: 60, max: 300 }, d: { min: 60, max: 300 }, h: { min: 1, max: 1 } },
   plant: { w: { min: 20, max: 70 }, d: { min: 20, max: 70 }, h: { min: 30, max: 180 } },
+  slatPartition: { w: { min: 40, max: 240 }, d: { min: 5, max: 20 }, h: { min: 100, max: 290 } },
+  flutedPartition: { w: { min: 40, max: 240 }, d: { min: 6, max: 20 }, h: { min: 120, max: 290 } },
 };
 
 export interface SizePreset {
@@ -189,6 +191,16 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'medium', label: '중형 몬스테라', w: 35, d: 35, h: 100, plantStyle: 'medium' },
     { id: 'large', label: '대형 여인초', w: 45, d: 45, h: 155, plantStyle: 'large' },
   ],
+  slatPartition: [
+    { id: 'w80', label: '폭 80', w: 80, d: 8 },
+    { id: 'w100', label: '폭 100', w: 100, d: 8 },
+    { id: 'w120', label: '폭 120', w: 120, d: 8 },
+  ],
+  flutedPartition: [
+    { id: 'w80', label: '폭 80', w: 80, d: 10 },
+    { id: 'w100', label: '폭 100', w: 100, d: 10 },
+    { id: 'w120', label: '폭 120', w: 120, d: 10 },
+  ],
 };
 
 /** 옷장 문짝 수: 75cm 미만 1문(여닫이), 125cm 미만 2문, 그 이상 3문(슬라이딩) */
@@ -219,6 +231,23 @@ export function cornerDeskParts(w: number, d: number): { main: Rect; side: Rect 
     side: { x: w / 2 - arm, y: -d / 2 + depth, w: arm, h: d - depth },
   };
 }
+
+/**
+ * 간살 파티션의 세로 살대 배치 (cm, 중심 원점). 살대 굵기는 그대로 두고 폭에 맞춰 개수를 정한 뒤 틈을 똑같이 나눔.
+ * 2D 도면과 3D 모델이 함께 씀
+ */
+export function slatLayout(w: number) {
+  const post = 4;
+  const slat = 2.6;
+  const inner = w - post * 2;
+  const n = Math.max(3, Math.round(inner / 5.8) - 1);
+  const gap = (inner - n * slat) / (n + 1);
+  return { post, slat, gap, xs: Array.from({ length: n }, (_, i) => -inner / 2 + gap + slat / 2 + i * (slat + gap)) };
+}
+
+/** 모루유리 파티션: 유리 칸 수(한 칸 약 50cm)와 아래쪽 가벽 높이 */
+export const flutedPanes = (wCm: number) => Math.max(1, Math.round(wCm / 52));
+export const flutedBase = (h: number) => h * 0.4;
 
 /** 장스탠드 갓: 아래 지름은 가구 폭과 같고 높이는 전체의 1/6 안팎. 단위는 넣은 값 그대로 */
 export function floorLampShade(w: number, h: number) {

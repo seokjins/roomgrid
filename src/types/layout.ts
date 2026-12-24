@@ -24,7 +24,9 @@ export type FurnitureType =
   | 'dryingRack'
   | 'floorLamp'
   | 'rug'
-  | 'plant';
+  | 'plant'
+  | 'slatPartition'
+  | 'flutedPartition';
 
 /** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
 export type PlantStyle = 'mini' | 'medium' | 'large';
@@ -63,12 +65,17 @@ interface OpeningBase {
   width: number;
 }
 
+/** 창문 스타일: 없음 · 화이트 쉬폰 커튼 · 우드 블라인드 · 화이트 롤스크린 */
+export type WindowTreatment = 'none' | 'chiffon' | 'blind' | 'roller';
+
 export interface WindowOpening extends OpeningBase {
   kind: 'window';
   /** 바닥에서 창문 하단까지 높이 (cm). 10cm 이하면 바닥까지 닿는 통창 */
   sillHeight: number;
   /** 창 높이 (cm) */
   height: number;
+  /** 커튼·블라인드. 이전 저장본에는 없음 → 없음(none)으로 봄 */
+  treatment?: WindowTreatment;
 }
 
 /** 경첩 방향: 방 안에서 문을 바라볼 때 왼쪽/오른쪽 */
@@ -127,11 +134,20 @@ export interface AccentWall {
   color?: string;
 }
 
+/** 천장 조명: 매입등(다운라이트) · 슬림 라인등 · 매입등 + 커튼박스 간접등 */
+export type CeilingLightType = 'downlight' | 'linear' | 'cove';
+/** 천장 조명 전원: 자동은 18시~06시에 켜짐 */
+export type LightPower = 'auto' | 'on' | 'off';
+
 /** 인테리어 서치 패널에서 고른 마감재·조명 */
 export interface InteriorSettings {
   floorId: string;
   wallId: string;
+  /** 조명 색온도 */
   lightId: string;
+  ceilingLight: CeilingLightType;
+  lightPower: LightPower;
+  /** 스탠드 조명 */
   lampOn: boolean;
   /** 직접 고른 바닥·벽 색 (#rrggbb). 없으면 마감재 기본 색 */
   floorColor?: string;
@@ -148,7 +164,7 @@ export interface LayoutSnapshot {
   furniture: Furniture[];
   /** 벽걸이 액자 (이전 저장본에는 없음) */
   wallFrames?: WallFrame[];
-  /** 색·포인트월은 이전 저장본에 없음 → normalizeInterior 가 기본값으로 채움 */
+  /** 색·포인트월·천장 조명은 이전 저장본에 없음 → normalizeInterior 가 기본값으로 채움 */
   interior?: Partial<InteriorSettings>;
   facing?: Facing;
 }

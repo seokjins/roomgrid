@@ -524,6 +524,22 @@ function drawMirror(ctx: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
+/** 창 모양으로 은은하게 밝은 빛 (발광맵: 가운데 60% = 창, 바깥으로 갈수록 어두움). 커튼·롤스크린에 비친 햇빛 */
+function drawPaneGlow(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.createImageData(w, h);
+  const inPane = (t: number) => {
+    const k = Math.min(1, Math.max(0, (Math.abs(t - 0.5) - 0.24) / 0.22));
+    return 1 - k * k * (3 - 2 * k);
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = 255 * (0.2 + 0.8 * inPane((x + 0.5) / w) * inPane((y + 0.5) / h));
+      img.data.set([v, v, v, 255], (y * w + x) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 /** 가운데가 진하고 가장자리로 사라지는 둥근 점 (알파맵: 액자 둘레 그림자) */
 function drawSoftSpot(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -554,6 +570,7 @@ export const lampShadeTexture = () => makeSpec('lamp-shade', [8, 64], [1, 1], dr
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);
 export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);
 export const softSpotTexture = () => makeSpec('soft-spot', [64, 64], [1, 1], drawSoftSpot);
+export const paneGlowTexture = () => makeSpec('pane-glow', [64, 64], [1, 1], drawPaneGlow);
 export const posterTexture = (variant: number) =>
   makeSpec(`poster-${variant % 3}`, [240, 300], [1, 1], (c, w, h) => drawPoster(c, w, h, variant));
 

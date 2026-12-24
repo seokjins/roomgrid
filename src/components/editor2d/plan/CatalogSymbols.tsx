@@ -1,4 +1,4 @@
-import { cornerDeskParts, drawerColumns, isRoundRug, sofaSeats } from '../../../lib/furnitureSize';
+import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, slatLayout, sofaSeats } from '../../../lib/furnitureSize';
 import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../../types/layout';
 import { INK, LINE, THIN } from './planStyle';
 
@@ -344,6 +344,53 @@ function Plant({ w, fill, stroke, strokeWidth, thin, plantStyle = 'medium' }: Sy
   );
 }
 
+/** 파티션 공통: 얇은 벽체 외곽 + 양 끝 기둥 단면 */
+function PartitionBody({ w, d, fill, stroke, strokeWidth, post }: SymbolProps & { post: number }) {
+  return (
+    <>
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
+      {[-w / 2, w / 2 - post].map((x) => (
+        <rect key={x} x={x} y={-d / 2} width={post} height={d} fill={stroke} />
+      ))}
+    </>
+  );
+}
+
+/** 간살 파티션: 비어 있는 벽체 안에 살대 단면이 일정한 간격으로 늘어선 기호 */
+function SlatPartition(p: SymbolProps) {
+  const { w, d, fill, stroke, thin } = p;
+  const { post, slat, xs } = slatLayout(w);
+  const h = Math.max(2.4, d - 3);
+  return (
+    <>
+      <PartitionBody {...p} fill="#ffffff" post={post * 0.75} />
+      <path d={xs.map((x) => `M ${x - slat / 2} ${-h / 2} h ${slat} v ${h} h ${-slat} Z`).join(' ')} fill={fill} stroke={stroke} strokeWidth={thin * 0.8} />
+    </>
+  );
+}
+
+/** 모루유리 파티션: 벽체 가운데에 물결 모양 유리 선, 유리 칸마다 세로 기둥 */
+function FlutedPartition(p: SymbolProps) {
+  const { w, d, thin, stroke } = p;
+  const post = 3;
+  const inner = w - post * 2;
+  const panes = flutedPanes(w);
+  const waves = Math.max(4, Math.round(inner / 5));
+  const step = inner / waves;
+  const amp = Math.min(2.2, d * 0.2);
+  const wave = Array.from({ length: waves }, () => `q ${step / 4} ${-amp} ${step / 2} 0 t ${step / 2} 0`).join(' ');
+  return (
+    <>
+      <PartitionBody {...p} post={post} />
+      <path d={`M ${-inner / 2} ${-d * 0.3} h ${inner} M ${-inner / 2} ${d * 0.3} h ${inner}`} stroke={THIN} strokeWidth={thin * 0.8} />
+      <path d={`M ${-inner / 2} 0 ${wave}`} fill="none" stroke="#0284c7" strokeWidth={thin * 1.3} strokeLinejoin="round" />
+      {Array.from({ length: panes - 1 }, (_, i) => (
+        <rect key={i} x={-inner / 2 + (inner * (i + 1)) / panes - 1} y={-d * 0.3} width={2} height={d * 0.6} fill={stroke} />
+      ))}
+    </>
+  );
+}
+
 export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf'>, (p: SymbolProps) => JSX.Element> = {
   mattress: Mattress,
   sofabed: SofaBed,
@@ -363,6 +410,8 @@ export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'ch
   floorLamp: FloorLamp,
   rug: Rug,
   plant: Plant,
+  slatPartition: SlatPartition,
+  flutedPartition: FlutedPartition,
 };
 
 /** 이름·치수를 쓸 로컬 영역 (중심 원점 기준 좌상단 + 크기). 따로 정할 필요가 없으면 null */

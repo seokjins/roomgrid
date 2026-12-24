@@ -8,6 +8,7 @@ import {
   FrontSide,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   PMREMGenerator,
   Scene,
   type DirectionalLight,
@@ -16,17 +17,22 @@ import {
 } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { getLight } from '../../data/interiorCatalog';
+import { floorShownColor } from '../../data/interiorCatalog';
+import { ceilingPlan, lightSlots } from '../../lib/ceiling';
 import { floorLampShade } from '../../lib/furnitureSize';
+import { roomLight } from '../../lib/roomLight';
 import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture } from '../../lib/textures';
+import { curtainOver } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room, WindowOpening } from '../../types/layout';
+import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
+import { useLook } from './look';
 import { lampConeMat, metalMat } from './materials';
-import { DecorLayer, RBox } from './parts';
-import './shaderTuning';
+import { RBox, type V3 } from './parts';
+import { DIFFUSE_ONLY } from './shaderTuning';
 import { requestShadowUpdate } from './shadowUpdate';
 
 RectAreaLightUniformsLib.init();
@@ -34,8 +40,6 @@ RectAreaLightUniformsLib.init();
 const SUN_DISTANCE = 10;
 /** 스탠드·데스크 조명: 아늑한 전구색 2700K */
 export const LAMP_COLOR = '#ffb873';
-/** 천장 간접등: 3000K */
-export const COVE_COLOR = '#ffce9c';
 
 /** 가구 위 로컬 좌표에 붙는 그룹 */
 function OnFurniture({ host, room, local, children }: { host: Furniture; room: Room; local: [number, number, number]; children: ReactNode }) {
@@ -135,6 +139,17 @@ function WindowSkyLight({ win, room, color, intensity }: { win: WindowOpening; r
   );
 }
 
+/** 천장등 하나가 아래로 비추는 빛 (그림자 없음). 천장을 태우지 않도록 전구가 아니라 아래를 향한 넓은 스포트로 */
+function CeilingSpot({ x, y, z, color, intensity, angle }: { x: number; y: number; z: number; color: string; intensity: number; angle: number }) {
+  const target = useMemo(() => new Object3D(), []);
+  return (
+    <>
+      <primitive object={target} position={[x, 0, z]} />
+      <spotLight position={[x, y, z]} target={target} color={color} intensity={intensity} angle={angle} penumbra={1} decay={2} />
+    </>
+  );
+}
+
 /** 밤 실내를 본뜬 환경: 어두운 웜톤 방 + 천장 간접등 띠 + 스탠드 + 남색 창 */
 function nightInterior() {
   const scene = new Scene();
@@ -213,8 +228,8 @@ function useInteriorEnvironment(night: boolean, intensity: number) {
 
 /**
  * 태양광(DirectionalLight)·하늘 반사광(Hemisphere)·실내 조명·노출.
- * 방위·시간에 따라 태양 각도와 색이 바뀌고, 19시 이후에는 태양이 꺼지고
- * 천장 간접등·스탠드·데스크 조명(2700~3000K)이 켜진다.
+ * 그림자를 만드는 광원은 태양 하나뿐이고, 천장등과 바닥에 되튄 빛은 그림자 없는 보조광이다.
+ * 방위·시간에 따라 태양 각도와 색이 바뀌고, 저녁에는 천장등(자동 점등)과 스탠드·데스크 조명이 켜진다.
  */
 export function SceneLighting() {
   const gl = useThree((s) => s.gl);
@@ -225,11 +240,16 @@ export function SceneLighting() {
   const furniture = useLayoutStore((s) => s.furniture);
   const openings = useLayoutStore((s) => s.openings);
   const high = useUiStore((s) => s.quality === 'high');
+  const inside = useLook() === 'inside';
+  const { level, type, color: light, cove } = useCeilingLight();
 
   const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
-  // 골든아워에는 벽·바닥에 되튄 햇빛까지 따뜻해지도록 주변광에 햇빛 색을 섞음
-  const bounce = useMemo(() => new Color('#fff3e4').lerp(new Color(sun.sunColor), 0.4), [sun.sunColor]);
-  const light = getLight(interior.lightId);
+  const floor = floorShownColor(interior);
+  const fill = useMemo(
+    () => roomLight({ sun, room, openings, light, cove, floor, type, level, inside }),
+    [sun, room, openings, light, cove, floor, type, level, inside],
+  );
+  const slots = useMemo(() => lightSlots(ceilingPlan(room, openings, type)), [room, openings, type]);
   const night = sun.isNight;
   const lampOn = interior.lampOn || night;
   const nightstand = furniture.find((f) => f.type === 'nightstand');
@@ -244,6 +264,12 @@ export function SceneLighting() {
   const mainWindow = openings
     .filter((o): o is WindowOpening => o.kind === 'window')
     .sort((a, b) => b.width * b.height - a.width * a.height)[0] as WindowOpening | undefined;
+  // 가구 위 스탠드 자리: 창가 커튼이 지나가면 그 앞으로 비켜 놓음 (r = 스탠드 반지름)
+  const lampSpot = (host: Furniture, x: number, z: number, r: number): V3 => {
+    const [back, right, front, left] = curtainOver(host, room, openings).map((v) => (v ? M(v) + r : 0));
+    const fit = (v: number, half: number, lo: number, hi: number) => Math.min(half - Math.max(0.07, hi), Math.max(v, Math.max(0.07, lo) - half));
+    return [fit(x, M(host.w) / 2, left, right), M(host.h), fit(z, M(host.d) / 2, back, front)];
+  };
   const H = M(room.wallHeight);
   const sunPos = sun.direction.map((v) => v * SUN_DISTANCE) as [number, number, number];
   // 태양 그림자 범위: 방 대각선 + 천장 높이만큼 (작은 방은 섀도맵 해상도를 더 촘촘하게)
@@ -261,12 +287,12 @@ export function SceneLighting() {
     gl.toneMappingExposure = sun.exposure;
   }, [gl, sun.exposure]);
 
-  useInteriorEnvironment(night, sun.envIntensity);
+  useInteriorEnvironment(night, fill.environment);
 
   return (
     <>
-      <hemisphereLight color={sun.sky} groundColor={sun.ground} intensity={sun.hemiIntensity} />
-      <ambientLight color={night ? COVE_COLOR : bounce} intensity={sun.ambientIntensity} />
+      <hemisphereLight color={fill.hemi.sky} groundColor={fill.hemi.ground} intensity={fill.hemi.intensity} />
+      <ambientLight color={fill.ambient.color} intensity={fill.ambient.intensity} />
 
       {/* 창 방향에서 들어오는 주광 (화질을 바꾸면 그림자 맵을 새 크기로 다시 만들도록 key 지정) */}
       <directionalLight
@@ -288,36 +314,17 @@ export function SceneLighting() {
       />
 
       {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상·장스탠드가 없으면 밝기 0인 광원으로 개수를 유지 */}
-      {mainWindow ? <WindowSkyLight win={mainWindow} room={room} color={sun.sky} intensity={sun.windowIntensity} /> : <rectAreaLight intensity={0} />}
+      {mainWindow ? <WindowSkyLight win={mainWindow} room={room} color={sun.sky} intensity={fill.window} /> : <rectAreaLight intensity={0} />}
 
-      {/* 메인 천장등: 색은 인테리어 서치의 조명 색온도를 따름. 낮에는 은은한 보조광 */}
-      <pointLight
-        key={`ceiling-${high}`}
-        position={[0, H - 0.22, 0]}
-        color={light.color}
-        intensity={night ? 3.4 : 1}
-        decay={2}
-        castShadow={high}
-        shadow-mapSize={[512, 512]}
-        shadow-bias={-0.004}
-        shadow-normalBias={0.05}
-        shadow-radius={5}
-        shadow-camera-near={0.1}
-        shadow-camera-far={12}
-      />
-      {/* 천장 간접등(3000K): 벽 위쪽 띠는 RoomShell, 여기서는 방 전체로 퍼지는 빛만 */}
-      <pointLight position={[0, H - 0.05, 0]} color={COVE_COLOR} intensity={night ? 2.4 : 0} decay={1.6} />
-      <DecorLayer>
-        {/* 천장등 갓: 아래를 향한 단면 원판이라 위(탑뷰·투시)에서는 가리지 않음 */}
-        <mesh position={[0, H - 0.02, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.24, 40]} />
-          <meshStandardMaterial color="#ffffff" emissive={light.color} emissiveIntensity={night ? 1.8 : 0.5} />
-        </mesh>
-      </DecorLayer>
+      {/* 천장등: 기구 모양과 발광면은 Ceiling, 여기서는 방으로 퍼지는 빛만. 벽 위쪽을 물들이는 간접광은 RoomShell */}
+      {slots.map(([x, z], i) => (
+        <CeilingSpot key={i} x={x} y={H - 0.02} z={z} color={light} intensity={fill.spot} angle={type === 'linear' ? 1.4 : 1.2} />
+      ))}
+      <pointLight position={fill.bounce.position} color={fill.bounce.color} intensity={fill.bounce.intensity} decay={fill.bounce.decay} distance={inside ? DIFFUSE_ONLY : 0} />
 
       {lampSlot()}
       {nightstand ? (
-        <OnFurniture host={nightstand} room={room} local={[-M(nightstand.w) * 0.18, M(nightstand.h), -M(nightstand.d) * 0.12]}>
+        <OnFurniture host={nightstand} room={room} local={lampSpot(nightstand, -M(nightstand.w) * 0.18, -M(nightstand.d) * 0.12, 0.12)}>
           <StandLamp on={lampOn} />
         </OnFurniture>
       ) : (
@@ -325,7 +332,7 @@ export function SceneLighting() {
       )}
       {desk ? (
         // ㄱ자 책상은 두 상판이 만나는 구석에 놓고 갓이 앉는 쪽을 향하게 함
-        <OnFurniture host={desk} room={room} local={[(desk.type === 'desk' ? -1 : 1) * (M(desk.w) / 2 - 0.12), M(desk.h), -M(desk.d) / 2 + 0.12]}>
+        <OnFurniture host={desk} room={room} local={lampSpot(desk, (desk.type === 'desk' ? -1 : 1) * (M(desk.w) / 2 - 0.12), -M(desk.d) / 2 + 0.12, 0.085)}>
           <group rotation={[0, desk.type === 'desk' ? 0 : (-Math.PI * 3) / 4, 0]}>
             <DeskLamp on={lampOn} />
           </group>

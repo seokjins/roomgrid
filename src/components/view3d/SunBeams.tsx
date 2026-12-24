@@ -1,9 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { BackSide, BoxGeometry, Color, Matrix3, ShaderMaterial, Vector3 } from 'three';
 import { computeSun, sunHitsWall, type SunState } from '../../lib/sun';
+import { clearWindow } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
+import { useLookStore } from './look';
 import { DecorLayer } from './parts';
 
 /**
@@ -79,7 +81,11 @@ void main() {
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 }`;
 
+/** 후처리 버퍼에서는 빛을 실제 밝기로 더해 어두운 가구가 훨씬 뿌옇게 보이므로 빔을 옅게 */
+const FX_STRENGTH = 0.3;
+
 function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunState }) {
+  const fx = useLookStore((s) => s.fx);
   const mat = useMemo(
     () =>
       new ShaderMaterial({
@@ -134,7 +140,7 @@ function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunStat
   u.uRoomMax.value.set(W / 2, H, D / 2);
   // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
   u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
-  u.uStrength.value = 0.7 * Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
+  u.uStrength.value = 0.7 * Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing) * (fx ? FX_STRENGTH : 1);
 
   // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
   return <mesh geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
@@ -156,7 +162,8 @@ export function SunBeams({ room, openings }: { room: Room; openings: Opening[] }
   return (
     <DecorLayer>
       {windows.map((w) => (
-        <Beam key={w.id} win={w} room={room} sun={sun} />
+        // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
+        <Beam key={w.id} win={clearWindow(w)} room={room} sun={sun} />
       ))}
     </DecorLayer>
   );

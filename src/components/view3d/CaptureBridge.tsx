@@ -1,10 +1,13 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { PerspectiveCamera, Vector2, Vector3, type Mesh } from 'three';
+import { PerspectiveCamera, Vector2, Vector3 } from 'three';
+import { insidePreset } from '../../lib/interiorView';
 import { nextFrames, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
-import { cornerPose, perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
+import { perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
+import { FOV } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
-import { M } from './coords';
+import { aimInside, releaseInside } from './insideCamera';
+import { drawFrame, useLookStore } from './look';
 
 interface OrbitLike {
   target: Vector3;
@@ -21,8 +24,11 @@ interface Props {
   furniture: Furniture[];
 }
 
+/** 후처리(고화질)가 준비되기를 기다리는 최대 프레임 수. 넘으면 후처리 없이 찍음 */
+const EFFECT_FRAMES = 240;
+
 /**
- * Canvas 안에서 렌더러·씬·카메라·OrbitControls 에 접근해 4컷 시트용 3D 이미지를 찍는다.
+ * Canvas 안에서 렌더러·씬·카메라·OrbitControls 에 접근해 4컷 시트와 실내 사진을 찍는다.
  * 캡처 전 카메라·컨트롤 상태를 저장하고, 끝나면(실패해도) 원래 시점·캔버스 크기로 즉시 복원.
  */
 export function CaptureBridge({ room, openings, furniture }: Props) {
@@ -30,7 +36,6 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as OrbitLike | null;
-  const ceilingRef = useRef<Mesh>(null);
 
   // 최신 배치를 캡처 함수가 읽도록 ref 로 보관 (함수는 한 번만 등록)
   const layoutRef = useRef({ room, openings, furniture });
@@ -44,9 +49,12 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       const saved = {
         position: cam.position.clone(),
         quaternion: cam.quaternion.clone(),
+        order: cam.rotation.order,
         up: cam.up.clone(),
         fov: cam.fov,
+        near: cam.near,
         aspect: cam.aspect,
+        view: cam.view && { ...cam.view },
         target: controls?.target.clone() ?? null,
         enabled: controls?.enabled ?? true,
         minDistance: controls?.minDistance ?? 0,
@@ -65,6 +73,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       }
 
       const applyPose = (pose: CameraPose, aspect: number) => {
+        releaseInside(cam);
         cam.up.set(0, 1, 0);
         cam.fov = pose.fov;
         cam.aspect = aspect;
@@ -78,24 +87,36 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         cam.updateMatrixWorld();
       };
 
+      const resize = (width: number, height: number, pixelRatio: number) => {
+        gl.setPixelRatio(pixelRatio);
+        gl.setSize(width, height, false);
+      };
+      const draw = () => drawFrame(gl, scene, cam);
+
       const results: HTMLCanvasElement[] = [];
       try {
         for (const shot of shots) {
           const { room: r, openings: o, furniture: f } = layoutRef.current;
           const aspect = shot.width / shot.height;
-          const pose =
-            shot.kind === 'persp' ? perspectivePose(r, aspect) : shot.kind === 'top' ? topPose(r, aspect) : cornerPose(r, o, f, aspect);
+          const inside = shot.kind === 'corner' || shot.kind === 'photo';
+          // 코너 컷과 사진은 천장까지 닫힌 실내뷰 모습으로 (선택 테두리·충돌 표시 없이), 나머지는 위가 트인 모형으로
+          useLookStore.setState({ shot: inside ? 'inside' : 'overview', marks: !inside });
+          const aim = () => {
+            if (shot.kind === 'photo') return;
+            if (shot.kind === 'corner') aimInside(cam, insidePreset('corner1', r, o, f, aspect), FOV.default, aspect);
+            else applyPose(shot.kind === 'persp' ? perspectivePose(r, aspect) : topPose(r, aspect), aspect);
+          };
 
+          aim();
+          if (inside) await effectsReady();
           // 출력 해상도로 드로잉 버퍼만 바꿈 (CSS 크기는 그대로 → 레이아웃 변화 없음)
-          gl.setPixelRatio(1);
-          gl.setSize(shot.width, shot.height, false);
-          if (ceilingRef.current) ceilingRef.current.visible = shot.kind === 'corner';
-          applyPose(pose, aspect);
+          resize(shot.width, shot.height, 1);
+          aim();
 
           // 벽 가시성(useFrame)·그림자가 새 시점 기준으로 갱신되도록 1~2 프레임 대기 후 직접 렌더
           await nextFrames(2);
-          applyPose(pose, aspect);
-          gl.render(scene, cam);
+          aim();
+          draw();
 
           const out = document.createElement('canvas');
           out.width = shot.width;
@@ -104,12 +125,14 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           results.push(out);
         }
       } finally {
-        if (ceilingRef.current) ceilingRef.current.visible = false;
-        gl.setPixelRatio(saved.pixelRatio);
-        gl.setSize(saved.size.x, saved.size.y, false);
+        useLookStore.setState({ shot: null, marks: true });
+        resize(saved.size.x, saved.size.y, saved.pixelRatio);
         cam.up.copy(saved.up);
         cam.fov = saved.fov;
+        cam.near = saved.near;
         cam.aspect = saved.aspect;
+        cam.view = saved.view;
+        cam.rotation.order = saved.order;
         cam.position.copy(saved.position);
         cam.quaternion.copy(saved.quaternion);
         if (controls) {
@@ -122,7 +145,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         }
         cam.updateProjectionMatrix();
         cam.updateMatrixWorld();
-        gl.render(scene, cam);
+        draw();
       }
       return results;
     });
@@ -130,13 +153,11 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
     return () => registerViewCapturer(null);
   }, [gl, scene, camera, controls]);
 
-  const W = M(room.width);
-  const D = M(room.depth);
-  return (
-    // 코너뷰(실내 시점)에서만 켜는 천장. 평소에는 위에서 내려다보는 단면 모형이라 숨김
-    <mesh ref={ceilingRef} visible={false} position={[0, M(room.wallHeight), 0]} rotation={[Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[W, D]} />
-      <meshStandardMaterial color="#f3f1ed" roughness={0.95} />
-    </mesh>
-  );
+  return null;
+}
+
+/** 고화질 실내뷰의 후처리가 켜질 때까지 대기 (표준 화질이거나 후처리를 쓸 수 없으면 바로 끝남) */
+async function effectsReady() {
+  await nextFrames(1);
+  for (let i = 0; i < EFFECT_FRAMES && useLookStore.getState().fxPending && !useLookStore.getState().fx; i++) await nextFrames(1);
 }

@@ -9,7 +9,7 @@ import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
-import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset } from '../lib/openings';
+import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf } from '../lib/openings';
 import type {
   DoorHinge,
   DoorSwingDir,
@@ -25,6 +25,7 @@ import type {
   Rotation,
   Wall,
   WallFrame,
+  WindowTreatment,
 } from '../types/layout';
 
 export type OpeningPatch = Partial<{
@@ -86,6 +87,8 @@ interface LayoutState {
   moveOpening: (id: string, wall: Wall, offset: number) => boolean;
   /** 문·창문 치수·경첩·열림 방향 변경 (방·벽 범위로 보정, 폭은 가운데/붙은 모서리 기준으로 조정) */
   updateOpening: (id: string, patch: OpeningPatch) => void;
+  /** 창문 스타일(커튼·블라인드) 변경. id 를 주지 않으면 모든 창문에 */
+  setTreatment: (treatment: WindowTreatment, id?: string) => void;
   /** 벽걸이 액자 추가. 네 벽 모두 자리가 없으면 false */
   addWallFrame: () => boolean;
   /** 액자를 벽 위 원하는 위치로 (문·창문·다른 액자를 피한 가장 가까운 자리). 자리가 없으면 false */
@@ -390,6 +393,17 @@ export const useLayoutStore = create<LayoutState>()((set, get) => ({
       openings: s.openings.map((o) => (o.id === id ? next : o)),
       dirty: true,
       ...recordHistory(s, `opening-size:${id}`),
+    });
+  },
+
+  setTreatment: (treatment, id) => {
+    const s = get();
+    const differs = (o: Opening) => o.kind === 'window' && (!id || o.id === id) && treatmentOf(o) !== treatment;
+    if (!s.openings.some(differs)) return;
+    set({
+      openings: s.openings.map((o) => (differs(o) ? ({ ...o, treatment } as Opening) : o)),
+      dirty: true,
+      ...recordHistory(s, null),
     });
   },
 

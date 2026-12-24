@@ -4,6 +4,7 @@ import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { mixColor, toneColor } from '../../lib/colors';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
+import type { Sides } from '../../lib/treatments';
 import type { FurnitureType, PlantStyle } from '../../types/layout';
 import { CATALOG_MODELS } from './CatalogModels';
 import { M } from './coords';
@@ -35,6 +36,8 @@ interface ModelProps {
   seed: string;
   color?: string;
   plantStyle?: PlantStyle;
+  /** 창가 커튼이 윗면을 지나가는 깊이 (cm) */
+  curtain: Sides;
 }
 
 /* ---------- 침대 ---------- */
@@ -80,7 +83,7 @@ function Bed({ w, d, h, tint }: SizeProps) {
 }
 
 /* ---------- 책상 ---------- */
-function Desk({ w, d, h, tint }: SizeProps) {
+function Desk({ w, d, h, tint, curtain }: SizeProps & { curtain: Sides }) {
   const { accent, color: base } = FURNITURE_CATALOG.desk;
   const color = tint ?? base;
   const frame = metalMat(accent);
@@ -89,15 +92,19 @@ function Desk({ w, d, h, tint }: SizeProps) {
   const lx = w / 2 - 0.05;
   const lz = d / 2 - 0.06;
   const y0 = h;
-  const padX = Math.min(0.33, w / 2 - 0.15);
+  // 커튼이 지나가는 자리를 뺀 윗면: 소품은 이 안에 놓음
+  const [back, right, front, left] = curtain.map(M);
+  const top = { w: w - left - right, d: d - back - front, x: (left - right) / 2, z: (back - front) / 2 };
+  const padX = Math.min(0.33, top.w / 2 - 0.15);
   const pencils = ['#f2c94c', '#3b82f6', '#1f2937', '#e05d44'];
   // 상판 크기에 맞춰 소품 구성: 넓은(게이밍·와이드) 책상은 모니터+키보드, 좁은 책상은 겹치는 소품 생략
   const monitor = w >= 1.4 && d >= 0.6;
   const monW = Math.min(0.7, w * 0.42);
-  const showPad = w >= 0.85;
-  const showMug = w >= 0.75;
-  const showCup = d >= 0.58 && w >= 0.8;
-  const showNotes = w >= 0.9;
+  const monZ = -d / 2 + Math.max(0.14, back + 0.1);
+  const showPad = top.w >= 0.85;
+  const showMug = top.w >= 0.75;
+  const showCup = top.d >= 0.58 && top.w >= 0.8;
+  const showNotes = top.w >= 0.9;
 
   return (
     <>
@@ -118,14 +125,14 @@ function Desk({ w, d, h, tint }: SizeProps) {
 
       {monitor && (
         <>
-          <Monitor w={monW} position={[0, y0, -d / 2 + 0.14]} />
-          <Keyboard position={[-0.04, y0, 0.08]} />
+          <Monitor w={monW} position={[top.x, y0, monZ]} />
+          <Keyboard position={[top.x - 0.04, y0, Math.max(Math.min(0.08, d / 2 - 0.08), Math.min(d / 2 - 0.08, monZ + 0.2))]} />
         </>
       )}
 
       {/* 랩톱: 본체 + 키보드 + 살짝 열린 화면(은은한 발광) */}
       {!monitor && (
-        <group position={[-0.02, y0, 0.03]}>
+        <group position={[top.x - 0.02, y0, top.z + 0.03]}>
           <RBox args={[0.32, 0.014, 0.22]} radius={0.006} position={[0, 0.007, 0]} material={metalMat('#c3c7cc')} />
           <mesh position={[0, 0.0145, -0.02]} material={plasticMat('#2b2f36', 0.6)} receiveShadow>
             <boxGeometry args={[0.28, 0.002, 0.1]} />
@@ -144,14 +151,14 @@ function Desk({ w, d, h, tint }: SizeProps) {
       {/* 마우스패드 + 마우스 */}
       {showPad && (
         <>
-          <RBox args={[0.24, 0.004, 0.2]} radius={0.002} position={[padX, y0 + 0.002, 0.05]} material={fabricMat('#2f3640')} />
-          <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[padX + 0.03, y0 + 0.017, 0.07]} material={plasticMat('#e5e7eb', 0.35)} />
+          <RBox args={[0.24, 0.004, 0.2]} radius={0.002} position={[top.x + padX, y0 + 0.002, top.z + 0.05]} material={fabricMat('#2f3640')} />
+          <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[top.x + padX + 0.03, y0 + 0.017, top.z + 0.07]} material={plasticMat('#e5e7eb', 0.35)} />
         </>
       )}
-      {showMug && <Mug position={[w / 2 - 0.09, y0, -0.13]} />}
+      {showMug && <Mug position={[top.x + top.w / 2 - 0.09, y0, top.z - Math.min(0.13, top.d / 2 - 0.06)]} />}
       {/* 연필꽂이 */}
       {showCup && (
-        <group position={[w / 2 - 0.08, y0, -d / 2 + 0.08]}>
+        <group position={[top.x + top.w / 2 - 0.08, y0, top.z - top.d / 2 + 0.08]}>
           <mesh position={[0, 0.05, 0]} material={metalMat('#5b6470')} castShadow receiveShadow>
             <cylinderGeometry args={[0.034, 0.034, 0.1, 24, 1, true]} />
           </mesh>
@@ -171,8 +178,8 @@ function Desk({ w, d, h, tint }: SizeProps) {
       {/* 노트 두 권 */}
       {showNotes && (
         <>
-          <RBox args={[0.15, 0.012, 0.21]} radius={0.003} position={[-w / 2 + 0.17, y0 + 0.006, 0.08]} rotation={[0, 0.12, 0]} material={paintMat('#c2573a', 0.6)} />
-          <RBox args={[0.15, 0.01, 0.21]} radius={0.003} position={[-w / 2 + 0.18, y0 + 0.017, 0.07]} rotation={[0, -0.06, 0]} material={paintMat('#e8dccb', 0.7)} />
+          <RBox args={[0.15, 0.012, 0.21]} radius={0.003} position={[top.x - top.w / 2 + 0.17, y0 + 0.006, top.z + 0.08]} rotation={[0, 0.12, 0]} material={paintMat('#c2573a', 0.6)} />
+          <RBox args={[0.15, 0.01, 0.21]} radius={0.003} position={[top.x - top.w / 2 + 0.18, y0 + 0.017, top.z + 0.07]} rotation={[0, -0.06, 0]} material={paintMat('#e8dccb', 0.7)} />
         </>
       )}
     </>
@@ -536,17 +543,17 @@ function Bookshelf({ w, d, h, tint, seed }: SizeProps & { seed: string }) {
 }
 
 /** 타입별 모델. 종류·크기·색이 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
-export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle }: ModelProps) {
+export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle, curtain }: ModelProps) {
   const size = { w: M(w), d: M(d), h: M(h), tint: color };
-  return <Merged>{modelOf(type, size, seed, plantStyle)}</Merged>;
+  return <Merged>{modelOf(type, size, seed, curtain, plantStyle)}</Merged>;
 });
 
-function modelOf(type: FurnitureType, size: SizeProps, seed: string, plantStyle?: PlantStyle) {
+function modelOf(type: FurnitureType, size: SizeProps, seed: string, curtain: Sides, plantStyle?: PlantStyle) {
   switch (type) {
     case 'bed':
       return <Bed {...size} />;
     case 'desk':
-      return <Desk {...size} />;
+      return <Desk {...size} curtain={curtain} />;
     case 'chair':
       return <Chair {...size} />;
     case 'wardrobe':
@@ -557,7 +564,7 @@ function modelOf(type: FurnitureType, size: SizeProps, seed: string, plantStyle?
       return <Bookshelf {...size} seed={seed} />;
     default: {
       const Model = CATALOG_MODELS[type];
-      return <Model {...size} plantStyle={plantStyle} />;
+      return <Model {...size} plantStyle={plantStyle} curtain={curtain} />;
     }
   }
 }

@@ -68,7 +68,7 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
         onClick={() => onChange(Math.max(range.min, stepDownBy(value, step)))}
         disabled={value <= range.min}
         aria-label={`${name} ${step}cm 줄이기`}
-        className={`${btn} ${compact ? 'w-7 coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
+        className={`${btn} ${compact ? 'w-7 coarse:w-[34px] min-[400px]:coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
       >
         −
       </button>
@@ -93,7 +93,7 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
         onClick={() => onChange(Math.min(range.max, stepUpBy(value, step)))}
         disabled={value >= range.max}
         aria-label={`${name} ${step}cm 늘리기`}
-        className={`${btn} ${compact ? 'w-7 coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
+        className={`${btn} ${compact ? 'w-7 coarse:w-[34px] min-[400px]:coarse:w-10 sm:coarse:w-11' : 'w-8 coarse:w-11'}`}
       >
         +
       </button>

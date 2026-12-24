@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { accentShownColor, floorShownColor, getFloor, getLight, getWall, wallShownColor } from '../data/interiorCatalog';
+import { accentShownColor, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallShownColor } from '../data/interiorCatalog';
 import { getCoaching } from '../lib/coaching';
 import { FLOOR_COLORS, WALL_COLORS, colorLabel } from '../lib/colors';
 import { getConflicts } from '../lib/diagnostics';
-import { WALL_PLAN_LABEL } from '../lib/openings';
+import { WALL_PLAN_LABEL, treatmentOf } from '../lib/openings';
 import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
 import { capturePlan } from '../lib/planCapture';
 import { roomArea } from '../lib/roomSize';
@@ -39,6 +39,8 @@ function buildInfo(): SheetInfo {
   const conflicts = getConflicts(room, openings, furniture, wallFrames);
   const passage = minPassage(room, furniture);
   const coaching = getCoaching(room, openings, furniture, facing);
+  // 창마다 스타일이 다르면 모두 적음 (커튼이 없는 창은 빼고)
+  const treatments = [...new Set(openings.map((o) => (o.kind === 'window' ? treatmentOf(o) : 'none')))].filter((t) => t !== 'none');
 
   return {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
@@ -48,7 +50,8 @@ function buildInfo(): SheetInfo {
       ...(accent
         ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, WALL_COLORS)})`, color: accentShownColor(accent) }]
         : []),
-      { text: `조명 ${getLight(interior.lightId).name}` },
+      { text: `조명 ${getCeilingLight(interior.ceilingLight).short} ${getLight(interior.lightId).name}` },
+      ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}` }] : []),
     ],
     context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,
     diagnosis:
@@ -119,8 +122,8 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
           { no: '01', title: '2D 평면도', caption: 'FLOOR PLAN', image: plan },
           { no: '02', title: '3D 투시도', caption: 'PERSPECTIVE', image: persp, backdrop },
           { no: '03', title: '3D 탑뷰', caption: 'TOP VIEW', image: top, backdrop },
-          // 코너뷰는 실내 천장이 있어 배경이 거의 안 보이지만, 가장자리용으로 같은 배경 사용
-          { no: '04', title: '3D 코너뷰', caption: 'CORNER VIEW', image: corner, backdrop },
+          // 천장까지 닫힌 실내뷰의 '코너 광각 1' 구도. 고른 조명·커튼이 그대로 담기고, 고화질이면 접촉 음영·빛 번짐까지 들어감
+          { no: '04', title: '3D 실내뷰', caption: 'INTERIOR VIEW', image: corner, backdrop },
         ],
         buildInfo(),
       );

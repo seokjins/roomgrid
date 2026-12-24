@@ -5,6 +5,7 @@ import { frameColor } from '../../lib/colors';
 import { canvasTexture, createTexture, softSpotTexture } from '../../lib/textures';
 import type { ArtStyle, Room, WallFrame } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
+import { useLookStore } from './look';
 import { artGlassMat, boardMat, paintMat, paperMaps } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide } from './parts';
@@ -133,6 +134,7 @@ interface Props {
 
 /** 벽걸이 액자들. 벽이 잘려 안 보일 때는 문·창문처럼 자리만 반투명 가이드로 보이고 눌러서 선택할 수 있음 */
 export function WallFrames3D({ room, frames, selectedId, onSelect, showGuides }: Props) {
+  const marks = useLookStore((s) => s.marks);
   return (
     <>
       {frames.map((f) => {
@@ -157,7 +159,7 @@ export function WallFrames3D({ room, frames, selectedId, onSelect, showGuides }:
             )}
             <group position={[...t.position]} rotation={[0, t.rotationY, 0]}>
               <WallPick id={f.id} hole={hole} onSelect={onSelect} />
-              {f.id === selectedId && showGuides && (
+              {f.id === selectedId && showGuides && marks && (
                 <DecorLayer>
                   <SelectedOutline hole={hole} margin={0.035} />
                 </DecorLayer>

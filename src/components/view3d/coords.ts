@@ -3,6 +3,9 @@ import type { Room, Wall } from '../../types/layout';
 /** cm → m */
 export const M = (cm: number) => cm / 100;
 
+/** 방 바닥 높이 (월드 y): 카메라 타깃보다 살짝 아래 */
+export const FLOOR_Y = -0.02;
+
 /** 2D 평면 좌표(cm, 좌상단 원점) → 3D 월드 좌표(m, 방 중심 원점). 2D y는 3D z. */
 export function toWorld(x: number, y: number, room: Room): [number, number] {
   return [M(x - room.width / 2), M(y - room.depth / 2)];

@@ -81,6 +81,22 @@ body,
   }
 }
 
+/* 실내뷰 조작판: 칸이 넉넉하면 화각 슬라이더를 바로 보이고, 좁으면 [화각] 버튼 안에 접음 (화면이 아니라 3D 칸의 폭 기준) */
+.inside-panel {
+  container-type: inline-size;
+}
+.inside-panel .fov-inline {
+  display: none;
+}
+@container (min-width: 27rem) {
+  .inside-panel .fov-inline {
+    display: flex;
+  }
+  .inside-panel .fov-toggle {
+    display: none;
+  }
+}
+
 body {
   margin: 0;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, 'Segoe UI', sans-serif;
