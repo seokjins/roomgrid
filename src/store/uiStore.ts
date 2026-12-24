@@ -29,6 +29,12 @@ interface UiState {
   openShowroom: (id: ShowroomId) => void;
   /** 내 방으로 돌아감. 3D 시점(전체뷰·실내뷰)은 쇼룸을 열기 전으로 */
   closeShowroom: () => void;
+  /** 쇼룸의 + 상품 태그를 보일지. 들어갈 때마다 숨긴 채로 시작 (저장하지 않음) */
+  showShoppingPins: boolean;
+  setShowShoppingPins: (show: boolean) => void;
+  /** 쇼룸 상품 바에서 고른 가구·액자: 카메라가 그쪽으로 다가감. 같은 것을 다시 눌러도 움직이도록 nonce 를 올림 */
+  showroomFocus: { id: string; nonce: number } | null;
+  focusShowroomItem: (id: string) => void;
   /** 실사 렌더 창이 열려 있는지: 하루 재생을 멈춰 얼린 장면과 시각이 어긋나지 않게 함 (저장하지 않음) */
   rendering: boolean;
   setFov: (fov: number) => void;
@@ -93,12 +99,16 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setInside: (inside) => set({ inside }),
   showroom: null,
   openShowroom: (showroom) => {
-    // 처음 열 때는 방 전체와 핀이 한눈에 보이는 전체뷰부터. 스타일을 바꿀 때는 보던 시점 그대로
-    if (get().showroom) return set({ showroom });
+    // 처음 열 때는 방 전체가 한눈에 보이는 전체뷰부터. 스타일을 바꿀 때는 보던 시점 그대로
+    if (get().showroom) return set({ showroom, showroomFocus: null });
     insideBefore = get().inside;
-    set({ showroom, inside: false });
+    set({ showroom, inside: false, showShoppingPins: false, showroomFocus: null });
   },
-  closeShowroom: () => get().showroom && set({ showroom: null, inside: insideBefore }),
+  closeShowroom: () => get().showroom && set({ showroom: null, inside: insideBefore, showShoppingPins: false, showroomFocus: null }),
+  showShoppingPins: false,
+  setShowShoppingPins: (showShoppingPins) => set({ showShoppingPins }),
+  showroomFocus: null,
+  focusShowroomItem: (id) => set((s) => ({ showroomFocus: { id, nonce: (s.showroomFocus?.nonce ?? 0) + 1 } })),
   rendering: false,
   setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
   sizeFor: null,

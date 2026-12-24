@@ -4,6 +4,7 @@ import type { PerspectiveCamera } from 'three';
 import {
   PITCH,
   forwardOf,
+  insideFocus,
   insideFov,
   insidePreset,
   keepInside,
@@ -16,8 +17,10 @@ import {
   type InsidePreset,
 } from '../../lib/interiorView';
 import { useDragStore } from '../../store/dragStore';
+import { useLayoutSource } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
+import { focusBox } from './focusBox';
 import { aimInside } from './insideCamera';
 import { useLookStore } from './look';
 
@@ -69,28 +72,49 @@ export function InteriorControls({ room, openings, furniture, request, onCut, on
   /** now = 지금 화면, goal = 향하는 곳. pitch 는 제한을 거치기 전 값 */
   const view = useRef<{ now: InsidePose; goal: InsidePose; tween: { from: InsidePose; start: number } | null } | null>(null);
 
+  /** 부드럽게 옮겨 감. 키 큰 가구를 가로질러야 하면 화면을 잠깐 가리고 옮김 */
+  const goTo = useRef((pose: InsidePose) => {
+    const v = view.current;
+    if (!v) return;
+    if (pathBlocked(latest.current.area, v.now, pose)) {
+      latest.current.onCut(() => {
+        view.current = { now: { ...pose }, goal: { ...pose }, tween: null };
+      });
+    } else {
+      v.goal = { ...pose, yaw: v.now.yaw + turnTo(v.now.yaw, pose.yaw) };
+      v.tween = { from: { ...v.now }, start: performance.now() };
+    }
+  }).current;
+
   // 구도 버튼 (처음에는 바로 그 자리에서 시작)
   useLayoutEffect(() => {
     const l = latest.current;
     const aspect = l.size.width / Math.max(1, l.size.height);
     const pose = insidePreset(request.preset, l.room, l.openings, l.furniture, aspect, useUiStore.getState().fov);
     pose.pitch = rawPitch(pose.pitch);
-    const v = view.current;
-    if (!v) {
+    if (!view.current) {
       view.current = { now: { ...pose }, goal: { ...pose }, tween: null };
       aimInside(camera, { ...pose, pitch: softPitch(pose.pitch) }, useUiStore.getState().fov, aspect);
       return;
     }
-    const yaw = v.now.yaw + turnTo(v.now.yaw, pose.yaw);
-    if (pathBlocked(l.area, v.now, pose)) {
-      l.onCut(() => {
-        view.current = { now: { ...pose }, goal: { ...pose }, tween: null };
-      });
-    } else {
-      v.goal = { ...pose, yaw };
-      v.tween = { from: { ...v.now }, start: performance.now() };
-    }
-  }, [request, camera]);
+    goTo(pose);
+  }, [request, camera, goTo]);
+
+  // 쇼룸 상품 바에서 고른 가구를 바라봄 (이미 고른 채로 실내뷰에 들어온 경우는 구도 그대로)
+  const layout = useLayoutSource();
+  const focus = useUiStore((s) => s.showroomFocus);
+  const seen = useRef(focus);
+  useEffect(() => {
+    if (focus === seen.current) return;
+    seen.current = focus;
+    const l = latest.current;
+    const box = focus && focusBox(focus.id, layout.getState());
+    if (!box || !view.current) return;
+    const { x, y, z } = box.center;
+    const pose = insideFocus(view.current.now, { x, y, z, id: focus.id }, l.room, l.openings, l.furniture, l.size.width / Math.max(1, l.size.height), useUiStore.getState().fov);
+    goTo({ ...pose, pitch: rawPitch(pose.pitch) });
+    l.onMove();
+  }, [focus, layout, goTo]);
 
   // 방 크기·가구가 바뀌어 지금 자리가 막히면 빈 자리로 (가구를 끄는 동안에는 시점을 붙잡아 두고, 놓은 뒤에)
   const dragging = useDragStore((s) => s.moving !== null);

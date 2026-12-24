@@ -149,6 +149,28 @@ export function offWall(wall: Wall, along: number, depth: number, room: Room) {
   };
 }
 
+/**
+ * 쇼룸 실내뷰에서 고른 가구를 바라보는 시점. 지금 선 자리에서 보이면 고개만 돌리고,
+ * 키 큰 가구에 가리거나 너무 가까우면 원탭 구도 자리 중 가장 가까운 곳으로 옮김
+ */
+export function insideFocus(
+  now: InsidePose,
+  target: { x: number; y: number; z: number; id: string },
+  room: Room,
+  openings: Opening[],
+  furniture: Furniture[],
+  aspect: number,
+  fov: number,
+): InsidePose {
+  const others = walkable(room, openings, furniture.filter((f) => f.id !== target.id));
+  const away = (p: { x: number; z: number }) => Math.hypot(target.x - p.x, target.z - p.z);
+  const clear = (p: { x: number; z: number }) => away(p) > 1.1 && !pathBlocked(others, p, target);
+  const spots = [now, ...INSIDE_PRESETS.map((p) => insidePreset(p.id, room, openings, furniture, aspect, fov)).sort((a, b) => Math.hypot(a.x - now.x, a.z - now.z) - Math.hypot(b.x - now.x, b.z - now.z))];
+  const at = spots.find(clear) ?? now;
+  const pitch = Math.atan2(target.y - EYE, Math.max(0.5, away(at)));
+  return { x: at.x, z: at.z, yaw: yawTo(at, target), pitch: Math.min(PITCH.max, Math.max(PITCH.min, pitch)) * 0.8 };
+}
+
 type Spot = { x: number; z: number };
 
 /** 구도를 고를 때 보는 것: 눈높이 근처까지 올라와 시야를 막는 가구와, 화면에 담고 싶은 창 */

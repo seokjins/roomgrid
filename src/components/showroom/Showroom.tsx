@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { SHOWROOMS, getShowroom, showroomStore, type ShowroomId } from '../../data/showrooms';
 import { useShowroomItems } from '../../hooks/useShowroomItems';
 import { useUiStore } from '../../store/uiStore';
+import { itemName } from '../../utils/affiliateMatcher';
 import { AffiliateDisclosure } from '../AffiliateDisclosure';
 import { CoupangLink, CopyButton, Preview, SECURITY_NOTICE } from '../shopping/ProductParts';
 
@@ -45,6 +46,27 @@ export function useShowroomDialog(ref: RefObject<HTMLElement>) {
 /** 스타일을 바꾸거나 닫을 때 열려 있던 상품 창도 닫음 */
 const leave = (id: ShowroomId) => showroomStore(id).getState().select(null);
 
+/** 3D 위의 + 상품 태그 보기/숨기기. 숨기면 열려 있던 상품 창도 닫음 */
+export function PinToggle({ id, className = '' }: { id: ShowroomId; className?: string }) {
+  const show = useUiStore((s) => s.showShoppingPins);
+  const setShow = useUiStore((s) => s.setShowShoppingPins);
+  return (
+    <button
+      type="button"
+      aria-pressed={show}
+      onClick={() => {
+        if (show) leave(id);
+        setShow(!show);
+      }}
+      className={`touch-target whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm transition-colors ${
+        show ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700' : 'border-slate-200 bg-white/85 text-slate-700 backdrop-blur-md hover:bg-white'
+      } ${className}`}
+    >
+      + 상품 태그 {show ? '숨기기' : '보기'}
+    </button>
+  );
+}
+
 export function ShowroomHeader({ id }: { id: ShowroomId }) {
   const open = useUiStore((s) => s.openShowroom);
   const close = useUiStore((s) => s.closeShowroom);
@@ -75,6 +97,8 @@ export function ShowroomHeader({ id }: { id: ShowroomId }) {
             </button>
           ))}
         </div>
+        {/* 좁은 화면에서는 3D 위에 띄움 (Scene3D) */}
+        <PinToggle id={id} className="shrink-0 max-lg:hidden" />
         <button
           type="button"
           onClick={() => {
@@ -90,9 +114,10 @@ export function ShowroomHeader({ id }: { id: ShowroomId }) {
   );
 }
 
-/** 하단 가로 상품 바: 방에 놓인 모든 상품. 카드를 누르면 방 안의 그 가구를 짚어 줌 */
+/** 하단 가로 상품 바: 방에 놓인 모든 상품. 카드를 누르면 카메라가 그 가구로 다가가고 상품 창이 열림 */
 export function ShowroomBar() {
   const { items, selected, select, loading, roomSize } = useShowroomItems();
+  const focus = useUiStore((s) => s.focusShowroomItem);
   const list = useRef<HTMLUListElement>(null);
   const key = selected?.key;
 
@@ -115,7 +140,15 @@ export function ShowroomBar() {
             data-selected={item.key === key}
             className={`flex w-60 shrink-0 flex-col gap-2 rounded-xl max-md:w-auto max-md:flex-row max-md:items-center max-md:py-1 [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center border bg-white p-2 ${item.key === key ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}
           >
-            <button type="button" onClick={() => select(item.anchor)} aria-label={`${item.label} 방에서 보기`} className="flex items-center gap-2.5 rounded-lg text-left">
+            <button
+              type="button"
+              onClick={() => {
+                select(item.anchor);
+                focus(item.anchor);
+              }}
+              aria-label={`${itemName(item)} 방에서 보기`}
+              className="flex items-center gap-2.5 rounded-lg text-left"
+            >
               {/* 휴대폰에서는 3D 가 넓게 보이도록 카드를 한 줄로 */}
               <span className="max-md:hidden [@media(max-height:500px)]:hidden">
                 <Preview item={item} />
@@ -123,8 +156,8 @@ export function ShowroomBar() {
               <span className="min-w-0 flex-1">
                 {item.product?.badge && <span className="inline-block rounded bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{item.product.badge}</span>}
                 <span className="block truncate text-sm font-bold text-slate-900">
-                  {item.label}
-                  {item.count > 1 && <span className="ml-1 text-xs font-semibold text-indigo-700">{item.count}개</span>}
+                  {itemName(item)}
+                  {item.count > 1 && <span className="ml-1 text-xs font-semibold text-indigo-700">×{item.count}</span>}
                 </span>
                 <span className="block truncate text-xs tabular-nums text-slate-600">{item.size}</span>
               </span>

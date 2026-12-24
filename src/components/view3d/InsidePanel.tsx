@@ -37,7 +37,7 @@ const HINT_MS = 6000;
 let learned = false;
 
 /** 실내뷰에 처음 들어왔을 때 둘러보는 방법을 잠깐 알려 줌 */
-export function LookHint({ roaming }: { roaming: boolean }) {
+export function LookHint({ roaming, lower }: { roaming: boolean; /** 쇼룸: 위쪽 상품 태그 버튼과 겹치지 않게 */ lower: boolean }) {
   const [show, setShow] = useState(!learned);
   useEffect(() => {
     const timer = window.setTimeout(() => setShow(false), HINT_MS);
@@ -50,7 +50,7 @@ export function LookHint({ roaming }: { roaming: boolean }) {
   }, [roaming]);
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 top-16 flex max-md:top-12 justify-center transition-opacity duration-500 ${show ? 'opacity-100' : 'opacity-0'}`}
+      className={`pointer-events-none absolute inset-x-0 flex justify-center ${lower ? 'top-24' : 'top-16 max-md:top-12'} transition-opacity duration-500 ${show ? 'opacity-100' : 'opacity-0'}`}
       aria-hidden={!show}
     >
       <p className="rounded-full bg-slate-900/70 px-3 py-1.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm">

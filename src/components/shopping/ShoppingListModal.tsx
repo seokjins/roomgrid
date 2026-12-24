@@ -26,7 +26,7 @@ function ItemCard({ item, roomSize, loading }: { item: ShoppingItem; roomSize: s
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-bold text-slate-900">
             {item.label}
-            {item.count > 1 && <span className="ml-1.5 text-sm font-semibold text-indigo-700">{item.count}개</span>}
+            {item.count > 1 && <span className="ml-1.5 text-sm font-semibold text-indigo-700">×{item.count}</span>}
           </p>
           <p className="mt-0.5 text-sm tabular-nums text-slate-700">{item.size}</p>
           <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-600">

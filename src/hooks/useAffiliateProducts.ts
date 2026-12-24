@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 
 export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
 
-const COLUMNS = 'id, category_key, furniture_types, title, badge, description, partner_url, priority';
+const COLUMNS = 'id, category_key, furniture_types, title, badge, description, partner_url, priority, variant_key, variant_label, target_width_cm, target_depth_cm, target_height_cm';
 /** 이 시간 안에 다시 열면 새로 조회하지 않음 */
 const FRESH_MS = 10 * 60_000;
 /** 이보다 오래 걸리면 로컬 상품으로 먼저 보여 줌 */
@@ -15,7 +15,7 @@ let pending: Promise<readonly AffiliateProduct[]> | null = null;
 
 const freshCache = () => (cache && Date.now() - cache.at < FRESH_MS ? cache.products : null);
 
-/** 판매 중인 상품 조회. 실패·시간 초과면 로컬 7종으로 대체하고, 다음에 열 때 다시 시도 */
+/** 판매 중인 상품 조회. 실패·시간 초과면 로컬 상품으로 대체하고, 다음에 열 때 다시 시도 */
 function fetchProducts(): Promise<readonly AffiliateProduct[]> {
   pending ??= (async () => {
     try {

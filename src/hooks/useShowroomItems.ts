@@ -18,11 +18,10 @@ export function useShowroomItems() {
   const products = useAffiliateProducts();
 
   const items = useMemo<ShowroomItem[]>(
-    () => buildShoppingList(furniture, wallFrames, products ?? []).map((item) => ({ ...item, anchor: item.furniture?.id ?? wallFrames[0].id })),
+    () => buildShoppingList(furniture, wallFrames, products ?? []).map((item) => ({ ...item, anchor: item.ids[0] })),
     [furniture, wallFrames, products],
   );
-  const type = furniture.find((f) => f.id === selectedId)?.type ?? (wallFrames.some((f) => f.id === selectedId) ? 'wallFrame' : null);
-  const selected = items.find((i) => i.type === type) ?? null;
+  const selected = items.find((i) => selectedId && i.ids.includes(selectedId)) ?? null;
 
   return { items, selected, select, loading: !products, roomSize: `${room.width}x${room.depth}` };
 }

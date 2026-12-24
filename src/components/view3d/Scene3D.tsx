@@ -29,6 +29,7 @@ import { useLookStore } from './look';
 import { disposeSharedMaterials } from './materials';
 import { OVERVIEWS, OverviewControls, ShowroomOrbit, type OverviewMemory, type OverviewMode } from './OverviewControls';
 import { DECOR_LAYER, PICK_LAYER } from './parts';
+import { PinToggle } from '../showroom/Showroom';
 import { PinProjector, ShowroomPins, usePinBoard } from './ShowroomPins';
 import { PostStage } from './PostStage';
 import { RoomShell } from './RoomShell';
@@ -375,7 +376,7 @@ export function Scene3D() {
       )}
       {inside ? (
         <>
-          {!preparing && <LookHint roaming={roaming} />}
+          {!preparing && <LookHint roaming={roaming} lower={showroom !== null} />}
           {showroom ? (
             <div className="slim absolute inset-x-2 bottom-2 mx-auto max-w-lg rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur max-md:bg-white/85 max-md:p-0.5 max-md:backdrop-blur-md max-md:[--touch:32px] md:bottom-3">
               <PresetButtons preset={roaming ? null : shot.preset} onPreset={pickShot} />
@@ -437,7 +438,15 @@ export function Scene3D() {
         ))}
       </div>
 
-      {showroom && !preparing && !broken && <ShowroomPins key={showroom} board={pins} />}
+      {showroom && !preparing && !broken && (
+        <>
+          {/* 넓은 화면은 쇼룸 머리글에 있음. 3D 높이를 줄이지 않게 화질 버튼 아래에 띄움 */}
+          <div className="slim absolute right-2 top-12 z-[5] max-md:[--touch:32px] md:right-3 md:top-[4.5rem] lg:hidden">
+            <PinToggle id={showroom} />
+          </div>
+          <ShowroomPins key={showroom} board={pins} />
+        </>
+      )}
 
       {studio && (
         <SafeBoundary

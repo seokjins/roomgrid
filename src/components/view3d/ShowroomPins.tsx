@@ -6,6 +6,7 @@ import { useShowroomItems, type ShowroomItem } from '../../hooks/useShowroomItem
 import { offWall } from '../../lib/interiorView';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import { itemName } from '../../utils/affiliateMatcher';
 import type { Furniture, Room, WallFrame } from '../../types/layout';
 import { KeywordCopy, ProductActions } from '../shopping/ProductParts';
 import { FLOOR_Y, M, toWorld } from './coords';
@@ -13,7 +14,7 @@ import { FLOOR_Y, M, toWorld } from './coords';
 /** 3D 화면 위에 겹친 핀과 상품 창. 위치는 PinProjector 가 매 프레임 직접 옮김 (React 렌더 없음) */
 interface PinBoard {
   pins: Map<string, { el: HTMLElement; at: Vector3 }>;
-  card: { el: HTMLElement; anchor: string } | null;
+  card: { el: HTMLElement; anchor: string; at: Vector3 } | null;
 }
 
 export const usePinBoard = () => useRef<PinBoard>({ pins: new Map(), card: null });
@@ -32,6 +33,7 @@ const _v = new Vector3();
 /** Canvas 안에서 핀의 3D 자리를 화면 좌표로 옮김 */
 export function PinProjector({ board }: { board: BoardRef }) {
   useFrame(({ camera, size }) => {
+    camera.updateMatrixWorld();
     const { pins, card } = board.current;
     const edge = useUiStore.getState().inside ? CONTROLS : 0;
     const spots: { id: string; el: HTMLElement; x: number; y: number }[] = [];
@@ -63,13 +65,19 @@ export function PinProjector({ board }: { board: BoardRef }) {
       s.el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%)`;
     }
     if (!card) return;
-    // 상품 창: 핀 위, 자리가 없으면 핀 아래. 핀이 화면 밖이면 아래쪽 가운데
+    // 상품 창: 핀(숨겼으면 가구 자리) 위, 자리가 없으면 아래. 화면 밖이면 아래쪽 가운데
     const { el } = card;
     const [w, h] = [el.offsetWidth, el.offsetHeight];
-    const pin = spots.find((s) => s.id === card.anchor);
+    let pin: { x: number; y: number } | undefined = spots.find((s) => s.id === card.anchor);
+    let gap = 26;
+    if (!pins.has(card.anchor)) {
+      gap = 8;
+      _v.copy(card.at).project(camera);
+      if (_v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1) pin = { x: ((_v.x + 1) / 2) * size.width, y: ((1 - _v.y) / 2) * size.height };
+    }
     const x = pin ? pin.x - w / 2 : (size.width - w) / 2;
-    const above = pin ? pin.y - h - 26 : size.height - h - EDGE;
-    const y = pin && above < EDGE ? pin.y + 26 : above;
+    const above = pin ? pin.y - h - gap : size.height - h - EDGE;
+    const y = pin && above < EDGE ? pin.y + gap : above;
     const clamp = (v: number, room: number) => Math.max(EDGE, Math.min(room - EDGE, v));
     el.style.transform = `translate(${clamp(x, size.width - w).toFixed(1)}px, ${clamp(y, size.height - h).toFixed(1)}px)`;
     el.style.opacity = '1';
@@ -90,6 +98,13 @@ function pinSpot(item: ShowroomItem, room: Room, frames: readonly WallFrame[]): 
   return new Vector3(x, FLOOR_Y + M(frame.mountHeight + frame.height / 2), z);
 }
 
+/** 핀을 숨겼을 때 상품 창이 가리키는 자리: 고른 것이 가려지지 않게 맨 위 */
+function topSpot(item: ShowroomItem, room: Room, frames: readonly WallFrame[]): Vector3 {
+  const frame = frames.find((w) => w.id === item.anchor);
+  const spot = pinSpot(item, room, frames);
+  return spot.setY(FLOOR_Y + M(item.furniture ? item.furniture.h : frame ? frame.mountHeight + frame.height : 0));
+}
+
 function Pin({ board, item, at, active, onOpen }: { board: BoardRef; item: ShowroomItem; at: Vector3; active: boolean; onOpen: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -102,7 +117,7 @@ function Pin({ board, item, at, active, onOpen }: { board: BoardRef; item: Showr
     <button
       ref={ref}
       type="button"
-      aria-label={`${item.label} 상품 보기`}
+      aria-label={`${itemName(item)} 상품 보기`}
       aria-expanded={active}
       onClick={onOpen}
       data-pin={item.type}
@@ -120,19 +135,19 @@ function Pin({ board, item, at, active, onOpen }: { board: BoardRef; item: Showr
   );
 }
 
-function ProductCard({ board, item, loading, roomSize, onClose }: { board: BoardRef; item: ShowroomItem; loading: boolean; roomSize: string; onClose: () => void }) {
+function ProductCard({ board, item, at, loading, roomSize, onClose }: { board: BoardRef; item: ShowroomItem; at: Vector3; loading: boolean; roomSize: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const { product } = item;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const b = board.current;
-    b.card = { el, anchor: item.anchor };
+    b.card = { el, anchor: item.anchor, at };
     el.focus({ preventScroll: true });
     return () => {
       b.card = null;
     };
-  }, [board, item.anchor]);
+  }, [board, item.anchor, at]);
   return (
     <div
       ref={ref}
@@ -146,7 +161,7 @@ function ProductCard({ board, item, loading, roomSize, onClose }: { board: Board
     >
       <div className="-mr-1 -mt-1 flex items-center gap-1.5">
         {product?.badge && <span className="shrink-0 rounded bg-indigo-600 px-1 py-0.5 text-[10px] font-bold leading-none text-white">{product.badge}</span>}
-        <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-slate-900">{item.label}</p>
+        <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-slate-900">{itemName(item)}</p>
         <button type="button" onClick={onClose} aria-label="상품 창 닫기" className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-sm text-slate-500 hover:bg-slate-100">
           ✕
         </button>
@@ -167,22 +182,26 @@ function ProductCard({ board, item, loading, roomSize, onClose }: { board: Board
   );
 }
 
-/** 쇼룸 가구마다 꽂힌 + 핀과, 핀이나 가구를 눌렀을 때의 상품 창 */
+/** 쇼룸 가구마다 꽂힌 + 핀(켰을 때만)과, 핀·가구·상품 바를 눌렀을 때의 상품 창 하나 */
 export function ShowroomPins({ board }: { board: BoardRef }) {
   const { items, selected, select, loading, roomSize } = useShowroomItems();
   const room = useLayoutStore((s) => s.room);
   const frames = useLayoutStore((s) => s.wallFrames);
+  const showPins = useUiStore((s) => s.showShoppingPins);
   const spots = useMemo(() => new Map(items.map((i) => [i.key, pinSpot(i, room, frames)])), [items, room, frames]);
 
+  const top = useMemo(() => selected && topSpot(selected, room, frames), [selected, room, frames]);
+
   const close = () => {
-    const pin = selected && board.current.pins.get(selected.anchor)?.el;
+    // 핀을 숨겼으면 상품 바의 그 카드로
+    const back = (selected && board.current.pins.get(selected.anchor)?.el) ?? document.querySelector<HTMLElement>('[data-selected="true"] button');
     select(null);
-    pin?.focus({ preventScroll: true });
+    back?.focus({ preventScroll: true });
   };
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {items.map((item) => (
+      {showPins && items.map((item) => (
         <Pin
           key={item.key}
           board={board}
@@ -192,7 +211,7 @@ export function ShowroomPins({ board }: { board: BoardRef }) {
           onOpen={() => (item === selected ? close() : select(item.anchor))}
         />
       ))}
-      {selected && <ProductCard key={selected.key} board={board} item={selected} loading={loading} roomSize={roomSize} onClose={close} />}
+      {selected && top && <ProductCard key={selected.key} board={board} item={selected} at={top} loading={loading} roomSize={roomSize} onClose={close} />}
     </div>
   );
 }
