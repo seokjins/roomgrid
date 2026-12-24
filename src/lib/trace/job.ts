@@ -12,18 +12,18 @@ export interface RenderPreset {
   note: string;
   /** 이 시간 안에 끝나도록 기기 속도에 맞춰 그림 크기를 정함 (초) */
   budget: number;
-  /** 그림의 긴 변 상한 (px): PC · 휴대폰/태블릿 */
-  side: { desktop: number; touch: number };
+  /** 그림의 긴 변 (px): 아무리 느린 기기라도 이보다 작게는 그리지 않는 크기(대신 시간이 더 걸림) · 상한 */
+  side: { desktop: [number, number]; touch: [number, number] };
 }
 
 export const RENDER_PRESETS: RenderPreset[] = [
-  { id: 'quick', label: '빠른 미리보기', spp: 64, note: '축소 해상도', budget: 40, side: { desktop: 1280, touch: 960 } },
-  { id: 'standard', label: '표준 화질', spp: 128, note: '기본', budget: 150, side: { desktop: 1920, touch: 1280 } },
-  { id: 'best', label: '최고 화질', spp: 256, note: '고해상도', budget: 480, side: { desktop: 2560, touch: 1600 } },
+  { id: 'quick', label: '빠른 미리보기', spp: 64, note: '축소 해상도', budget: 40, side: { desktop: [800, 1280], touch: [640, 960] } },
+  { id: 'standard', label: '표준 화질', spp: 128, note: '기본', budget: 150, side: { desktop: [1280, 1920], touch: [960, 1280] } },
+  { id: 'best', label: '최고 화질', spp: 256, note: '고해상도', budget: 480, side: { desktop: [1600, 2560], touch: [1200, 1600] } },
 ];
 
-/** 아무리 느린 기기라도 이보다 작게 그리지는 않음 (긴 변, px) */
-const MIN_SIDE = 640;
+/** 정한 크기로 이만큼 그려 보고, 어림한 속도와 이 비율 넘게 다르면 크기를 한 번 더 고침 */
+const PROBE = { samples: 3, off: 0.1 };
 
 export type Stage = 'load' | 'compile' | 'tune' | 'trace';
 
@@ -91,6 +91,8 @@ export class RenderJob {
   async run(): Promise<RenderResult | null> {
     const { preset, shot, before, touch } = this.input;
     const { aspect, fov } = shot.camera;
+    // 준비가 길어지는 기기에서도 경과 시간이 계속 흐르게
+    const clock = window.setInterval(() => this.report(), 500);
     try {
       this.report('load');
       await paint();
@@ -102,10 +104,14 @@ export class RenderJob {
       await tracer.compile();
       this.report('tune');
       await tracer.tune(before, aspect, fov);
-      const long = Math.sqrt(((tracer.speed * preset.budget) / preset.spp) * Math.max(aspect, 1 / aspect));
-      const side = Math.round(Math.min(preset.side[touch ? 'touch' : 'desktop'], Math.max(MIN_SIDE, long)));
-      const [width, height] = aspect >= 1 ? [side, Math.round(side / aspect)] : [Math.round(side * aspect), side];
-      tracer.resize(width, height, fov);
+      // 작은 그림으로 잰 속도는 그 순간 PC 가 바빴다면 실제와 크게 다르므로, 정한 크기로 몇 장 그려 보고 다시 잼
+      const [least, most] = preset.side[touch ? 'touch' : 'desktop'];
+      const fit = () => Math.round(Math.min(most, Math.max(least, Math.sqrt(((tracer.speed * preset.budget) / preset.spp) * Math.max(aspect, 1 / aspect)))));
+      const resize = (side: number) => tracer.resize(aspect >= 1 ? side : Math.round(side * aspect), aspect >= 1 ? Math.round(side / aspect) : side, fov);
+      const first = fit();
+      resize(first);
+      await tracer.measure(PROBE.samples);
+      if (Math.abs(fit() / first - 1) > PROBE.off) resize(fit());
       await tracer.trackGuides();
       this.report('trace');
       await tracer.accumulate(preset.spp, () => {
@@ -123,6 +129,7 @@ export class RenderJob {
       if (this.closed) return null;
       throw error;
     } finally {
+      window.clearInterval(clock);
       this.tracer?.dispose();
       this.tracer = null;
     }

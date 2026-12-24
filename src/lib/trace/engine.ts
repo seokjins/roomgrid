@@ -402,6 +402,14 @@ export class RoomTracer {
     await this.settle();
   }
 
+  /** 지금 크기로 count 장을 더 그리며 속도를 다시 잼 */
+  async measure(count: number) {
+    const { width, height } = this.size;
+    const from = performance.now();
+    await this.accumulate(this.samples + count, () => true);
+    this.speed = (width * height * count * 1000) / (performance.now() - from);
+  }
+
   /** 면의 색·법선·위치를 모음 */
   async trackGuides() {
     if (this.guides || !this.guideMaterial) return;

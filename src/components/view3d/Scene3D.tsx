@@ -12,6 +12,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore, type Quality } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
+import { loadRenderStudio } from '../render/load';
 import { RenderFallback } from '../render/RenderFallback';
 import { CaptureBridge } from './CaptureBridge';
 import { ContactShadows } from './ContactShadows';
@@ -37,8 +38,7 @@ import { SunBeams } from './SunBeams';
 import { WallFixtures } from './WallFixtures';
 import { WallFrames3D } from './WallFrames3D';
 
-/** 실사 렌더 창. 추적 엔진까지 함께 무거우므로 버튼을 눌렀을 때만 받음 */
-const loadStudio = () => lazy(() => import('../render/RenderStudio'));
+const loadStudio = () => lazy(loadRenderStudio);
 
 /** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
 const MAX_DPR: Record<Quality, { touch: number; desktop: number }> = {
