@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BackSide,
   BoxGeometry,
@@ -11,6 +11,7 @@ import {
   Object3D,
   PMREMGenerator,
   Scene,
+  Vector3,
   type DirectionalLight,
   type Texture,
   type WebGLRenderer,
@@ -29,17 +30,54 @@ import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room, WindowOpening } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
+import { LAMP_COLOR } from './lampColor';
 import { useLook } from './look';
 import { lampConeMat, metalMat } from './materials';
 import { RBox, type V3 } from './parts';
+import { RoomProbe } from './RoomProbe';
 import { DIFFUSE_ONLY } from './shaderTuning';
 import { requestShadowUpdate } from './shadowUpdate';
 
 RectAreaLightUniformsLib.init();
 
 const SUN_DISTANCE = 10;
-/** 스탠드·데스크 조명: 아늑한 전구색 2700K */
-export const LAMP_COLOR = '#ffb873';
+/** 태양 그림자 범위에 더하는 여유 (m): 벽 두께와 창틀이 잘리지 않게 */
+const SUN_MARGIN = { side: 0.24, depth: 0.5 };
+/**
+ * 반그림자가 거리에 따라 번지는 정도 (가린 물체에서 1m 떨어질 때마다 번지는 반지름 m).
+ * 실제 해는 0.005 지만, 창밖 하늘과 이중창을 거친 빛처럼 보이도록 넓게 잡음
+ */
+const PENUMBRA = 0.021;
+
+/**
+ * 태양 그림자 카메라를 방 상자(바닥~천장)에 꼭 맞춤.
+ * 여덟 모서리를 해가 보는 화면에 비춰 본 크기만 담으므로, 같은 해상도로도 그림자 한 칸이 절반 가까이 작아진다.
+ */
+function sunFrustum(direction: readonly [number, number, number], W: number, D: number, H: number) {
+  const back = new Vector3(...direction).normalize();
+  const right = new Vector3(0, 1, 0).cross(back).normalize();
+  const up = new Vector3().crossVectors(back, right);
+  const [lo, hi] = [new Vector3(Infinity, Infinity, Infinity), new Vector3(-Infinity, -Infinity, -Infinity)];
+  const p = new Vector3();
+  for (const x of [-W / 2, W / 2]) for (const y of [0, H]) for (const z of [-D / 2, D / 2]) {
+    p.set(x, y, z);
+    const q = new Vector3(p.dot(right), p.dot(up), p.dot(back));
+    lo.min(q);
+    hi.max(q);
+  }
+  // 가로·세로를 같게 해 반그림자가 한쪽으로 길쭉해지지 않게
+  const half = Math.max(hi.x - lo.x, hi.y - lo.y) / 2 + SUN_MARGIN.side;
+  const [cx, cy] = [(hi.x + lo.x) / 2, (hi.y + lo.y) / 2];
+  return {
+    left: cx - half,
+    right: cx + half,
+    top: cy + half,
+    bottom: cy - half,
+    near: Math.max(0.1, SUN_DISTANCE - hi.z - SUN_MARGIN.depth),
+    far: SUN_DISTANCE - lo.z + SUN_MARGIN.depth,
+    size: half * 2,
+  };
+}
 
 /** 가구 위 로컬 좌표에 붙는 그룹 */
 function OnFurniture({ host, room, local, children }: { host: Furniture; room: Room; local: [number, number, number]; children: ReactNode }) {
@@ -128,10 +166,11 @@ function WindowSkyLight({ win, room, color, intensity }: { win: WindowOpening; r
   return (
     <group position={[...t.position]} rotation={[0, t.rotationY, 0]}>
       <rectAreaLight
-        position={[M((u0 + u1) / 2), M(win.sillHeight + win.height / 2), 0.03]}
+        // 매입된 개구부 안쪽: 창턱과 옆면에도 하늘빛이 걸리되, 가장자리에서 띄워 새하얗게 날아가지 않게 함
+        position={[M((u0 + u1) / 2), M(win.sillHeight + win.height / 2), -0.05]}
         rotation={[0, Math.PI, 0]}
-        width={M(win.width) - 0.1}
-        height={M(win.height) - 0.1}
+        width={Math.max(0.2, M(win.width) - 0.3)}
+        height={Math.max(0.2, M(win.height) - 0.3)}
         color={color}
         intensity={intensity}
       />
@@ -200,17 +239,18 @@ function bakeEnvironment(gl: WebGLRenderer, night: boolean): Texture {
  * 목재·금속·유리·벽면에 은은한 간접광과 반사를 주는 환경 조명(IBL). 낮·밤 두 장을 한 번씩만 굽고 바꿔 끼움.
  * 첫 화면에는 지금 시간대 것만 굽고, 나머지는 화면이 뜬 뒤 여유 있을 때 준비해 시간 슬라이더가 끊기지 않게 함
  */
-function useInteriorEnvironment(night: boolean, intensity: number) {
+function useInteriorEnvironment(night: boolean, intensity: number, enabled: boolean) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const maps = useRef(new Map<boolean, Texture>());
 
   useLayoutEffect(() => {
+    if (!enabled) return;
     const baked = maps.current;
     if (!baked.has(night)) baked.set(night, bakeEnvironment(gl, night));
     scene.environment = baked.get(night) ?? null;
     scene.environmentIntensity = intensity;
-  }, [gl, scene, night, intensity]);
+  }, [gl, scene, night, intensity, enabled]);
 
   useEffect(() => {
     const baked = maps.current;
@@ -272,25 +312,35 @@ export function SceneLighting() {
   };
   const H = M(room.wallHeight);
   const sunPos = sun.direction.map((v) => v * SUN_DISTANCE) as [number, number, number];
-  // 태양 그림자 범위: 방 대각선 + 천장 높이만큼 (작은 방은 섀도맵 해상도를 더 촘촘하게)
-  const shadowExtent = Math.max(3, Math.hypot(M(room.width), M(room.depth)) / 2 + H * 0.6);
+  const frustum = useMemo(() => sunFrustum(sun.direction, M(room.width), M(room.depth), H), [sun.direction, room.width, room.depth, H]);
   const mapSize = high ? 2048 : 1024;
   const sunRef = useRef<DirectionalLight>(null);
   useEffect(() => {
     // 그림자 카메라 범위는 prop 만 바꾸면 투영 행렬이 갱신되지 않으므로 직접 갱신
     sunRef.current?.shadow.camera.updateProjectionMatrix();
     requestShadowUpdate();
-  }, [shadowExtent, mapSize]);
+  }, [frustum, mapSize]);
 
   // 시간대에 따라 노출을 자연스럽게 조절 (Canvas gl 속성에 넣으면 다시 렌더될 때 덮어써지므로 여기서만 설정)
   useLayoutEffect(() => {
     gl.toneMappingExposure = sun.exposure;
   }, [gl, sun.exposure]);
 
-  useInteriorEnvironment(night, fill.environment);
+  // 반사 환경: 전체뷰는 스튜디오처럼 고른 빛, 실내뷰는 지금 방을 본떠 구운 것 (처음 들어갈 때 만들고 계속 둠)
+  const [probe] = useState(() => new Scene());
+  const probed = useRef(false);
+  probed.current ||= inside;
+  useInteriorEnvironment(night, fill.environment, !inside);
+  const scene = useThree((s) => s.scene);
+  useLayoutEffect(() => {
+    if (!inside) return;
+    scene.environment = probe.environment;
+    scene.environmentIntensity = fill.environment;
+  }, [inside, scene, probe, fill.environment]);
 
   return (
     <>
+      {probed.current && <RoomProbe holder={probe} />}
       <hemisphereLight color={fill.hemi.sky} groundColor={fill.hemi.ground} intensity={fill.hemi.intensity} />
       <ambientLight color={fill.ambient.color} intensity={fill.ambient.intensity} />
 
@@ -303,14 +353,16 @@ export function SceneLighting() {
         color={sun.sunColor}
         intensity={sun.sunIntensity}
         shadow-mapSize={[mapSize, mapSize]}
-        shadow-camera-left={-shadowExtent}
-        shadow-camera-right={shadowExtent}
-        shadow-camera-top={shadowExtent}
-        shadow-camera-bottom={-shadowExtent}
-        shadow-camera-near={1}
-        shadow-camera-far={25}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
+        shadow-camera-left={frustum.left}
+        shadow-camera-right={frustum.right}
+        shadow-camera-top={frustum.top}
+        shadow-camera-bottom={frustum.bottom}
+        shadow-camera-near={frustum.near}
+        shadow-camera-far={frustum.far}
+        shadow-bias={-0.0004}
+        shadow-normalBias={(frustum.size / mapSize) * 4}
+        // 셰이더(shaderTuning)는 이 값을 "깊이 차이 1 이 번지는 폭"으로 씀
+        shadow-radius={(PENUMBRA * (frustum.far - frustum.near)) / frustum.size}
       />
 
       {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상·장스탠드가 없으면 밝기 0인 광원으로 개수를 유지 */}

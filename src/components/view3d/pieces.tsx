@@ -162,7 +162,8 @@ export function Bedding({ w, d, top, thick, duvet, runner = false }: { w: number
   // 이불은 베개 아래에서 시작해 발치까지 (침대 길이에 맞춰 늘어남, 접힌 폭·늘어지는 길이는 실제 치수 유지)
   const start = -d / 2 + 0.56;
   const end = d / 2 + 0.012;
-  const drape = Math.min(0.2, thick + 0.02);
+  // 침대 프레임 바깥으로 4cm 더 늘어져, 이불과 프레임 사이로 틈이 보이지 않게
+  const drape = Math.min(0.24, thick + 0.02);
   const width = w + 0.03;
   const loft = 0.045;
   const runnerDrape = Math.min(0.15, drape - 0.02);
@@ -170,6 +171,10 @@ export function Bedding({ w, d, top, thick, duvet, runner = false }: { w: number
   // 싱글·슈퍼싱글은 베개 1개, 퀸(125cm 이상)부터 2개. 베개 자체는 실제 크기(최대 66cm)를 넘지 않음
   const pillows = w >= 1.25 ? 2 : 1;
   const pw = Math.min(0.66, (w - 0.14) / pillows - 0.03);
+  // 위에 겹친 안감·블랭킷은 이불의 주름을 그대로 타고 덮임
+  const quilt = { puff: 0.026, wrinkle: 0.009, billow: 0.021, seed: 2.4 };
+  const middle = (start + end) / 2;
+  const onQuilt = (z: number, lift: number) => ({ ...quilt, w: width, h: drape + loft, d: end - start, dz: z - middle, lift });
 
   return (
     <>
@@ -184,12 +189,13 @@ export function Bedding({ w, d, top, thick, duvet, runner = false }: { w: number
         return (
           <SoftBox
             key={i}
-            args={[pw, 0.17, 0.42]}
-            radius={0.06}
+            args={[pw, 0.19, 0.43]}
+            radius={0.07}
             pillow
-            wrinkle={0.005}
+            wrinkle={0.009}
+            cell={0.028}
             seed={i * 2.7 + 1}
-            position={[side * (pw / 2 + 0.02), top + 0.075, -d / 2 + 0.31]}
+            position={[side * (pw / 2 + 0.02), top + 0.08, -d / 2 + 0.31]}
             rotation={[0.2, side * -0.04, 0]}
             material={beddingMat('#fbfaf6')}
           />
@@ -199,25 +205,26 @@ export function Bedding({ w, d, top, thick, duvet, runner = false }: { w: number
       <SoftBox
         args={[width, drape + loft, end - start]}
         radius={0.05}
-        puff={0.018}
-        wrinkle={0.011}
-        drape={0.009}
-        seed={2.4}
-        position={[0, top + loft - (drape + loft) / 2, (start + end) / 2]}
+        {...quilt}
+        drape={0.017}
+        cell={0.03}
+        position={[0, top + loft - (drape + loft) / 2, middle]}
         material={beddingMat(duvet ?? DUVET)}
       />
       {/* 머리맡에서 한 번 접어 넘긴 이불 안감 (두 겹) */}
-      <SoftBox args={[width + 0.012, drape * 0.8 + loft, 0.3]} radius={0.03} wrinkle={0.007} drape={0.008} seed={5.1} position={[0, top + loft + 0.012 - (drape * 0.8 + loft) / 2, start + 0.13]} material={lining} />
-      <SoftBox args={[width - 0.03, 0.03, 0.17]} radius={0.014} puff={0.006} wrinkle={0.006} seed={7.7} position={[0, top + loft + 0.014, start + 0.075]} material={lining} />
+      <SoftBox args={[width + 0.014, drape * 0.8 + loft, 0.3]} radius={0.03} wrinkle={0.003} drape={0.017} seed={5.1} cell={0.03} over={onQuilt(start + 0.13, 0.012)} position={[0, top + loft + 0.012 - (drape * 0.8 + loft) / 2, start + 0.13]} material={lining} />
+      <SoftBox args={[width - 0.03, 0.034, 0.17]} radius={0.016} puff={0.006} wrinkle={0.004} seed={7.7} cell={0.03} over={onQuilt(start + 0.075, 0.033)} position={[0, top + loft + 0.016, start + 0.075]} material={lining} />
       {/* 발치 블랭킷(러너) */}
       {runner && (
         <SoftBox
           args={[width + 0.018, runnerDrape + loft + 0.02, 0.4]}
           radius={0.03}
-          puff={0.01}
-          wrinkle={0.008}
-          drape={0.008}
+          puff={0.004}
+          wrinkle={0.003}
+          drape={0.017}
           seed={3.6}
+          cell={0.03}
+          over={onQuilt(d / 2 - 0.36, 0.02)}
           position={[0, top + loft + 0.02 - (runnerDrape + loft + 0.02) / 2, d / 2 - 0.36]}
           material={fabricMat(duvet ? toneColor(duvet, -0.24) : '#bd8256')}
         />

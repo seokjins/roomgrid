@@ -119,8 +119,12 @@ export function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, ran
   ctx.globalAlpha = 1;
 }
 
-/** 판재 한 장의 나뭇결: 길게 흐르는 결 + 가끔 무늬결(캐서드럴) + 옹이 */
-export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, hgt: number, base: string, dark: string, rand: () => number) {
+/**
+ * 판재 한 장의 나뭇결: 길게 흐르는 결 + 가끔 무늬결(캐서드럴) + 옹이.
+ * k = 기준(512px) 대비 해상도 배율. 결의 흐름은 같은 크기로 두고 선은 더 가늘고 촘촘하게, 물관(짧은 점선)을 더함
+ */
+export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, hgt: number, base: string, dark: string, rand: () => number, k = 1) {
+  const fine = k > 1 ? 0.68 : 1;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, len, hgt);
@@ -137,17 +141,17 @@ export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, l
   ctx.fillRect(x, y, len, hgt);
 
   // 곧은 결
-  const lines = Math.round(hgt / 2.2);
+  const lines = Math.round(hgt / (2.2 * k * fine));
   for (let i = 0; i < lines; i++) {
     const gy = y + rand() * hgt;
-    const amp = 0.6 + rand() * 1.6;
-    const freq = 0.004 + rand() * 0.01;
+    const amp = (0.6 + rand() * 1.6) * k;
+    const freq = (0.004 + rand() * 0.01) / k;
     const ph = rand() * 10;
     ctx.globalAlpha = 0.04 + rand() * 0.1;
     ctx.strokeStyle = rand() > 0.25 ? dark : '#ffffff';
-    ctx.lineWidth = 0.5 + rand() * 1.4;
+    ctx.lineWidth = (0.5 + rand() * 1.4) * k * fine;
     ctx.beginPath();
-    for (let sx = 0; sx <= len; sx += 8) {
+    for (let sx = 0; sx <= len + 8 * k; sx += 8 * k) {
       const yy = gy + Math.sin(sx * freq + ph) * amp;
       if (sx === 0) ctx.moveTo(x + sx, yy);
       else ctx.lineTo(x + sx, yy);
@@ -163,7 +167,7 @@ export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, l
     ctx.strokeStyle = dark;
     for (let r = 0; r < rings; r++) {
       ctx.globalAlpha = 0.06 + rand() * 0.06;
-      ctx.lineWidth = 0.8 + rand();
+      ctx.lineWidth = (0.8 + rand()) * k * fine;
       const rx = len * (0.08 + r * 0.035);
       const ry = hgt * (0.12 + r * 0.06);
       ctx.beginPath();
@@ -176,7 +180,7 @@ export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, l
   if (rand() > 0.82) {
     const kx = x + len * (0.15 + rand() * 0.7);
     const ky = y + hgt * (0.3 + rand() * 0.4);
-    const kr = 2 + rand() * 4;
+    const kr = (2 + rand() * 4) * k;
     const kg = ctx.createRadialGradient(kx, ky, 0, kx, ky, kr * 2.5);
     kg.addColorStop(0, dark);
     kg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -185,6 +189,15 @@ export function woodGrain(ctx: CanvasRenderingContext2D, x: number, y: number, l
     ctx.beginPath();
     ctx.ellipse(kx, ky, kr * 2.5, kr * 1.2, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // 물관: 결을 따라 짧게 끊어진 가는 점선 (참나무의 특징)
+  if (k > 1) {
+    ctx.fillStyle = dark;
+    for (let i = Math.round((len * hgt) / 620); i > 0; i--) {
+      ctx.globalAlpha = 0.06 + rand() * 0.16;
+      ctx.fillRect(x + rand() * len, y + rand() * hgt, 6 + rand() * 26, rand() > 0.8 ? 2 : 1);
+    }
   }
   ctx.globalAlpha = 1;
   ctx.restore();
@@ -251,6 +264,27 @@ function veneerRelief(key: string): ReliefCanvases {
   const rough = new Float32Array(height.length);
   for (let i = 0; i < rough.length; i++) rough[i] = 0.5 + (0.92 - height[i]) * 0.5 + (sheen[i] - 0.5) * 0.14;
   return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 1.4, 1.4), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
+}
+
+/**
+ * 도장·LPM 가구 겉면: 거의 흰 바탕에, 롤러로 칠한 듯한 아주 잔 오톨도톨함.
+ * 거칠기가 한 값이면 플라스틱처럼 번들거리는 띠가 생기므로, 자리마다 조금씩 달라지는 거칠기 맵을 함께 만든다.
+ */
+const lacquerLayers = () => ({ grain: fbm(SIZE, 120, 2, 301), cloud: fbm(SIZE, 5, 3, 302) });
+
+function lacquerRelief(key: string): ReliefCanvases {
+  const { grain, cloud } = lacquerLayers();
+  const rough = grain.map((v, i) => 0.92 + (v - 0.5) * 0.14 + (cloud[i] - 0.5) * 0.16);
+  return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, grain, 0.42, 0.42), rough: grayCanvas(`${key}-r`, SIZE, SIZE, rough) };
+}
+
+/** 천장 도장·종이 벽지의 고운 엠보싱 */
+const plasterLayers = () => ({ grain: fbm(SIZE, 64, 3, 311), wave: fbm(SIZE, 6, 3, 312) });
+
+function plasterRelief(key: string): ReliefCanvases {
+  const { grain, wave } = plasterLayers();
+  const height = grain.map((v, i) => v * 0.8 + wave[i] * 0.6);
+  return { normal: normalCanvas(`${key}-n`, SIZE, SIZE, height, 1.1, 1.1), rough: grayCanvas(`${key}-r`, SIZE, SIZE, grain.map((v) => 0.98 - v * 0.1)) };
 }
 
 /** 브러시드 메탈 노멀·거칠기: 한 방향 헤어라인 */
@@ -461,22 +495,88 @@ function drawPoster(ctx: CanvasRenderingContext2D, w: number, h: number, variant
   speckle(ctx, w, h, rand, 2500, ['#000000', '#ffffff'], [0.02, 0.05]);
 }
 
-/** 노트북 화면: 은은한 바탕화면 + 창 */
+/** 모서리가 둥근 사각형 경로 */
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** 노트북·모니터 화면: 새벽 능선 월페이퍼 위에 일정 앱 창 하나 (상표·로고 없음). 좌표는 1280×800 기준 */
 function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const g = ctx.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, '#7aa7d8');
-  g.addColorStop(0.55, '#a9c3e8');
-  g.addColorStop(1, '#f1c9a5');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillRect(w * 0.12, h * 0.16, w * 0.56, h * 0.62);
-  ctx.fillStyle = 'rgba(99,102,241,0.85)';
-  ctx.fillRect(w * 0.12, h * 0.16, w * 0.56, h * 0.07);
-  ctx.fillStyle = 'rgba(100,116,139,0.5)';
-  for (let i = 0; i < 6; i++) ctx.fillRect(w * 0.16, h * (0.3 + i * 0.07), w * (0.25 + ((i * 37) % 20) / 100), h * 0.025);
-  ctx.fillStyle = 'rgba(15,23,42,0.35)';
-  ctx.fillRect(0, h * 0.93, w, h * 0.07);
+  ctx.scale(w / 1280, h / 800);
+  const sky = ctx.createLinearGradient(0, 0, 0, 800);
+  for (const [at, color] of [[0, '#48698f'], [0.42, '#8fb0c9'], [0.68, '#e9cdb1'], [1, '#f3dcc3']] as const) sky.addColorStop(at, color);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1280, 800);
+  const sun = ctx.createRadialGradient(930, 470, 0, 930, 470, 300);
+  sun.addColorStop(0, 'rgba(255,240,214,0.95)');
+  sun.addColorStop(0.14, 'rgba(255,232,198,0.5)');
+  sun.addColorStop(1, 'rgba(255,226,190,0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, 1280, 800);
+  // 멀수록 옅은 능선 네 겹
+  for (const [y, amp, freq, phase, color] of [[520, 34, 0.0052, 0.4, '#a3b6c0'], [578, 42, 0.0041, 2.1, '#7d97a5'], [646, 38, 0.0049, 4.4, '#557382'], [716, 30, 0.0036, 1.2, '#33505e']] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 800);
+    for (let x = 0; x <= 1280; x += 8) ctx.lineTo(x, y - amp * Math.sin(x * freq + phase) - amp * 0.4 * Math.sin(x * freq * 2.7 + phase * 3));
+    ctx.lineTo(1280, 800);
+    ctx.fill();
+  }
+
+  const box = (x: number, y: number, bw: number, bh: number, r: number, color: string) => {
+    roundRect(ctx, x, y, bw, bh, r);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  // 위쪽 메뉴 막대와 아래쪽 앱 선반
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(0, 0, 1280, 26);
+  for (const [x, bw] of [[20, 14], [48, 62], [122, 40], [174, 46], [1130, 18], [1160, 18], [1194, 64]]) box(x, 9, bw, 8, 4, 'rgba(24,36,50,0.62)');
+  box(452, 724, 376, 60, 18, 'rgba(255,255,255,0.34)');
+  ['#4f7cac', '#7fa99b', '#e0a458', '#c8553d', '#ede6da', '#5b5f97', '#33415c'].forEach((c, i) => box(466 + i * 51, 734, 40, 40, 10, c));
+
+  // 일정 앱 창: 옆 목록 + 달력 칸 + 할 일
+  // 창 그림자는 겹쳐 그린 반투명 테두리로: shadowBlur 는 이 크기에서 0.4초 넘게 걸려 첫 화면이 늦어짐
+  for (let g = 36; g > 0; g -= 4) box(150 - g, 106 - g, 800 + g * 2, 560 + g * 2, 14 + g, 'rgba(12,22,34,0.05)');
+  box(150, 86, 800, 560, 14, '#fbfaf8');
+  ctx.save();
+  roundRect(ctx, 150, 86, 800, 560, 14);
+  ctx.clip();
+  ctx.fillStyle = '#efece6';
+  ctx.fillRect(150, 86, 190, 560);
+  ctx.restore();
+  ['#e9695f', '#eebd4f', '#63c155'].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(174 + i * 20, 108, 6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  [0, 1, 2, 3, 4, 5].forEach((i) => {
+    if (i === 1) box(164, 178, 162, 34, 8, '#dcd6ca');
+    box(178, 150 + i * 40, 12, 12, 4, ['#4f7cac', '#c8553d', '#7fa99b', '#e0a458', '#5b5f97', '#9aa3ad'][i]);
+    box(200, 152 + i * 40, [74, 96, 60, 84, 70, 52][i], 8, 4, 'rgba(60,56,50,0.55)');
+  });
+  box(372, 118, 188, 20, 6, '#2f3a45');
+  box(372, 150, 124, 9, 4, 'rgba(47,58,69,0.35)');
+  box(846, 118, 76, 28, 8, '#c8553d');
+  box(864, 128, 40, 8, 4, 'rgba(255,255,255,0.92)');
+  const events: [number, number, number, string][] = [[0, 0.1, 1.2, '#cfdceb'], [1, 1.3, 1.4, '#f1d6cd'], [2, 0.4, 0.9, '#d7e6df'], [2, 2.4, 1.1, '#f4e3c6'], [3, 1.1, 1.8, '#cfdceb'], [4, 0.2, 0.8, '#dcdbeb'], [4, 1.9, 1.5, '#d7e6df']];
+  ctx.fillStyle = 'rgba(47,58,69,0.1)';
+  for (let i = 0; i <= 5; i++) ctx.fillRect(372 + i * 110, 190, 1.5, 420);
+  for (let i = 0; i <= 4; i++) ctx.fillRect(372, 220 + i * 97, 550, 1.5);
+  for (let i = 0; i < 5; i++) box(410 + i * 110, 198, 34, 9, 4, 'rgba(47,58,69,0.42)');
+  for (const [col, from, len, color] of events) {
+    const [x, y] = [377 + col * 110, 224 + from * 97];
+    box(x, y, 100, len * 97 - 6, 7, color);
+    box(x + 10, y + 12, 58, 8, 4, 'rgba(47,58,69,0.6)');
+    box(x + 10, y + 27, 36, 6, 3, 'rgba(47,58,69,0.32)');
+  }
 }
 
 /** 스탠드 갓 발광: 전구가 있는 아래쪽이 가장 밝고 위로 갈수록 은은하게 */
@@ -554,6 +654,30 @@ function drawSoftSpot(ctx: CanvasRenderingContext2D, w: number, h: number) {
 /* ---------- 공개 API ---------- */
 
 export const veneerTexture = () => makeSpec('veneer', [SIZE, SIZE], [0.9, 0.9], drawVeneer, () => veneerRelief('veneer'));
+/** 도장 가구(옷장·화장대·액자)의 반무광 겉면 */
+export const lacquerTexture = () =>
+  makeSpec(
+    'lacquer',
+    [SIZE, SIZE],
+    [0.4, 0.4],
+    (ctx, w, h) => {
+      const { grain, cloud } = lacquerLayers();
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.972 + (grain[i] - 0.5) * 0.03 + (cloud[i] - 0.5) * 0.025);
+    },
+    () => lacquerRelief('lacquer'),
+  );
+/** 실내뷰 천장의 고운 엠보싱 벽지 */
+export const plasterTexture = () =>
+  makeSpec(
+    'plaster',
+    [SIZE, SIZE],
+    [0.6, 0.6],
+    (ctx, w, h) => {
+      const { grain, wave } = plasterLayers();
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.975 + (grain[i] - 0.5) * 0.035 + (wave[i] - 0.5) * 0.02);
+    },
+    () => plasterRelief('plaster'),
+  );
 /** 의자·쿠션·헤드보드용 촘촘한 직조 (실 간격 약 3mm) */
 export const fabricTexture = () =>
   makeSpec('fabric', [SIZE, SIZE], [0.2, 0.2], (c, w, h) => drawWeave(c, w, h, '#f0f0f0', 11, 8), () => weaveRelief('fabric', 11, 8, 2.2));
@@ -565,7 +689,7 @@ export const rugWeaveTexture = () =>
   makeSpec('rug-weave', [SIZE, SIZE], [0.4, 0.4], (c, w, h) => drawWeave(c, w, h, '#f0f0f0', 31, 8), () => weaveRelief('rug-weave', 31, 8, 3.4));
 export const brushedTexture = () => makeSpec('brushed', [SIZE, 128], [0.3, 0.08], drawBrushed, () => brushedRelief('brushed'));
 export const skyTexture = (night: boolean) => makeSpec(`sky-${night ? 'night' : 'day'}`, [SIZE, SIZE], [1, 1], night ? drawSkyNight : drawSkyDay);
-export const screenTexture = () => makeSpec('screen', [320, 200], [1, 1], drawScreen);
+export const screenTexture = () => makeSpec('screen', [1280, 800], [1, 1], drawScreen);
 export const lampShadeTexture = () => makeSpec('lamp-shade', [8, 64], [1, 1], drawLampShade);
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);
 export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);

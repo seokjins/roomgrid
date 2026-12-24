@@ -15,6 +15,10 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** 불을 끈 밤에 남는 푸르스름한 빛 */
 const MOON = '#8c9ccb';
 
+/** 실내뷰: 방을 본뜬 반사 환경의 세기 · 창 확산광 배율 */
+const ROOM_PROBE = 0.66;
+const WINDOW_GAIN = 1.5;
+
 export interface RoomLight {
   /** 위를 보는 면은 sky, 천장처럼 아래를 보는 면은 ground 색을 받음 */
   hemi: { sky: string; ground: string; intensity: number };
@@ -87,27 +91,30 @@ export function roomLight({ sun, room, openings, light, cove, floor, type, level
     };
   }
 
-  // 실내뷰: 천장이 닫혀 위에서 들어오던 빛이 없으므로, 바닥에 되튄 빛으로 천장과 벽 모서리를 밝힘
+  // 실내뷰: 사방에서 고르게 미는 보조광은 최소로 두고(뿌연 화면의 원인), 방향이 있는 빛
+  // (창 면광원 · 방을 본뜬 반사 환경 · 햇살이 닿은 바닥의 반사광)이 밝고 어두운 자리를 만들게 함
   const patch = sunPatch(sun, room, openings);
   const day = clamp(sun.windowIntensity / 5, 0, 1);
   const lit = level * (night ? 1 : 0.7);
-  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.35), sun.sunColor, 0.25 * day);
+  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.66), sun.sunColor, 0.2 * day);
   const lampGlow = mixColor(mixColor(floor, '#ffffff', 0.45), light, 0.6);
   return {
     hemi: {
       sky: mixColor(sun.sky, light, 0.75 * lit),
       ground: mixColor(mixColor(sun.ground, floorGlow, day), lampGlow, 0.85 * lit),
-      intensity: sun.hemiIntensity * (night ? 0.8 : 1.35) + 0.42 * lit,
+      intensity: sun.hemiIntensity * (night ? 0.7 : 0.4) + 0.3 * lit,
     },
-    ambient: { color: mixColor(night ? MOON : warm, light, 0.8 * lit), intensity: sun.ambientIntensity * (night ? 1 : 1.5) + 0.12 * lit },
-    environment,
+    ambient: { color: mixColor(night ? MOON : warm, light, 0.8 * lit), intensity: sun.ambientIntensity * (night ? 0.9 : 0.35) + 0.06 * lit },
+    // 방을 본떠 구운 환경은 그 안의 밝기가 이미 시간·조명에 맞춰져 있음
+    environment: ROOM_PROBE,
     spot,
     bounce: {
       color: mixColor(patch.direct ? mixColor(floorGlow, sun.sunColor, 0.5) : sun.sky, lampGlow, lit),
-      intensity: mix(day * (patch.direct ? 1.1 : 0.7), 1.2 * scale, lit),
+      intensity: mix(day * (patch.direct ? 2.2 : 0.7), 1.2 * scale, lit),
       decay: 2,
-      position: [mix(patch.x, 0, lit), mix(0.85, 1, lit), mix(patch.z, 0, lit)],
+      // 햇살이 닿은 바닥 바로 위에서 위로 퍼져, 책상 밑과 흰 벽 아래쪽부터 따뜻하게 물듦
+      position: [mix(patch.x, 0, lit), mix(patch.direct ? 0.1 : 0.6, 1, lit), mix(patch.z, 0, lit)],
     },
-    window,
+    window: window * WINDOW_GAIN,
   };
 }

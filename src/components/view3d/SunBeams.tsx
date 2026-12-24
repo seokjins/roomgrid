@@ -1,17 +1,18 @@
 import { useEffect, useMemo } from 'react';
-import { BackSide, BoxGeometry, Color, Matrix3, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 import { computeSun, sunHitsWall, type SunState } from '../../lib/sun';
 import { clearWindow } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
-import { useLookStore } from './look';
+import { useLook, useLookStore } from './look';
 import { DecorLayer } from './parts';
 
 /**
  * 창으로 들어오는 햇살 빔 (반투명 볼륨).
  * 창 사각형을 햇빛 방향으로 밀어낸 기둥과 시선이 겹치는 길이를 픽셀마다 계산해 농도로 쓴다.
  * → 창의 위치·크기·태양 각도가 바뀌면 그대로 따라가고, 옆에서 보면 옅게·따라 보면 짙게 보인다.
+ * 실내뷰에서는 빛을 더하기만 하는(Additive) 아주 옅은 먼지 광선으로, 낮(08~17시)에만 보인다.
  */
 
 /** 단위 기둥: x·y 는 창 가로·세로(-1~1), z 는 빛이 나아간 거리(0~1) */
@@ -41,6 +42,7 @@ uniform vec3 uRoomMin;
 uniform vec3 uRoomMax;
 uniform vec3 uColor;
 uniform float uStrength;
+uniform float uShafts;   // 창살 사이로 갈라지는 결의 진하기 (실내뷰)
 varying vec3 vLocal;
 varying vec3 vCam;
 
@@ -68,10 +70,20 @@ void main() {
   if (len <= 0.001) discard;
 
   vec3 mid = o + d * (t0 + t1) * 0.5;
-  // 창에서 멀어질수록 옅게, 기둥 가장자리는 부드럽게
-  float fade = exp(-max(mid.z, 0.0) * 0.38);
+  // 창에서 멀어질수록 옅게, 기둥 가장자리는 부드럽게.
+  // 실내뷰는 창가에서만 또렷하고 빨리 옅어져, 눈앞의 어두운 가구가 뿌옇게 뜨지 않음
+  float fade = exp(-max(mid.z, 0.0) * mix(0.38, 0.75, uShafts));
   vec2 rim = 1.0 - smoothstep(0.55, 1.0, abs(mid.xy) / uHalf);
-  float alpha = uStrength * (1.0 - exp(-len * 1.5)) * fade * (0.45 + 0.55 * rim.x * rim.y);
+  float soft = rim.x * rim.y;
+  float alpha = uStrength * (1.0 - exp(-len * 1.5)) * fade * mix(0.45 + 0.55 * soft, soft, uShafts);
+  // 창짝마다 갈라진 빛 속의 폭이 다른 줄기와 먼지 농담 (고정 무늬라 멈춘 화면이 흔들리지 않음).
+  // 고르게 깔면 어두운 가구만 뿌옇게 뜨므로, 줄기 사이는 거의 비워 결로 읽히게 함
+  float across = mid.x / uHalf.x;
+  float wide = 0.5 + 0.5 * sin(across * 8.0 + 0.9);
+  float fine = 0.5 + 0.5 * sin(across * 21.0 + 2.2);
+  float shaft = smoothstep(0.02, 0.14, abs(across)) * (0.16 + 1.3 * wide * wide * (0.5 + 0.5 * fine));
+  float dust = 0.86 + 0.14 * sin(mid.z * 3.1 + across * 4.0) * sin(mid.z * 1.3 - mid.y * 5.0);
+  alpha *= mix(1.0, shaft * dust, uShafts);
   gl_FragColor = vec4(uColor, alpha);
   #include <colorspace_fragment>
 
@@ -81,10 +93,17 @@ void main() {
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 }`;
 
+/** 실내뷰 광선의 세기: 안개처럼 뿌옇게 뜨지 않을 만큼만 [기본 렌더, 후처리] */
+const DUST = [0.1, 0.2];
+/** 실내뷰에서 광선이 보이는 시간. 양 끝 30분은 서서히 */
+const DUST_HOURS = [8, 17];
+const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0]) * 2 + 0.2, (DUST_HOURS[1] - hour) * 2 + 0.2));
+
 /** 후처리 버퍼에서는 빛을 실제 밝기로 더해 어두운 가구가 훨씬 뿌옇게 보이므로 빔을 옅게 */
 const FX_STRENGTH = 0.3;
 
-function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunState }) {
+function Beam({ win, room, sun, hour }: { win: WindowOpening; room: Room; sun: SunState; hour: number }) {
+  const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
   const mat = useMemo(
     () =>
@@ -105,6 +124,7 @@ function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunStat
           uRoomMax: { value: new Vector3() },
           uColor: { value: new Color() },
           uStrength: { value: 0 },
+          uShafts: { value: 0 },
         },
       }),
     [],
@@ -140,10 +160,13 @@ function Beam({ win, room, sun }: { win: WindowOpening; room: Room; sun: SunStat
   u.uRoomMax.value.set(W / 2, H, D / 2);
   // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
   u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
-  u.uStrength.value = 0.7 * Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing) * (fx ? FX_STRENGTH : 1);
+  const sunny = Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
+  u.uStrength.value = sunny * (inside ? DUST[fx ? 1 : 0] * dustLevel(hour) : 0.7 * (fx ? FX_STRENGTH : 1));
+  u.uShafts.value = inside ? 1 : 0;
+  mat.blending = inside ? AdditiveBlending : NormalBlending;
 
   // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
-  return <mesh geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
+  return <mesh visible={u.uStrength.value > 0.001} geometry={PRISM} material={mat} renderOrder={5} frustumCulled={false} raycast={() => null} />;
 }
 
 /** 창 네 모서리에서 출발한 햇빛이 방(바닥·벽)을 벗어날 때까지 가장 멀리 가는 거리 (m) */
@@ -163,7 +186,7 @@ export function SunBeams({ room, openings }: { room: Room; openings: Opening[] }
     <DecorLayer>
       {windows.map((w) => (
         // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
-        <Beam key={w.id} win={clearWindow(w)} room={room} sun={sun} />
+        <Beam key={w.id} win={clearWindow(w)} room={room} sun={sun} hour={hour} />
       ))}
     </DecorLayer>
   );

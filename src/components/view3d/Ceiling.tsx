@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry } from 'three';
+import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, Vector2 } from 'three';
 import { COVE_DEPTH, COVE_RISE, SHADOW_GAP, ceilingPlan, coveWalls, type CeilingPlan } from '../../lib/ceiling';
 import { createTexture, edgeFadeTexture, softSpotTexture } from '../../lib/textures';
 import type { Opening, Room, Wall } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, wallTransform } from './coords';
-import { useLook, useLookStore } from './look';
-import { paintMat } from './materials';
+import { useEntered, useLook, useLookStore } from './look';
+import { lacquerMaps, paintMat, plasterMaps } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, type V3 } from './parts';
 import { useGeometry } from './pieces';
@@ -110,9 +110,11 @@ function useCeilingMaterials() {
     // 빛을 더하기만 해서 그리는 순서가 상관없으므로 한 덩어리로 합쳐 그림
     halo.userData.merge = true;
     return {
-      board: plain('#f6f4f0', 0.95),
-      // 새까만 선은 멀리서 계단처럼 끊겨 보이므로 짙은 회갈색
-      gap: plain('#4b443d', 1),
+      // 고운 엠보싱 벽지를 바른 천장: 넓은 면이 플라스틱처럼 매끈해 보이지 않게.
+      // 무늬는 실내뷰에 들어갈 때 그리고, 그전까지는 이미 있는 도장면 무늬를 넣어 둠 (셰이더 구성이 같아 다시 컴파일하지 않음)
+      board: new MeshStandardMaterial({ color: '#faf8f4', ...lacquerMaps(), normalScale: new Vector2(0.5, 0.5), roughness: 1 }),
+      // 새까만 선은 멀리서 계단처럼 끊겨 보이므로, 접촉 음영이 더해져도 부드러운 그늘로 보이는 회갈색
+      gap: plain('#8f867b', 1),
       box: plain('#f1eee8', 0.9),
       cone: plain('#e6e3dd', 0.45),
       lens: plain('#fbfaf6', 0.6),
@@ -130,6 +132,10 @@ function useCeilingMaterials() {
     },
     [kit],
   );
+  const entered = useEntered();
+  useLayoutEffect(() => {
+    if (entered) Object.assign(kit.board, plasterMaps());
+  }, [kit, entered]);
   useLayoutEffect(() => {
     kit.board.emissive.set('#fff6ea');
     // 바닥·벽에서 되튄 빛: 천장이 시커멓게 죽지 않게 아주 옅게 스스로 밝음

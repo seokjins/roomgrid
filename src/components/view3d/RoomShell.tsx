@@ -7,6 +7,7 @@ import { finishSpec, type FinishSpec } from '../../lib/finishes';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
 import { computeSun } from '../../lib/sun';
 import { createPbrMaps, createTexture, disposePbrMaps, edgeFadeTexture, skyTexture } from '../../lib/textures';
 import type { DoorOpening, InteriorSettings, Opening, Room, Wall, WindowOpening } from '../../types/layout';
@@ -14,7 +15,7 @@ import { Ceiling } from './Ceiling';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
 import { InteriorSky } from './InteriorSky';
-import { useLook, useLookStore } from './look';
+import { useEntered, useLook, useLookStore } from './look';
 import { chromeMat, glassMat, metalMat, paintMat, plasticMat, shadowOnlyMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
@@ -53,7 +54,9 @@ function Panel({ u0, u1, v0, v1, finish }: Hole & { finish: FinishUse }) {
  * JSX 로 넣은 텍스처는 R3F 가 모두 색(sRGB)으로 바꿔 노멀·거칠기 값이 틀어지므로 재질을 직접 만든다.
  */
 function useFinish(preset: FinishPreset, color: string): FinishUse {
-  const spec = finishSpec(preset);
+  const high = useUiStore((s) => s.quality === 'high');
+  const entered = useEntered();
+  const spec = finishSpec(preset, high && entered);
   const { material, maps } = useMemo(() => {
     const maps = createPbrMaps(spec, 1 / spec.tileW, 1 / spec.tileH, spec.turn);
     if (spec.once) for (const t of Object.values(maps)) t.wrapT = ClampToEdgeWrapping;
@@ -147,8 +150,17 @@ interface Member {
   size: V3;
 }
 
+/** 창틀이 벽 속으로 들어앉은 깊이 (m): 그 앞이 창턱 선반이 되고, 옆면에 하늘빛과 그늘이 걸림 */
+const REVEAL = 0.08;
+/** 창틀 바깥면 여유 · 안쪽 창짝과 바깥쪽 창짝의 깊이 자리 */
+const SASH_IN = -T + 0.067;
+const SASH_OUT = -T + 0.0235;
+/** 이웃한 창짝끼리 앞뒤로 어긋난 거리 */
+const STEP = 0.011;
+
 /**
  * 이중 창틀(외부 프레임 + 안·밖 두 겹의 미닫이 창짝) 부재 목록 (m, 벽 로컬).
+ * 벽 바깥쪽에 붙어 있어 방에서 보면 REVEAL 만큼 매입된 개구부가 된다.
  * 크기를 늘려도 늘어나 보이지 않게 실제 치수로 다시 계산:
  * 폭에 따라 창짝 수(2/3/4짝), 키가 큰 창(1.5m 초과)은 가로 살 추가.
  */
@@ -161,8 +173,8 @@ function windowMembers(h: Hole) {
   const wh = b1 - b0;
   const cx = (a0 + a1) / 2;
   const cy = (b0 + b1) / 2;
-  const fd = T - 0.03;
-  const fz = -T / 2 - 0.01;
+  const fd = T - REVEAL - 0.003;
+  const fz = -REVEAL - fd / 2;
   const frame: Member[] = [
     { pos: [cx, b1 - 0.025, fz], size: [ww, 0.05, fd] },
     { pos: [cx, b0 + 0.025, fz], size: [ww, 0.05, fd] },
@@ -181,27 +193,27 @@ function windowMembers(h: Hole) {
   const railY = wh > 1.5 ? b0 + Math.min(0.95, wh * 0.45) : null;
   const sashes: Member[] = [];
   const glass: Member[] = [];
-  for (const zs of [-0.04, -0.092]) {
+  for (const zs of [SASH_IN, SASH_OUT]) {
     xs.forEach((sx, i) => {
       // 이웃한 창짝은 서로 다른 레일(앞·뒤)에
-      const sz = zs + (i % 2 === 0 ? -0.012 : 0.012);
+      const sz = zs + (i % 2 === 0 ? -STEP : STEP);
       sashes.push(
-        { pos: [sx, b1 - 0.05 - p / 2, sz], size: [sw, p, 0.022] },
-        { pos: [sx, b0 + 0.05 + p / 2, sz], size: [sw, p, 0.022] },
-        { pos: [sx - sw / 2 + p / 2, cy, sz], size: [p, ih - p * 2, 0.022] },
-        { pos: [sx + sw / 2 - p / 2, cy, sz], size: [p, ih - p * 2, 0.022] },
+        { pos: [sx, b1 - 0.05 - p / 2, sz], size: [sw, p, 0.02] },
+        { pos: [sx, b0 + 0.05 + p / 2, sz], size: [sw, p, 0.02] },
+        { pos: [sx - sw / 2 + p / 2, cy, sz], size: [p, ih - p * 2, 0.02] },
+        { pos: [sx + sw / 2 - p / 2, cy, sz], size: [p, ih - p * 2, 0.02] },
       );
       if (railY !== null) sashes.push({ pos: [sx, railY, sz], size: [sw - p * 2, 0.035, 0.018] });
       glass.push({ pos: [sx, cy, sz], size: [sw - p * 2, ih - p * 2, 0.004] });
     });
   }
   // 크리센트 잠금장치: 안쪽 창의 창짝이 만나는 자리
-  const locks: V3[] = xs.slice(1).map((x, i) => [(xs[i] + x) / 2, Math.min(cy, b0 + 1.2), -0.04 + 0.012 + 0.017]);
+  const locks: V3[] = xs.slice(1).map((x, i) => [(xs[i] + x) / 2, Math.min(cy, b0 + 1.2), SASH_IN + STEP + 0.016]);
   // 양 끝 창짝(안쪽 겹)의 바깥 세로대에 붙는 손잡이
   const pulls: V3[] = [first - sw / 2 + p / 2, last + sw / 2 - p / 2].map((x, i) => [
     x,
     Math.min(cy, b0 + 1.1),
-    -0.04 + ((i === 0 ? 0 : n - 1) % 2 === 0 ? -0.012 : 0.012) + 0.014,
+    SASH_IN + ((i === 0 ? 0 : n - 1) % 2 === 0 ? -STEP : STEP) + 0.013,
   ]);
   return { frame, sashes, glass, locks, pulls, a0, a1, b0, b1, ww, wh, cx, cy };
 }
@@ -244,6 +256,9 @@ function SkyPane({ hole }: { hole: Hole }) {
 function WindowUnit({ hole }: { hole: Hole }) {
   const m = useMemo(() => windowMembers(hole), [hole]);
   const night = useLayoutStore((st) => computeSun(st.hour, st.facing).isNight);
+  const inside = useLook() === 'inside';
+  const fx = useLookStore((s) => s.fx);
+  const glass = glassMat(night, inside && !fx);
   const pvc = paintMat('#f7f7f5', 0.35);
   const { a0, a1, b0, b1, ww, cx } = m;
   // 통창(창대 10cm 이하): 선반·앞판 없이 옆 몰딩이 바닥까지
@@ -273,14 +288,14 @@ function WindowUnit({ hole }: { hole: Hole }) {
         </group>
       ))}
       {m.glass.map((g, i) => (
-        <mesh key={`g${i}`} position={g.pos} material={glassMat(night)} renderOrder={1}>
+        <mesh key={`g${i}`} position={g.pos} material={glass} renderOrder={1}>
           <planeGeometry args={[g.size[0], g.size[1]]} />
         </mesh>
       ))}
       {/* 창틀 홈 (레일) */}
-      {[-0.066, -0.014].map((z) => (
+      {[SASH_IN - STEP, SASH_IN + STEP].map((z) => (
         <mesh key={z} position={[cx, b0 + 0.0505, z]} material={plasticMat('#4b5563', 0.6)}>
-          <boxGeometry args={[ww - 0.1, 0.002, 0.006]} />
+          <boxGeometry args={[ww - 0.1, 0.002, 0.005]} />
         </mesh>
       ))}
       {m.locks.map((p, i) => (
@@ -290,11 +305,11 @@ function WindowUnit({ hole }: { hole: Hole }) {
       {m.pulls.map((p, i) => (
         <RBox key={`p${i}`} args={[0.012, Math.min(0.16, m.wh * 0.2), 0.008]} radius={0.003} position={p} material={metalMat('#aeb2b8')} castShadow={false} />
       ))}
-      {/* 창대(sill): 앞코가 둥근 선반 + 아래 앞판 (창대가 충분히 높을 때만) */}
+      {/* 창턱: 매입된 개구부 바닥을 덮고 방 쪽으로 5cm 나온 납작한 선반 + 아래 앞판 (창대가 충분히 높을 때만) */}
       {hasSill && (
         <>
-          <RBox args={[ww + 0.17, 0.032, 0.15]} radius={0.014} position={[cx, b0 - 0.016, 0.04]} material={woodMat('#d8b98f')} />
-          <RBox args={[ww + 0.08, 0.06, 0.018]} radius={0.004} position={[cx, b0 - 0.06, 0.009]} material={paintMat(TRIM, 0.4)} />
+          <RBox args={[ww + 0.15, 0.028, REVEAL + 0.052]} radius={0.004} position={[cx, b0 - 0.01, (0.05 - REVEAL) / 2 + 0.001]} material={paintMat('#f3efe8', 0.38)} />
+          <RBox args={[ww + 0.09, 0.05, 0.016]} radius={0.003} position={[cx, b0 - 0.049, 0.008]} material={paintMat(TRIM, 0.4)} />
         </>
       )}
       {/* 실내 창 몰딩 */}

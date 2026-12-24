@@ -19,45 +19,68 @@ ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
   .replace('RE_Direct_RectArea( rectAreaLight,', 'if ( rectAreaLight.color != vec3( 0.0 ) ) $&');
 
 /**
+ * 벽·문짝처럼 선 면을 비스듬히 스치는 햇빛은 부드럽게 줄임.
+ * 창살 사이로 샌 빛이 옷장 문에 사선 줄로 맺혀 문짝 경계에서 어긋나 보이던 현상을 없앤다.
+ * 바닥처럼 누운 면과, 아침·저녁에 벽을 정면으로 비추는 햇빛은 그대로다.
+ */
+const GRAZING = /* glsl */ `if ( directLight.visible ) {
+			float upright = 1.0 - abs( dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ) );
+			directLight.color *= mix( 1.0, smoothstep( 0.32, 0.72, dot( nonPerturbedNormal, directLight.direction ) ), upright );
+		}`;
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(/directLight\.visible = directionalLight\.color[^;]*;/, `$& ${GRAZING}`);
+
+/**
  * 실내뷰의 바닥 반사광(SceneLighting 의 첫 번째 점광원)은 넓게 퍼진 빛이라 유리·가구에 동그란 하이라이트가 맺히면 어색하다.
- * 도달 거리를 이 값 이상으로 준 점광원은 확산광만 계산 (반사 계산을 건너뛰어 더 가벼움)
+ * 도달 거리를 이 값 이상으로 준 점광원은 확산광만 계산 (반사 계산을 건너뛰어 더 가벼움).
+ * 한 점이 아니라 햇살이 닿은 바닥 한 조각에서 나오는 빛이므로, 가까운 가구에 둥근 얼룩이 생기지 않게 거리를 완만하게 셈
  */
 export const DIFFUSE_ONLY = 60;
 ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(
   /(getPointLightInfo\([\s\S]*?)(if \( directLight\.visible \) RE_Direct\( directLight,[^;]*;)/,
-  `$1if ( pointLight.distance >= ${DIFFUSE_ONLY.toFixed(1)} ) reflectedLight.directDiffuse += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+  `$1if ( pointLight.distance >= ${DIFFUSE_ONLY.toFixed(1)} ) reflectedLight.directDiffuse += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * BRDF_Lambert( material.diffuseColor ) * SOFT_PATCH( distance( pointLight.position, geometryPosition ) );
 		else $2`,
 );
 
+ShaderChunk.lights_pars_begin = `#define SOFT_PATCH( d ) ( ( d ) * ( d ) / ( ( d ) * ( d ) + 0.8 ) )
+${ShaderChunk.lights_pars_begin}`;
+
 /**
- * 2. 부드러운 그림자 필터: 몇 군데만 먼저 보고 모두 밝거나 모두 그늘이면 끝냄. 경계에서만 전체 표본을 계산.
+ * 2. 햇빛 그림자: 가린 물체에서 멀어질수록 경계가 부드럽게 번지는 반그림자(PCSS).
+ * 의자 다리처럼 바닥에 붙은 그림자는 또렷하고, 창틀 그림자는 바닥에서 넓게 풀린다.
+ * 먼저 몇 군데만 보고 모두 밝거나 모두 그늘이면 끝내므로 무거운 계산은 경계에서만 한다.
+ * 표본을 픽셀마다 돌려 찍어(interleaved gradient noise) 계단 대신 고운 입자로 풀리게 한다.
  * 밉맵이 없는 그림자 맵이라 textureLod 로 읽어도 값이 같고, 그래야 GPU 가 분기를 실제로 건너뛴다.
+ * 표본 수를 상수로 쓰면 컴파일러가 반복을 모두 펼쳐 첫 화면의 셰이더 준비가 몇 배로 늘어나므로, 실행 중에 정해지는 값으로 센다.
  */
+const PROBES = 9;
+const TAPS = 22;
 const SUN_FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
-  #define TAP( x, y ) texture2DCompare( shadowMap, uv + vec2( x, y ) * texelSize, shadowCoord.z )
-  vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
-  vec2 uv = shadowCoord.xy;
-  vec2 f = fract( uv * shadowMapSize + 0.5 );
-  uv -= f * texelSize;
-  float c0 = TAP( -1.0, -1.0 );
-  float c1 = TAP( 2.0, -1.0 );
-  float c2 = TAP( -1.0, 2.0 );
-  float c3 = TAP( 2.0, 2.0 );
-  float m0 = TAP( 0.0, 0.0 );
-  float m1 = TAP( 1.0, 1.0 );
-  float probe = c0 + c1 + c2 + c3 + m0 + m1;
-  shadow = probe / 6.0;
-  if ( probe > 0.5 && probe < 5.5 ) {
-    shadow = (
-      m0 + m1 + TAP( 1.0, 0.0 ) + TAP( 0.0, 1.0 ) +
-      mix( TAP( -1.0, 0.0 ), TAP( 2.0, 0.0 ), f.x ) +
-      mix( TAP( -1.0, 1.0 ), TAP( 2.0, 1.0 ), f.x ) +
-      mix( TAP( 0.0, -1.0 ), TAP( 0.0, 2.0 ), f.y ) +
-      mix( TAP( 1.0, -1.0 ), TAP( 1.0, 2.0 ), f.y ) +
-      mix( mix( c0, c1, f.x ), mix( c2, c3, f.x ), f.y )
-    ) / 9.0;
+  float texel = 1.0 / shadowMapSize.x;
+  float reach = max( 4.0 * texel, shadowRadius * 0.34 );
+  float turn = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  float blocked = 0.0;
+  float depthSum = 0.0;
+  int probes = shadowMapSize.x > 1.0 ? ${PROBES} : 1;
+  for ( int i = 0; i < probes; i ++ ) {
+    float a = turn + float( i ) * 2.3999632;
+    vec2 at = shadowCoord.xy + vec2( cos( a ), sin( a ) ) * reach * sqrt( float( i ) / ${(PROBES - 1).toFixed(1)} );
+    float d = unpackRGBAToDepth( textureLod( shadowMap, at, 0.0 ) );
+    if ( d < shadowCoord.z ) {
+      blocked += 1.0;
+      depthSum += d;
+    }
   }
-  #undef TAP
+  shadow = blocked < 0.5 ? 1.0 : 0.0;
+  if ( blocked > 0.5 && blocked < ${(PROBES - 0.5).toFixed(1)} ) {
+    float blur = clamp( ( shadowCoord.z - depthSum / blocked ) * shadowRadius, 1.6 * texel, reach );
+    int taps = shadowMapSize.x > 1.0 ? ${TAPS} : 1;
+    for ( int i = 0; i < taps; i ++ ) {
+      float a = turn + float( i ) * 2.3999632;
+      vec2 at = shadowCoord.xy + vec2( cos( a ), sin( a ) ) * blur * sqrt( ( float( i ) + 0.5 ) / ${TAPS.toFixed(1)} );
+      shadow += texture2DCompare( shadowMap, at, shadowCoord.z );
+    }
+    shadow /= ${TAPS.toFixed(1)};
+  }
 #elif defined( SHADOWMAP_TYPE_VSM )`;
 const LAMP_FILTER = /* glsl */ `
   #define TAP( o ) texture2DCompare( shadowMap, cubeToUV( bd3D + o, texelSize.y ), dp )
@@ -71,12 +94,16 @@ ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment
   .replace(/#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_VSM \)/, SUN_FILTER)
   .replace(/(vec2 offset = vec2\( - 1, 1 \) \* shadowRadius \* texelSize\.y;)[\s\S]*?#else/, `$1${LAMP_FILTER}`);
 
-/** 3. 거의 무광인 면(벽·패브릭)에 비친 창은 확산광과 모양이 같으므로 창 면광원을 한 번만 계산 */
+/**
+ * 3. 창 면광원의 반사(글린트)는 마루·책상처럼 누운 면에만 계산.
+ * 선 면(옷장 문)에 맺히던 크고 둥근 광택 얼룩이 사라지고, 그 면에는 반사 환경(RoomProbe) 속 창이 은은하게 비친다.
+ */
 ShaderChunk.lights_physical_pars_fragment = ShaderChunk.lights_physical_pars_fragment.replace(
   /reflectedLight\.directSpecular \+= lightColor \* fresnel \* (LTC_Evaluate\( normal, viewDir, position, mInv, rectCoords \));\s*reflectedLight\.directDiffuse \+= lightColor \* material\.diffuseColor \* (LTC_Evaluate\( normal, viewDir, position, mat3\( 1\.0 \), rectCoords \));/,
   `vec3 spread = $2;
-  vec3 glint = spread;
-  if ( roughness < 0.85 ) glint = $1;
+  vec3 glint = vec3( 0.0 );
+  float lying = smoothstep( 0.55, 0.92, dot( normal, viewMatrix[ 1 ].xyz ) );
+  if ( roughness < 0.85 && lying > 0.0 ) glint = lying * $1;
   reflectedLight.directSpecular += lightColor * fresnel * glint;
   reflectedLight.directDiffuse += lightColor * material.diffuseColor * spread;`,
 );

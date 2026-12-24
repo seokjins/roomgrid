@@ -29,9 +29,11 @@ const KEYS = [
 
 const VERT = /* glsl */ `
 varying vec3 vWorld;
+varying vec2 vOut;
 void main() {
   vec4 p = modelMatrix * vec4(position, 1.0);
   vWorld = p.xyz;
+  vOut = -normalize(modelMatrix[2].xz); // 창이 바깥을 보는 쪽
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
 
@@ -48,6 +50,7 @@ uniform float uCover;
 uniform float uGain;
 uniform float uNight;
 varying vec3 vWorld;
+varying vec2 vOut;
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -95,7 +98,9 @@ vec3 city(float az, float el, float cell, float roof, float spread, vec2 pane, f
 void main() {
   vec3 dir = normalize(vWorld - cameraPosition);
   float el = degrees(asin(clamp(dir.y, -1.0, 1.0)));
-  float az = degrees(atan(dir.x, -dir.z)) + 180.0;
+  // 방위각은 창 정면을 기준으로 재서 더함 → 한 바퀴가 이어지는 자리(정남)가 창 한가운데에 세로 금으로 보이지 않음
+  float front = mod(floor(degrees(atan(vOut.x, -vOut.y)) / 90.0 + 0.5) * 90.0, 360.0);
+  float az = degrees(atan(dir.z * vOut.x - dir.x * vOut.y, dir.x * vOut.x + dir.z * vOut.y)) + front + 180.0;
 
   float t = clamp(el / 17.0, 0.0, 1.0);
   vec3 sky = mix(uLow, uMid, smoothstep(0.0, 0.36, t));
@@ -133,6 +138,8 @@ void main() {
   gl_FragColor = vec4(col * uGain, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // 가장 먼 깊이로 기록: 커튼·블라인드 살의 접촉 음영(N8AO)이 하늘에 얼룩으로 묻지 않게
+  gl_FragDepth = 1.0;
 }`;
 
 const colorUniform = () => ({ value: new Color() });

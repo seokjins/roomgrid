@@ -1,5 +1,6 @@
 import type { Furniture, Opening, Rect, Room, Wall, WindowOpening } from '../types/layout';
 import { isFloorDecor } from '../data/furnitureCatalog';
+import { pickPlantSpot } from './decor';
 import { footprint, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 import { mainWindow } from './sun';
@@ -153,6 +154,8 @@ interface Scenery {
   area: Walkable;
   /** 시야를 막는 가구의 실제 자리 (m) */
   screens: Rect[];
+  /** 렌즈 앞을 막으면 안 되는 것: 키 큰 가구와 화분 */
+  near: Rect[];
   windows: { wall: Wall; from: Spot; to: Spot }[];
   /** 화면 가로로 보이는 각도의 절반 */
   half: number;
@@ -160,18 +163,35 @@ interface Scenery {
 
 /** 이보다 높은 가구는 뒤를 가림 (cm) */
 const SCREEN = 115;
+/** 렌즈 바로 앞: 이 거리 안에 키 큰(TALL) 가구가 화면에 걸리는 자리는 피함 (m) */
+const LENS_CLEAR = 1.2;
+/** 창가 화분이 화면 앞을 덮지 않게 볼 때의 크기 (m) */
+const PLANT = 0.5;
+/**
+ * 모서리 구도의 내려다보는 각도 (도). 이만큼은 카메라를 거의 기울이지 않고 렌즈만 내려(insideCamera)
+ * 벽 모서리는 곧게 선 채로, 마루와 가구 다리까지 화면에 들어온다.
+ */
+const CORNER_PITCH = -7;
 /** 좌우로 훑는 시선 수 */
 const RAYS = 25;
 
 function sceneryOf(room: Room, openings: Opening[], furniture: Furniture[], aspect: number, fov: number): Scenery {
   const [w, d] = [room.width / 200, room.depth / 200];
+  const plant = pickPlantSpot(room, openings, furniture);
+  const box = (f: Furniture): Rect => {
+    const r = footprint(f);
+    return { x: r.x / 100 - w, y: r.y / 100 - d, w: r.w / 100, h: r.h / 100 };
+  };
   return {
     room,
     area: walkable(room, openings, furniture),
     screens: furniture
       .filter((f) => f.h >= SCREEN && !isFloorDecor(f.type))
-      .map(footprint)
-      .map((r) => ({ x: r.x / 100 - w, y: r.y / 100 - d, w: r.w / 100, h: r.h / 100 })),
+      .map(box),
+    near: [
+      ...furniture.filter((f) => f.h >= TALL && !isFloorDecor(f.type)).map(box),
+      ...(plant ? [{ x: plant.x / 100 - w - PLANT / 2, y: plant.y / 100 - d - PLANT / 2, w: PLANT, h: PLANT }] : []),
+    ],
     windows: openings
       .filter((o): o is WindowOpening => o.kind === 'window')
       .map((o) => ({ wall: o.wall, from: offWall(o.wall, o.offset, 0, room), to: offWall(o.wall, o.offset + o.width, 0, room) })),
@@ -194,6 +214,8 @@ function rate(s: Scenery, at: Spot, yaw: number): number {
   const [w, d] = [s.room.width / 200, s.room.depth / 200];
   let score = 0;
   let glass = 0;
+  let cramped = 0;
+  let covered = 0;
   for (let i = 0; i < RAYS; i++) {
     const t = (i / (RAYS - 1)) * 2 - 1;
     const [dx, dz] = forwardOf(yaw - Math.atan(t * Math.tan(s.half)));
@@ -204,6 +226,14 @@ function rate(s: Scenery, at: Spot, yaw: number): number {
       if (exit > 0 && near < exit) far = Math.min(far, Math.max(0, near));
     }
     score += Math.min(far, 5);
+    if (far < wall - 0.35) covered++;
+    // 화면 안에서 렌즈 바로 앞에 걸리는 키 큰 가구·화분: 가까울수록 크게 깎음
+    let lens = LENS_CLEAR;
+    for (const r of s.near) {
+      const [near, exit] = hit(at, dx, dz, r.x, r.y, r.x + r.w, r.y + r.h);
+      if (exit > 0 && near < exit) lens = Math.min(lens, Math.max(0, near));
+    }
+    cramped += (LENS_CLEAR - lens) / LENS_CLEAR;
     // 바로 앞을 가리는 가구나 벽은 화면을 통째로 잡아먹음 (가장자리에 살짝 걸치는 것은 덜 나쁨)
     if (far < 1.1) score -= (1.1 - far) * 7 * (1 - 0.45 * Math.abs(t));
     if (far === wall) {
@@ -212,18 +242,25 @@ function rate(s: Scenery, at: Spot, yaw: number): number {
       if (s.windows.some((o) => Math.abs(o.from.x === o.to.x ? dx : dz) > 0.42 && Math.min(o.from.x, o.to.x) - 0.02 <= p.x && p.x <= Math.max(o.from.x, o.to.x) + 0.02 && Math.min(o.from.z, o.to.z) - 0.02 <= p.z && p.z <= Math.max(o.from.z, o.to.z) + 0.02)) glass++;
     }
   }
-  return score / RAYS + 1.1 * Math.min(1, glass / (RAYS * 0.22));
+  // 화면 끝에서 잘린 창보다 창틀까지 온전히 들어온 창이 좋은 사진
+  const side = (p: Spot) => {
+    const a = turnTo(yaw, yawTo(at, p));
+    return Math.abs(a) < 1.5 ? Math.tan(a) / Math.tan(s.half) : Math.sign(a) * 9;
+  };
+  const cut = glass > 0 && s.windows.some((o) => [o.from, o.to].filter((p) => Math.abs(side(p)) < 0.96).length === 1);
+  // 키 큰 가구가 화면을 덮는 폭도 줄임 (옷장 정면이 한쪽을 통째로 가리지 않게)
+  return score / RAYS + 1.1 * Math.min(1, glass / (RAYS * 0.22)) - 6 * (cramped / RAYS) - (cramped > 0 ? 0.5 : 0) - 1.8 * (covered / RAYS) - (cut ? 0.35 : 0);
 }
 
-/** 여러 자리와 방향 가운데 가장 좋은 구도 */
-function best(s: Scenery, spots: Spot[], aim: (at: Spot) => number, turns: number[]) {
+/** 여러 자리와 방향 가운데 가장 좋은 구도. cost = 그 자리·방향에서 더 깎을 점수 */
+function best(s: Scenery, spots: (Spot & { away?: number })[], aim: (at: Spot) => number, turns: number[], cost: (at: Spot, yaw: number) => number = () => 0) {
   let top = { at: spots[0], yaw: aim(spots[0]), score: -Infinity };
   spots.forEach((raw, i) => {
     const at = keepInside(s.area, raw.x, raw.z);
     for (const turn of turns) {
       const yaw = aim(at) + turn * D2R;
       // 비슷하면 원래 의도한 자리와 방향(목록 앞쪽)을 고름
-      const score = rate(s, at, yaw) - i * 0.012 - Math.abs(turn) * 0.006;
+      const score = rate(s, at, yaw) - (raw.away === undefined ? i * 0.012 : raw.away * 0.08) - Math.abs(turn) * 0.006 - cost(at, yaw);
       if (score > top.score) top = { at, yaw, score };
     }
   });
@@ -240,28 +277,28 @@ export function insidePreset(preset: InsidePreset, room: Room, openings: Opening
 
   if (preset === 'corner1' || preset === 'corner2') {
     // 모서리마다 벽을 따라 조금씩 옮겨 본 자리 중 가장 트인 곳. 시선은 대각선 맞은편
-    const steps = [0, 0.3, 0.6, 0.9];
+    const steps = [0, 0.3, 0.6, 0.9, 1.2];
     const corners = [-1, 1].flatMap((sx) =>
       [-1, 1].map((sz) => {
         const spots = steps
           .flatMap((a) => steps.map((b) => ({ x: (sx < 0 ? x0 + a : x1 - a), z: sz < 0 ? z0 + b : z1 - b, away: a + b })))
-          .filter((p) => p.away < 1.3)
+          .filter((p) => p.away < 1.6)
           .sort((p, q) => p.away - q.away);
         return { sx, sz, ...best(s, spots, (p) => yawTo(p, { x: -sx * (room.width / 200) * 0.62, z: -sz * (room.depth / 200) * 0.62 }), [0, -9, 9, -18, 18]) };
       }),
     );
     const first = corners.reduce((a, b) => (b.score > a.score ? b : a));
-    if (preset === 'corner1') return pose(first, -4);
+    if (preset === 'corner1') return pose(first, CORNER_PITCH);
     // 두 번째 컷은 방의 다른 면을 담도록: 대각선 맞은편을 조금 더 쳐주고, 문 앞 구도와 거의 같은 컷은 피함
     const entry = door && insidePreset('door', room, openings, furniture, aspect, fov);
     const rest = corners
       .filter((c) => c !== first)
       .map((c) => {
         const facing = c.sx !== first.sx && c.sz !== first.sz ? 0.5 : 0;
-        const same = entry && Math.hypot(entry.x - c.at.x, entry.z - c.at.z) < 1 && Math.abs(turnTo(entry.yaw, c.yaw)) < 0.6 ? 0.9 : 0;
+        const same = entry && Math.hypot(entry.x - c.at.x, entry.z - c.at.z) < 1 && Math.abs(turnTo(entry.yaw, c.yaw)) < 0.45 ? 0.9 : 0;
         return { ...c, score: c.score + facing - same };
       });
-    return pose(rest.reduce((a, b) => (b.score > a.score ? b : a)), -4);
+    return pose(rest.reduce((a, b) => (b.score > a.score ? b : a)), CORNER_PITCH);
   }
 
   /** 벽에 붙은 자리에서 옆으로 조금씩 비켜 본 자리들 */
@@ -272,19 +309,22 @@ export function insidePreset(preset: InsidePreset, room: Room, openings: Opening
     const spots = along(door.wall, door.offset + door.width / 2, 0.36, [0, -0.25, 0.25]);
     // 문을 막 열고 들어선 눈: 창이 있으면 창 쪽, 없으면 방 한가운데
     const target = windowAt && win.wall !== door.wall ? { x: windowAt.x * 0.55, z: windowAt.z * 0.55 } : { x: 0, z: 0 };
-    return pose(best(s, spots, (p) => yawTo(p, target), [0, -8, 8, -16, 16, -24, 24]), -4);
+    // 문이 모서리에 있으면 '코너 광각 1' 과 같은 사진이 되기 쉬우므로, 창을 더 마주 보는 쪽으로
+    const corner = insidePreset('corner1', room, openings, furniture, aspect, fov);
+    const same = (at: Spot, yaw: number) => (Math.hypot(at.x - corner.x, at.z - corner.z) < 0.8 ? 1.6 * Math.max(0, 1 - Math.abs(turnTo(corner.yaw, yaw)) / (15 * D2R)) : 0);
+    return pose(best(s, spots, (p) => yawTo(p, target), [0, -8, 8, -16, 16, -24, 24], same), -6);
   }
   if (preset === 'door') {
     // 문이 없으면 창 맞은편에서 창을 바라봄
     const at = windowAt ? { x: -windowAt.x, z: -windowAt.z } : { x: 0, z: z1 };
-    return pose(best(s, [at], (p) => yawTo(p, windowAt ?? { x: 0, z: 0 }), [0]), -4);
+    return pose(best(s, [at], (p) => yawTo(p, windowAt ?? { x: 0, z: 0 }), [0]), -6);
   }
 
   if (!win || !windowAt) {
     const at = door ? offWall(door.wall, door.offset + door.width / 2, 0, room) : { x: 0, z: z0 };
-    return pose(best(s, [{ x: -at.x, z: -at.z }], (p) => yawTo(p, { x: at.x * 0.3, z: at.z * 0.3 }), [0]), -5);
+    return pose(best(s, [{ x: -at.x, z: -at.z }], (p) => yawTo(p, { x: at.x * 0.3, z: at.z * 0.3 }), [0]), -6);
   }
   // 창을 등지고 방 안쪽을 바라봄. 창이 한쪽에 치우쳐 있으면 트인 쪽으로 돌림
   const spots = along(win.wall, win.offset + win.width / 2, treatmentOf(win) === 'none' ? 0.3 : 0.45, [0, -0.35, 0.35]);
-  return pose(best(s, spots, (p) => yawTo(p, { x: -windowAt.x * 0.4, z: -windowAt.z * 0.4 }), [0, -10, 10, -20, 20, -30, 30]), -5);
+  return pose(best(s, spots, (p) => yawTo(p, { x: -windowAt.x * 0.4, z: -windowAt.z * 0.4 }), [0, -10, 10, -20, 20, -30, 30]), -6);
 }

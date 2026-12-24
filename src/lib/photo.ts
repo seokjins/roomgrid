@@ -3,18 +3,24 @@ import { useCloudStore } from '../store/cloudStore';
 import { dateStamp, downloadCanvas } from './sheet';
 import { getViewCapturer } from './viewCapture';
 
-/** 실내 사진의 긴 변 (px): 휴대폰·태블릿은 그래픽 메모리를 아끼려 조금 작게 */
-const LONG_SIDE = { touch: 1920, desktop: 2560 };
+/** 실내 사진의 긴 변 (px). 고해상도 화면에서는 화면 픽셀(CSS 크기 × dpr)보다 작아지지 않게 키우되, 휴대폰·태블릿은 그래픽 메모리를 아낌 */
+const LONG_SIDE = { touch: { min: 1920, max: 2400 }, desktop: { min: 2560, max: 3840 } };
 
-/** 지금 보고 있는 실내뷰를 UI 표시 없이 고해상도 PNG 로 저장. aspect = 화면 가로 ÷ 세로 */
-export async function saveInteriorPhoto(aspect: number): Promise<void> {
+const longSide = (screenSide: number) => {
+  const { min, max } = LONG_SIDE[isTouchDevice() ? 'touch' : 'desktop'];
+  return Math.min(max, Math.max(min, Math.round(screenSide * window.devicePixelRatio)));
+};
+
+/** 지금 보고 있는 실내뷰를 UI 표시 없이 고해상도 PNG 로 저장. view = 화면에 보이는 크기 (CSS px) */
+export async function saveInteriorPhoto(view: { width: number; height: number }): Promise<void> {
   const { showToast } = useCloudStore.getState();
   const capture = getViewCapturer();
   if (!capture) {
     showToast('error', '3D 화면이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.');
     return;
   }
-  const long = isTouchDevice() ? LONG_SIDE.touch : LONG_SIDE.desktop;
+  const aspect = view.width / Math.max(1, view.height);
+  const long = longSide(Math.max(view.width, view.height));
   const [width, height] = aspect >= 1 ? [long, Math.round(long / aspect)] : [Math.round(long * aspect), long];
   try {
     const [photo] = await capture([{ kind: 'photo', width, height }]);

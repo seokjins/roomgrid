@@ -79,10 +79,10 @@ function Moulding({ w, h, bar, color }: { w: number; h: number; bar: number; col
   return (
     <>
       {geometries.rows.map((g, i) => (
-        <mesh key={`r${i}`} geometry={g} material={boardMat(color, 0.4)} castShadow receiveShadow />
+        <mesh key={`r${i}`} geometry={g} material={boardMat(color)} castShadow receiveShadow />
       ))}
       {geometries.sides.map((g, i) => (
-        <mesh key={`s${i}`} geometry={g} material={boardMat(color, 0.4, true)} castShadow receiveShadow />
+        <mesh key={`s${i}`} geometry={g} material={boardMat(color, true)} castShadow receiveShadow />
       ))}
     </>
   );

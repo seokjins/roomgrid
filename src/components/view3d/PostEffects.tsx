@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing';
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode, type EffectComposer as Composer } from 'postprocessing';
 import { useEffect, useMemo, useRef } from 'react';
 import { ACESFilmicToneMapping, Material, Mesh, PlaneGeometry, Scene, Texture, Vector2, WebGLRenderTarget, type ShaderMaterial } from 'three';
@@ -20,10 +20,15 @@ const START = { rest: 1200, still: 350, limit: 6000 };
  */
 const SAMPLES = 4;
 
-/** 천장·벽·가구 모서리의 접촉 음영 (단위 m). 넓게 번지거나 자글거리지 않게 반경과 세기를 절제 */
-const AO = { aoRadius: 0.5, distanceFalloff: 0.6, intensity: 1.7, color: '#1d140d' } as const;
+/**
+ * 천장·벽·가구 모서리의 접촉 음영 (단위 m). falloff 를 아주 짧게 잡아, 벽에서 떨어진 가구 뒤로
+ * 검은 테두리가 번지지 않고 정말 맞닿은 자리만 묵직하게 가라앉는다.
+ */
+const AO = { aoRadius: 0.3, distanceFalloff: 0.13, intensity: 3, color: '#1d140d' } as const;
 /** 조명·창문처럼 흰색보다 밝은(1.0 이상) 곳에만 생기는 아주 옅은 빛 번짐 */
-const GLOW = { luminanceThreshold: 1.05, luminanceSmoothing: 0.25, intensity: 0.42, radius: 0.72 } as const;
+const GLOW = { luminanceThreshold: 1.12, luminanceSmoothing: 0.2, intensity: 0.26, radius: 0.68 } as const;
+/** 톤매핑 뒤의 미세 색보정: 뿌연 회색을 걷고 흰 벽과 원목 색을 또렷하게 */
+const GRADE = { contrast: 0.07, brightness: 0.012, saturation: 0.07 } as const;
 
 /** 객체가 품고 있는 재질을 모두 찾음 (패스 → 효과 → 안쪽 패스) */
 function findMaterials(value: unknown, out: Set<Material>, seen = new Set<object>(), depth = 0) {
@@ -76,7 +81,7 @@ function release(composer: Composer, ao: object | null) {
 }
 
 /**
- * 고화질 실내뷰의 후처리: 접촉 음영(N8AO) → 은은한 블룸 → ACES 톤매핑.
+ * 고화질 실내뷰의 후처리: 접촉 음영(N8AO) → 은은한 블룸 → ACES 톤매핑 → 미세 색보정.
  * 톤매핑은 마지막에 한 번만 적용한다(후처리 버퍼에는 three 가 톤매핑을 넣지 않음). 노출은 시간대별 값을 그대로 쓴다.
  * 여기서는 준비만 하고, 화면은 InsideLoop·CaptureBridge 가 drawFrame 으로 그린다. 준비되기 전에는 기본 렌더러로 보인다.
  */
@@ -157,6 +162,8 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
         <N8AO ref={ao as never} quality="medium" halfRes {...AO} />
         <Bloom mipmapBlur {...GLOW} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <BrightnessContrast brightness={GRADE.brightness} contrast={GRADE.contrast} />
+        <HueSaturation saturation={GRADE.saturation} />
       </>
     ),
     [],

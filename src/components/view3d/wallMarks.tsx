@@ -10,8 +10,8 @@ import { PICK_LAYER, type V3 } from './parts';
 
 /** 벽에 붙은 것(문·창·액자)의 선택 판정과 위치 표시 */
 
-/** 벽 두께 (m): 잘린 단면이 보여 건축 모형 같은 느낌 */
-export const WALL_T = 0.12;
+/** 벽 두께 (m): 원룸 외벽처럼 두툼해 창이 벽 속으로 8cm 들어앉고, 전체뷰에서는 잘린 단면이 건축 모형처럼 보임 */
+export const WALL_T = 0.17;
 
 /** 벽 로컬 좌표의 사각형 (cm) */
 export interface Hole {

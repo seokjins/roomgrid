@@ -24,6 +24,14 @@ export function useLook(): Look {
   return shot ?? (inside ? 'inside' : 'overview');
 }
 
+let entered = false;
+
+/** 실내뷰를 한 번이라도 열었는지. 가까이서만 보이는 고운 텍스처는 그때부터 만들어 첫 화면을 늦추지 않음 */
+export function useEntered(): boolean {
+  if (useLook() === 'inside') entered = true;
+  return entered;
+}
+
 /** 후처리로 화면 한 장을 그리는 방법 */
 export interface Pipeline {
   /** sharp: 가장자리까지 매끈하게 (멈춘 화면·사진). 움직이는 동안에는 false 로 가볍게 */

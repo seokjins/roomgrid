@@ -15,7 +15,7 @@ import { RBox, type V3 } from './parts';
 import { Bedding, Keyboard, Monitor, Mug, Rod, Slab, Turned, discProfile, loftGeometry, useGeometry, type Ring } from './pieces';
 import { Plant } from './Plant';
 import { PottedPlant } from './PottedPlant';
-import { LAMP_COLOR } from './SceneLighting';
+import { LAMP_COLOR } from './lampColor';
 import { SoftBox } from './soft';
 
 /**
@@ -638,7 +638,7 @@ function MicrowaveRack({ w, d, h, tint }: PieceProps) {
 
 function Vanity({ w, d, h, tint }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.vanity.color;
-  const body = boardMat(color, 0.42);
+  const body = boardMat(color);
   const brass = metalMat(FURNITURE_CATALOG.vanity.accent);
   // 상판은 앉아서 쓰는 높이(68~76cm), 나머지 높이는 거울이 채움
   const table = clampNum(h * 0.56, 0.66, 0.76);
@@ -652,7 +652,7 @@ function Vanity({ w, d, h, tint }: PieceProps) {
       <TaperLegs x={w / 2 - 0.045} z={d / 2 - 0.045} h={table - boxH - 0.018} r={0.019} color={tint ? toneColor(tint, -0.22) : '#b98f63'} />
       <RBox args={[w - 0.016, boxH, d - 0.02]} radius={0.008} position={[0, table - 0.02 - boxH / 2, -0.004]} material={body} />
       <Slab size={[w, d, 0.022]} corner={0.03} position={[0, table - 0.011, 0]} material={body} />
-      <RBox args={[w * 0.8, boxH - 0.036, 0.014]} radius={0.004} position={[0, table - 0.02 - boxH / 2, d / 2 - 0.012]} material={boardMat(toneColor(color, tint ? 0.12 : 0.4), 0.42)} />
+      <RBox args={[w * 0.8, boxH - 0.036, 0.014]} radius={0.004} position={[0, table - 0.02 - boxH / 2, d / 2 - 0.012]} material={boardMat(toneColor(color, tint ? 0.12 : 0.4))} />
       <mesh position={[0, table - 0.02 - boxH / 2, d / 2 + 0.004]} rotation={[Math.PI / 2, 0, 0]} material={brass} castShadow>
         <cylinderGeometry args={[0.012, 0.008, 0.02, 18]} />
       </mesh>
@@ -675,7 +675,7 @@ function Vanity({ w, d, h, tint }: PieceProps) {
 }
 
 function StandingMirror({ w, d, h, tint }: PieceProps) {
-  const frame = boardMat(tint ?? FURNITURE_CATALOG.mirror.color, 0.42, true);
+  const frame = boardMat(tint ?? FURNITURE_CATALOG.mirror.color, true);
   const bar = 0.034;
   // 아래는 앞쪽에 두고 위를 뒤로 8cm 눕힘
   const lean = Math.asin(0.08 / h);

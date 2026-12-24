@@ -25,7 +25,7 @@ function Post({ x, y, length, w, d, radius, material, turn = 0 }: { x: number; y
 
 /** 간살 우드 파티션: 상하 슬림 프레임 사이에 세로 살대. 틈으로 햇빛이 지나가 바닥에 줄무늬 그림자가 생김 */
 export function SlatPartition({ w, d, h, tint }: Props) {
-  const wood = boardMat(tint ?? FURNITURE_CATALOG.slatPartition.color, 0.55);
+  const wood = boardMat(tint ?? FURNITURE_CATALOG.slatPartition.color);
   const { post, slat, xs } = slatLayout(w * 100);
   const railH = 0.04;
   const foot = 0.012;
@@ -95,7 +95,7 @@ function flutedPane(w: number, h: number): BufferGeometry {
 /** 모루유리 가벽: 하부 솔리드 월 + 슬림 프레임 + 세로 물결 유리. 색을 고르면 프레임 색이 바뀜 */
 export function FlutedPartition({ w, d, h, tint }: Props) {
   const color = tint ?? FURNITURE_CATALOG.flutedPartition.color;
-  const frame = boardMat(color, 0.42);
+  const frame = boardMat(color);
   const wall = paintMat(FURNITURE_CATALOG.flutedPartition.accent, 0.8);
   const base = flutedBase(h);
   const bar = 0.026;

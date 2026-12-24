@@ -6,7 +6,9 @@ import {
   createTexture,
   disposePbrMaps,
   fabricTexture,
+  lacquerTexture,
   mirrorTexture,
+  plasterTexture,
   posterTexture,
   screenTexture,
   veneerTexture,
@@ -20,7 +22,7 @@ import {
  * RBox·SoftBox 는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
  *
  * 텍스처 구성이나 양면 여부가 다르면 셰이더도 따로 컴파일되어 첫 로딩이 길어진다.
- * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리, 네 가지 구성 안에서만 만든다.
+ * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리 ⑤ 천(3종 세트 + 가장자리 광택) ⑥ 커튼, 여섯 가지 구성 안에서만 만든다.
  */
 
 const cache = new Map<string, MeshStandardMaterial>();
@@ -86,16 +88,30 @@ function isWoodTone(color: string) {
   return h > 17 / 360 && h < 45 / 360 && s > 0.25 && l < 0.75;
 }
 
-/** 도장 가구(옷장·화장대·액자): 나무 색을 고르면 나뭇결을 살린 무늬목으로, 그 밖의 색은 도장면으로 */
-export const boardMat = (color: string, roughness = 0.5, vertical = false) => (isWoodTone(color) ? woodMat(color, vertical) : paintMat(color, roughness));
+export const lacquerMaps = () => pbr('lacquer', () => createPbrMaps(lacquerTexture()));
 
-/** 패브릭(의자·쿠션·헤드보드): 촘촘한 직조 요철, 광택 없음 */
-export const fabricMat = (color: string) =>
-  memo(`fabric-${color}`, () => new MeshStandardMaterial({ color, ...pbr('fabric', () => createPbrMaps(fabricTexture())), roughness: 1 }));
+/** 도장·LPM 가구의 반무광 겉면: 거칠기 0.6~0.75 사이에서 자리마다 조금씩 다름 (맵 0.8~1.0 × 0.74) */
+const lacquerMat = (color: string) =>
+  memo(`lacquer-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), roughness: 0.74, metalness: 0.01 }));
 
-/** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김, 광택 없음 */
-export const beddingMat = (color: string) =>
-  memo(`bedding-${color}`, () => new MeshStandardMaterial({ color, ...pbr('bedding', () => createPbrMaps(beddingTexture())), roughness: 1 }));
+/** 도장 가구(옷장·화장대·액자): 나무 색을 고르면 나뭇결을 살린 무늬목으로, 그 밖의 색은 반무광 도장면으로 */
+export const boardMat = (color: string, vertical = false) => (isWoodTone(color) ? woodMat(color, vertical) : lacquerMat(color));
+
+/** 실내뷰 천장판의 고운 엠보싱 (재질은 Ceiling 이 만듦) */
+export const plasterMaps = () => pbr('plaster', () => createPbrMaps(plasterTexture()));
+
+/** 천: 직조 요철 + 비스듬히 볼 때 가장자리에 도는 부드러운 보풀 빛(sheen) */
+const clothMat = (key: string, color: string, maps: () => PbrMaps, sheen: number) =>
+  memo(
+    `${key}-${color}`,
+    () => new MeshPhysicalMaterial({ color, ...maps(), roughness: 1, specularIntensity: 0.5, sheen, sheenRoughness: 0.55, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.45) }),
+  );
+
+/** 패브릭(의자·쿠션·헤드보드): 촘촘한 직조 요철 */
+export const fabricMat = (color: string) => clothMat('fabric', color, () => pbr('fabric', () => createPbrMaps(fabricTexture())), 0.5);
+
+/** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김 */
+export const beddingMat = (color: string) => clothMat('bedding', color, () => pbr('bedding', () => createPbrMaps(beddingTexture())), 0.32);
 
 /** 브러시드 메탈: 손잡이·의자 다리·스탠드 */
 export const metalMat = (color = '#c9ccd1') =>
@@ -162,9 +178,11 @@ export const lampConeMat = (color: string) => sheetMat('cone', color, 0.35, 0.6)
 
 /**
  * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리.
- * 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함
+ * 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함.
+ * soft = 후처리 없이 그리는 실내뷰: 반사가 이미 화면 밝기로 바뀐 색 위에 더해져 하늘이 하얗게 날아가므로 아주 옅게
  */
-export const glassMat = (night = false) => memo(night ? 'glass-night' : 'glass', () => clearGlass('#10202c', night ? 0.17 : 1, 0.1));
+export const glassMat = (night = false, soft = false) =>
+  memo(`glass-${night ? 'night' : 'day'}${soft ? '-soft' : ''}`, () => clearGlass('#10202c', soft ? 0.07 : night ? 0.17 : 1, 0.1));
 
 /** 액자 앞 유리: 색 없이, 그림이 묻히지 않을 만큼 옅고 부드러운 반사만 */
 export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0.045, 0.02, 0.1));
@@ -195,11 +213,11 @@ const clearGlass = (color: string, specularIntensity: number, opacity: number, r
 /** 틈새·홈의 짙은 그늘 (문짝 사이, 서랍 틈, 걸레받이 턱) */
 export const gapMat = () => memo('gap', () => new MeshStandardMaterial({ color: '#1d1a17', roughness: 1 }));
 
-/** 노트북 화면: 은은한 발광 */
+/** 노트북·모니터 화면: 은은한 발광 + 얇은 유리 코팅의 약한 반사 */
 export const screenMat = () =>
   memo('screen', () => {
     const map = tex('screen', () => createTexture(screenTexture()));
-    return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.9, roughness: 0.25, side: DoubleSide });
+    return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.78, roughness: 0.14, side: DoubleSide });
   });
 
 /** 인쇄용지의 아주 옅은 결 (노멀 + 거칠기) */

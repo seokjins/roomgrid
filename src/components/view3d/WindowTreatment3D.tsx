@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from 'three';
+import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial } from 'three';
 import { computeSun, sunHitsWall } from '../../lib/sun';
 import { createTexture, edgeFadeTexture, paneGlowTexture } from '../../lib/textures';
 import { BLIND_DROP, ROLLER_DROP, curtainBottom, curtainPanels } from '../../lib/treatments';
@@ -20,7 +20,7 @@ import type { Hole } from './wallMarks';
 
 /** 커튼 주름 간격 · 주름 깊이 · 벽에서 띄운 거리 (앞으로 나온 창대를 건드리지 않게) */
 const PLEAT = 0.088;
-const FOLD = 0.024;
+const FOLD = 0.028;
 const CURTAIN_Z = 0.15;
 /** 블라인드 살: 폭 · 두께 · 간격 · 기울기 */
 const SLAT = { depth: 0.036, thick: 0.0028, pitch: 0.031, tilt: 0.62 };
@@ -52,12 +52,25 @@ function useCurtainBottoms({ win, hole, room, length, flip }: Props) {
   return { panels, bottoms: [left, right] };
 }
 
+interface ClothBuffers {
+  p: number[];
+  n: number[];
+  uv: number[];
+  uv1: number[];
+  /** 두께에 따른 투과율 (rgb) 과 불투명도 (a) */
+  c: number[];
+  i: number[];
+}
+
+/** 얇은 쉬폰 한 겹의 불투명도와, 천이 겹칠수록 햇빛이 줄어드는 정도 */
+const SHEER = { veil: 0.7, absorb: 0.42 };
+
 /** 주름진 커튼 한 폭의 꼭짓점을 채움. 위는 레일에 촘촘히 모이고 아래로 갈수록 자연스럽게 퍼짐 */
-function pleated([a, b]: [number, number], bottom: number, top: number, hole: Hole, seed: number, out: { p: number[]; n: number[]; uv: number[]; uv1: number[]; i: number[] }) {
+function pleated([a, b]: [number, number], bottom: number, top: number, hole: Hole, seed: number, out: ClothBuffers) {
   const width = b - a;
   const pleats = Math.max(3, Math.round(width / PLEAT));
-  const cols = pleats * 10;
-  const rows = 14;
+  const cols = pleats * 12;
+  const rows = 18;
   const base = out.p.length / 3;
   // 주름마다 자리와 깊이가 조금씩 다르게 (아래쪽일수록 더)
   const wave = (k: number, t: number) =>
@@ -78,6 +91,9 @@ function pleated([a, b]: [number, number], bottom: number, top: number, hole: Ho
       const len = Math.hypot(slope, 1);
       out.p.push(x, y, z);
       out.n.push(-slope / len, 0, 1 / len);
+      // 비스듬히 선 주름 옆면은 빛이 지나는 천이 두꺼워져 어둡고 덜 비침 → 창빛을 등지면 세로 결이 또렷해짐
+      const light = Math.exp(-SHEER.absorb * (len - 1));
+      out.c.push(light, light, light, 1 - (1 - SHEER.veil) ** len);
       // 발광맵: 창 구멍이 그림 가운데 60% 에 오도록
       out.uv.push(0.2 + (0.6 * (x - M(hole.u0))) / M(hole.u1 - hole.u0), 0.2 + (0.6 * (y - M(hole.v0))) / M(hole.v1 - hole.v0));
       // 간접등 번짐: 바닥부터의 높이 (m) 그대로
@@ -94,29 +110,46 @@ function pleated([a, b]: [number, number], bottom: number, top: number, hole: Ho
 }
 
 function curtainGeometry(panels: [number, number][], bottoms: number[], top: number, hole: Hole) {
-  const out = { p: [] as number[], n: [] as number[], uv: [] as number[], uv1: [] as number[], i: [] as number[] };
+  const out: ClothBuffers = { p: [], n: [], uv: [], uv1: [], c: [], i: [] };
   panels.forEach(([a, b], k) => pleated([M(a), M(b)], M(bottoms[k]), top, hole, k + 1, out));
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(out.p, 3));
   g.setAttribute('normal', new Float32BufferAttribute(out.n, 3));
   g.setAttribute('uv', new Float32BufferAttribute(out.uv, 2));
   g.setAttribute('uv1', new Float32BufferAttribute(out.uv1, 2));
+  g.setAttribute('color', new Float32BufferAttribute(out.c, 4));
   g.setIndex(out.i);
   return g;
 }
 
-/** 커튼·롤스크린의 반투명 천 재질 */
+/** 두께 정보(정점 색 4칸)가 없는 형상도 커튼과 같은 셰이더를 쓰도록 채움 */
+export function plainCloth(g: BufferGeometry) {
+  g.setAttribute('color', new Float32BufferAttribute(new Array(g.attributes.position.count * 4).fill(1), 4));
+  return g;
+}
+
+/** 커튼·롤스크린의 반투명 천 재질. 햇빛이 비친 밝기(emissive)도 천 두께(정점 색)를 따라 밝고 어두워짐 */
 export function sheerMaterial(kind: 'chiffon' | 'roller') {
   const map = createTexture(paneGlowTexture());
   map.wrapS = map.wrapT = ClampToEdgeWrapping;
-  const material = new MeshStandardMaterial({
-    color: kind === 'chiffon' ? '#fbf8f2' : '#f4f1ea',
+  const material = new MeshPhysicalMaterial({
+    color: kind === 'chiffon' ? '#fdfaf4' : '#f4f1ea',
     roughness: 0.92,
+    specularIntensity: 0.4,
+    // 비스듬히 볼 때 천 가장자리에 도는 보풀 빛
+    sheen: 0.45,
+    sheenRoughness: 0.5,
+    sheenColor: new Color('#fffaf2'),
     side: DoubleSide,
     emissiveMap: map,
+    vertexColors: true,
     transparent: true,
-    opacity: kind === 'chiffon' ? 0.8 : 0.93,
+    opacity: kind === 'chiffon' ? 1 : 0.93,
   });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
+  };
+  material.customProgramCacheKey = () => 'sheer';
   // 앞뒤를 나눠 두 번 그리지 않고, 깊이를 남겨 접촉 음영(AO)과 햇살 빔이 천을 알아보게
   material.forceSinglePass = true;
   material.depthWrite = true;
@@ -143,7 +176,7 @@ function useSheer(win: WindowOpening, kind: 'chiffon' | 'roller') {
     const direct = sunHitsWall(sun, win.wall) ? Math.min(1, sun.sunIntensity / 4) : 0;
     const day = Math.min(1, sun.windowIntensity / 5);
     material.emissive.set(sun.sky).lerp(new Color(sun.sunColor), 0.55 * direct);
-    material.emissiveIntensity = (kind === 'chiffon' ? 0.62 : 0.72) * day + 0.5 * direct;
+    material.emissiveIntensity = kind === 'chiffon' ? 0.66 * day + 0.5 * direct : 0.42 * day + 0.3 * direct;
   }, [material, kind, hour, facing, win.wall]);
   return material;
 }
@@ -276,7 +309,7 @@ export function RollerScreen({ win, hole, room }: { win: WindowOpening; hole: Ho
     g.setAttribute('normal', new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
     g.setAttribute('uv', new Float32BufferAttribute([uv(a, bottom), uv(b, bottom), uv(b, top), uv(a, top)].flat(), 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    return g;
+    return plainCloth(g);
   }, [x, width, top, bottom, hole.u0, hole.u1, hole.v0, hole.v1]);
   return <mesh geometry={geometry} material={material} renderOrder={3} />;
 }

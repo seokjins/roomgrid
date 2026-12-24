@@ -115,9 +115,15 @@ function Desk({ w, d, h, tint, curtain }: SizeProps & { curtain: Sides }) {
       {[-1, 1].map((s) => (
         <group key={s} position={[s * lx, 0, 0]}>
           {[-1, 1].map((z) => (
-            <RBox key={z} args={[0.028, legH, 0.028]} radius={0.006} position={[0, legH / 2, z * lz]} material={frame} />
+            <RBox key={z} args={[0.028, legH - 0.006, 0.028]} radius={0.006} position={[0, legH / 2 + 0.003, z * lz]} material={frame} />
           ))}
-          <RBox args={[0.03, 0.022, d - 0.08]} radius={0.008} position={[0, 0.011, 0]} material={frame} />
+          <RBox args={[0.03, 0.022, d - 0.08]} radius={0.008} position={[0, 0.016, 0]} material={frame} />
+          {/* 바닥에 닿는 고무 글라이드 */}
+          {[-1, 1].map((z) => (
+            <mesh key={`g${z}`} position={[0, 0.003, z * (d / 2 - 0.075)]} material={plasticMat('#22262b', 0.85)} castShadow>
+              <cylinderGeometry args={[0.013, 0.015, 0.006, 16]} />
+            </mesh>
+          ))}
           <RBox args={[0.028, 0.03, d - 0.1]} radius={0.006} position={[0, h - topT - 0.016, 0]} material={frame} />
         </group>
       ))}
@@ -217,13 +223,15 @@ function Chair({ w, d, h, tint }: SizeProps) {
   const base = metalMat('#33383f');
   const reach = Math.min(w, d) / 2 - 0.015;
   // 의자가 커져도 좌판·등받이는 사람 체형 크기(폭 56·깊이 52cm)를 넘지 않고, 다리(5발)만 넓어짐
-  const seatW = Math.min(w * 0.96, 0.56);
+  // 팔걸이가 양옆에 서므로 좌판은 그만큼 좁게
+  const seatW = Math.min(w * 0.84, 0.5);
   const seatD = Math.min(d * 0.92, 0.52);
+  const armX = seatW / 2 + 0.024;
   // 좌판 높이는 전체 높이에 비례하되 40~50cm 사이
   const seatY = Math.min(0.5, Math.max(0.4, h * 0.52));
   const backBottom = seatY + 0.09;
   const backH = Math.max(0.25, h - backBottom);
-  const backW = Math.min(w * 0.9, 0.54);
+  const backW = Math.min(w * 0.84, 0.5);
   const backZ = seatD / 2 - 0.032;
   const cylTop = seatY - 0.05;
   const cushion = useCurvedPanel(backW, backH, 0.045, 0.05, 0.018);
@@ -238,13 +246,22 @@ function Chair({ w, d, h, tint }: SizeProps) {
         const cz = Math.cos(a);
         return (
           <group key={i}>
-            <RBox args={[0.034, 0.024, reach]} radius={0.01} position={[cx * reach * 0.5, 0.062, cz * reach * 0.5]} rotation={[0, a, 0]} material={base} />
-            <mesh position={[cx * (reach - 0.02), 0.022, cz * (reach - 0.02)]} rotation={[0, a, Math.PI / 2]} material={plasticMat('#111827', 0.45)} castShadow>
-              <cylinderGeometry args={[0.022, 0.022, 0.022, 16]} />
-            </mesh>
-            <mesh position={[cx * (reach - 0.02), 0.046, cz * (reach - 0.02)]} material={plasticMat('#1f2937')} castShadow>
-              <boxGeometry args={[0.018, 0.022, 0.03]} />
-            </mesh>
+            {/* 허브에서 바퀴 쪽으로 살짝 내려가는 다리 */}
+            <group rotation={[0, a, 0]}>
+              <RBox args={[0.034, 0.024, reach]} radius={0.01} position={[0, 0.068, reach * 0.5]} rotation={[0.05, 0, 0]} material={base} />
+            </group>
+            {/* 두 바퀴 캐스터: 저마다 조금씩 다른 쪽을 봄 */}
+            <group position={[cx * (reach - 0.026), 0, cz * (reach - 0.026)]} rotation={[0, a + (i % 2 ? 0.7 : -0.5), 0]}>
+              {[-1, 1].map((s) => (
+                <mesh key={s} position={[s * 0.0095, 0.024, 0]} rotation={[0, 0, Math.PI / 2]} material={plasticMat('#15181d', 0.5)} castShadow>
+                  <cylinderGeometry args={[0.024, 0.024, 0.011, 20]} />
+                </mesh>
+              ))}
+              <RBox args={[0.007, 0.03, 0.03]} radius={0.003} position={[0, 0.033, 0]} material={plasticMat('#2b3038', 0.6)} />
+              <mesh position={[0, 0.053, 0]} material={metalMat('#d0d3d8')}>
+                <cylinderGeometry args={[0.0055, 0.0055, 0.016, 10]} />
+              </mesh>
+            </group>
           </group>
         );
       })}
@@ -261,7 +278,15 @@ function Chair({ w, d, h, tint }: SizeProps) {
       <RBox args={[0.2, 0.03, 0.2]} radius={0.008} position={[0, seatY - 0.06, 0]} material={base} />
       {/* 좌판 */}
       <RBox args={[seatW - 0.03, 0.022, seatD - 0.03]} radius={0.01} position={[0, seatY - 0.034, -0.01]} material={plasticMat(accent, 0.55)} />
-      <SoftBox args={[seatW, 0.07, seatD]} radius={0.032} puff={0.012} position={[0, seatY + 0.002, -0.01]} material={fabricMat(color)} />
+      <SoftBox args={[seatW, 0.07, seatD]} radius={0.032} puff={0.014} wrinkle={0.0015} position={[0, seatY + 0.002, -0.01]} material={fabricMat(color)} />
+      {/* 팔걸이: 좌판 밑에서 뻗은 받침 + 푹신한 패드 */}
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * armX, seatY, 0.02]}>
+          <RBox args={[0.09, 0.014, 0.045]} radius={0.004} position={[-s * 0.036, -0.043, 0]} material={base} />
+          <RBox args={[0.014, 0.215, 0.045]} radius={0.004} position={[0, 0.057, 0]} material={base} />
+          <SoftBox args={[0.046, 0.026, 0.24]} radius={0.012} position={[0, 0.176, -0.01]} material={plasticMat('#2b3038', 0.7)} />
+        </group>
+      ))}
       {/* 등받이 지지대 */}
       <RBox args={[0.05, 0.3, 0.022]} radius={0.008} position={[0, seatY + 0.1, backZ + 0.015]} rotation={[0.12, 0, 0]} material={base} />
       {/* 곡면 등받이: 쿠션 + 뒤쪽 셸 */}
@@ -273,76 +298,56 @@ function Chair({ w, d, h, tint }: SizeProps) {
   );
 }
 
-/* ---------- 옷장 (슬라이딩 도어) ---------- */
+/* ---------- 옷장 ---------- */
+
+/** 문짝 두께 · 문짝 사이 틈 · 걸레받이 높이 (m) */
+const DOOR_T = 0.02;
+const DOOR_GAP = 0.003;
+const PLINTH = 0.07;
+
+/**
+ * 붙박이장처럼 평평한 민무늬 옷장: 문짝을 모두 한 평면에 두고 3mm 틈만 남긴다.
+ * (문짝의 앞뒤 깊이가 다르면, 창살을 스친 햇빛이 문마다 어긋난 사선 띠로 맺힘)
+ */
 function Wardrobe({ w, d, h, tint }: SizeProps) {
   const { color, accent } = FURNITURE_CATALOG.wardrobe;
-  const body = boardMat(tint ?? color, 0.5, true);
-  const trim = boardMat(tint ? toneColor(tint, 0.14) : '#f1ece4', 0.45);
-  const groove = paintMat('#7d776e', 0.8);
-  const rail = metalMat('#b9bcc1');
-  const front = d / 2 - 0.04;
-  // 하단 걸레받이 턱(8cm)은 문보다 6cm 안쪽으로 들어가 발끝이 들어가는 그늘을 만듦
-  const plinth = 0.08;
-  const doorBottom = 0.1;
-  const dh = h - 0.19;
-  // 세로 슬림 손잡이: 문 높이에 비례하되 60~120cm
-  const barH = Math.min(1.2, Math.max(0.6, dh * 0.5));
-  // 폭에 따라 1문(여닫이) / 2문·3문(앞뒤 레일에 번갈아 걸린 슬라이딩) — 문짝 폭은 늘 실제 비율 유지
+  const body = boardMat(tint ?? color, true);
+  const steel = metalMat(accent);
+  const topT = 0.022;
+  const front = d / 2 - DOOR_T - 0.004;
+  // 하단 걸레받이는 문보다 5cm 안쪽으로 들어가 발끝이 들어가는 그늘을 만듦
+  const doorBottom = PLINTH + DOOR_GAP;
+  const dh = h - topT - DOOR_GAP - doorBottom;
+  // 세로 슬림 손잡이: 문 높이에 비례하되 45~90cm
+  const barH = Math.min(0.9, Math.max(0.45, dh * 0.42));
+  // 폭에 따라 1~3문. 문짝 폭은 늘 실제 비율 유지
   const n = wardrobeDoorCount(w * 100);
-  const sliding = n > 1;
-  const dw = sliding ? w / n + 0.006 : w - 0.024;
-  const doors = Array.from({ length: n }, (_, i) => {
-    const x = sliding ? -w / 2 + dw / 2 + (i * (w - dw)) / (n - 1) : 0;
-    const z = sliding ? front + (i % 2 === 0 ? 0.036 : 0.012) : front + 0.012;
-    // 손잡이는 이웃 문과 맞닿는 쪽(1문은 오른쪽)
-    const handle = sliding && i === n - 1 ? -(dw / 2 - 0.05) : dw / 2 - 0.05;
-    return { x, z, handle };
-  });
+  const pitch = w / n;
+  const dw = pitch - DOOR_GAP;
 
   return (
     <>
-      <RBox args={[w - 0.03, plinth, d - 0.09]} radius={0.004} position={[0, plinth / 2, -0.035]} material={paintMat(tint ? toneColor(tint, -0.4) : '#8b857c', 0.8)} />
-      <RBox args={[w, h - plinth - 0.03, d - 0.04]} radius={0.01} position={[0, plinth + (h - plinth - 0.03) / 2, -0.02]} material={body} />
-      {/* 문짝 뒤 어두운 안쪽 면: 문과 문, 문과 몸통 사이 틈새가 그늘로 보임 */}
-      <mesh position={[0, doorBottom + dh / 2, front + 0.0012]} material={gapMat()}>
-        <planeGeometry args={[w - 0.012, dh + 0.012]} />
+      <RBox args={[w - 0.012, PLINTH + 0.004, d - 0.075]} radius={0.003} position={[0, PLINTH / 2, -0.0315]} material={paintMat(tint ? toneColor(tint, -0.4) : '#8b857c', 0.8)} />
+      <RBox args={[w, h - PLINTH - topT, d / 2 + front]} radius={0.003} position={[0, PLINTH + (h - PLINTH - topT) / 2, (front - d / 2) / 2]} material={body} />
+      <RBox args={[w, topT, d]} radius={0.004} position={[0, h - topT / 2, 0]} material={body} />
+      {/* 문 앞면에서 5mm 뒤의 어두운 면: 문과 문, 문과 상판 사이 틈새가 비스듬히 봐도 끊기지 않는 가는 그늘로 보임 */}
+      <mesh position={[0, doorBottom + dh / 2, d / 2 - 0.005]} material={paintMat(toneColor(tint ?? color, -0.62), 0.95)}>
+        <planeGeometry args={[w - 0.008, dh + DOOR_GAP * 2]} />
       </mesh>
-      {/* 상단 몰딩 */}
-      <RBox args={[w + 0.03, 0.04, d + 0.005]} radius={0.01} position={[0, h - 0.02, 0]} material={trim} />
-      <RBox args={[w + 0.012, 0.016, d - 0.012]} radius={0.005} position={[0, h - 0.048, -0.004]} material={trim} />
-      {/* 위·아래 슬라이딩 레일 (두 줄 홈) — 여닫이 1문에는 없음 */}
-      {sliding && [doorBottom - 0.012, doorBottom + dh + 0.012].map((y) => (
-        <group key={y}>
-          <RBox args={[w - 0.016, 0.02, 0.058]} radius={0.004} position={[0, y, front + 0.026]} material={rail} />
-          {[0.012, 0.036].map((dz) => (
-            <mesh key={dz} position={[0, y + (y < 0.5 ? 0.0101 : -0.0101), front + dz]} material={groove}>
-              <boxGeometry args={[w - 0.03, 0.001, 0.004]} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-      {doors.map((door, i) => (
-        <group key={i} position={[door.x, doorBottom + dh / 2, door.z]}>
-          <RBox args={[dw, dh, 0.02]} radius={0.004} material={body} />
-          {/* 앞 레일 문이 뒤 레일 문에 드리우는 틈새 음영 */}
-          {sliding &&
-            i % 2 === 1 &&
-            [-1, 1]
-              .filter((sx) => (sx < 0 ? i > 0 : i < n - 1))
-              .map((sx) => (
-                <mesh key={sx} position={[sx * (dw / 2 - 0.009), 0, 0.0103]} material={gapMat()}>
-                  <planeGeometry args={[0.012, dh]} />
-                </mesh>
-              ))}
-          {/* 세로 슬림 손잡이 바 + 고정 다리 */}
-          <RBox args={[0.012, barH, 0.012]} radius={0.004} position={[door.handle, 0, 0.03]} material={metalMat(accent)} />
-          {[-1, 1].map((sy) => (
-            <mesh key={sy} position={[door.handle, sy * (barH / 2 - 0.05), 0.017]} rotation={[Math.PI / 2, 0, 0]} material={metalMat(accent)}>
-              <cylinderGeometry args={[0.004, 0.004, 0.018, 10]} />
-            </mesh>
-          ))}
-        </group>
-      ))}
+      {Array.from({ length: n }, (_, i) => {
+        // 손잡이는 이웃 문과 맞닿는 쪽 (1문은 오른쪽)
+        const handle = (i === n - 1 && n > 1 ? -1 : 1) * (dw / 2 - 0.045);
+        return (
+          <group key={i} position={[-w / 2 + pitch * (i + 0.5), doorBottom + dh / 2, front + 0.004 + DOOR_T / 2]}>
+            <RBox args={[dw, dh, DOOR_T]} radius={0.003} material={body} />
+            {/* 모서리를 깎은 납작한 금속 바 + 고정 다리. 장 깊이를 넘지 않는 만큼만 나옴 */}
+            <RBox args={[0.014, barH, 0.009]} radius={0.003} position={[handle, 0, DOOR_T / 2 + 0.02]} material={steel} />
+            {[-1, 1].map((sy) => (
+              <RBox key={sy} args={[0.009, 0.014, 0.02]} radius={0.002} position={[handle, sy * (barH / 2 - 0.04), DOOR_T / 2 + 0.008]} material={steel} />
+            ))}
+          </group>
+        );
+      })}
     </>
   );
 }

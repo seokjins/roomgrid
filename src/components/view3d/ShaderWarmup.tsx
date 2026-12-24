@@ -1,12 +1,26 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
-import { Mesh, PlaneGeometry } from 'three';
+import { BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, type Object3D, type WebGLRenderer } from 'three';
 import { loadPostEffects } from './PostStage';
 import { compileForEffects, whenReady } from './warm';
-import { sheerMaterial } from './WindowTreatment3D';
+import { plainCloth, sheerMaterial } from './WindowTreatment3D';
 
 /** 이 시간이 지나도 준비가 안 되면 기다리지 않고 그리기 시작 (ms) */
 const MAX_WAIT = 20_000;
+
+/** 긴 변이 이보다 큰 텍스처 (px): 지금은 노트북·모니터 화면 */
+const LARGE = 600;
+
+/**
+ * 큰 텍스처를 셰이더 준비 전에 미리 올림.
+ * 첫 화면을 그리는 도중에 올리면 브라우저가 전송 버퍼를 늘리려고 GPU 에 밀린 일을 모두 기다려 0.5초 가까이 멈춘다.
+ */
+function uploadLarge(gl: WebGLRenderer, scene: Object3D) {
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial)) return;
+    for (const t of [o.material.map, o.material.emissiveMap]) if (t && t.image?.width > LARGE) gl.initTexture(t);
+  });
+}
 
 /**
  * 첫 화면과 화질 전환 때 필요한 셰이더를 그래픽 드라이버의 백그라운드 스레드에서 미리 컴파일한다.
@@ -19,6 +33,7 @@ export function ShaderWarmup<K extends string>({ variant, onReady }: { variant: 
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
+    uploadLarge(gl, scene);
     gl.compile(scene, camera);
     return whenReady(gl, MAX_WAIT, () => onReady(variant));
   }, [gl, scene, camera, variant, onReady]);
@@ -40,10 +55,10 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
-    let sheer: Mesh<PlaneGeometry, ReturnType<typeof sheerMaterial>> | null = null;
+    let sheer: Mesh<BufferGeometry, ReturnType<typeof sheerMaterial>> | null = null;
     const timer = window.setTimeout(() => {
       // 재질을 해제하면 셰이더도 버려지므로 화면이 닫힐 때까지 갖고 있음
-      sheer = new Mesh(new PlaneGeometry(0.01, 0.01), sheerMaterial('chiffon'));
+      sheer = new Mesh(plainCloth(new PlaneGeometry(0.01, 0.01)), sheerMaterial('chiffon'));
       gl.compile(sheer, camera, scene);
       if (!effects) return;
       compileForEffects(gl, sheer, camera, scene);

@@ -109,18 +109,28 @@ export function roundedBoxGeometry(w: number, h: number, d: number, r: number): 
  * 실제 치수(m)로 정점을 다시 계산하므로 크기를 바꿔도 모서리 반지름·주름 크기가 늘어나지 않는다.
  */
 
-interface SoftShape {
-  /** 모서리 반지름 (m) */
-  radius: number;
-  /** 윗면 가운데가 볼록하게 솟는 높이 (m) */
+/** 윗면의 볼록함과 주름 */
+interface Swell {
+  /** 가운데가 볼록하게 솟는 높이 (m) */
   puff?: number;
   /** 구김 깊이 (m) */
   wrinkle?: number;
+  /** 솜이 든 이불의 큰 주름 깊이 (m): 둥글게 부푼 결 사이로 좁은 골이 비스듬히 흐름 */
+  billow?: number;
+  seed?: number;
+}
+
+interface SoftShape extends Swell {
+  /** 모서리 반지름 (m) */
+  radius: number;
   /** 아래로 늘어진 천자락이 물결치는 폭 (m) */
   drape?: number;
   /** 베개: 가장자리로 갈수록 얇아지고 네 귀가 뾰족하게 */
   pillow?: boolean;
-  seed?: number;
+  /** 정점 간격 (m). 주름이 큰 천은 촘촘하게 */
+  cell?: number;
+  /** 아래에 깔린 천: 그 주름을 그대로 타고 덮임. w·h·d = 아래 천의 크기, dz = 아래 천 중심까지의 거리, lift = 윗면이 그보다 높은 만큼 (m) */
+  over?: Swell & { w: number; h: number; d: number; dz: number; lift: number };
 }
 
 const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
@@ -131,9 +141,22 @@ const crowd = (t: number) => Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.75)
 const crease = (x: number, z: number, s: number) =>
   0.5 * Math.sin(x * 9 + 2.2 * Math.sin(z * 3.1 + s)) + 0.33 * Math.sin(z * 6.4 + 1.8 * Math.sin(x * 4.3 + s * 1.7)) + 0.17 * Math.sin((x * 0.8 + z) * 15 + s * 2.3);
 
+/** 솜이불 주름 (0 = 골, 1 = 부푼 자리): 결이 조금씩 휘는 두 방향의 둥근 이랑 */
+const billows = (x: number, z: number, s: number) => {
+  const warp = 0.2 * Math.sin(z * 5.2 + s) + 0.11 * Math.sin(x * 7.4 - z * 3.3 + s * 2.1);
+  const a = Math.abs(Math.sin((x * 0.86 + z * 0.42 + warp) * 7.6 + s)) ** 0.7;
+  const b = Math.abs(Math.sin((z * 0.92 - x * 0.5 + warp * 1.4) * 5.9 + s * 1.9)) ** 0.75;
+  return 0.58 * a + 0.42 * b;
+};
+
+/** 윗면 한 점이 솟는 높이 (m) */
+const swell = (x: number, z: number, hw: number, hd: number, { puff = 0, wrinkle = 0, billow = 0, seed = 0 }: Swell) =>
+  puff * Math.max(0, 1 - (x / hw) ** 2) * Math.max(0, 1 - (z / hd) ** 2) + wrinkle * crease(x, z, seed) + billow * (billows(x, z, seed) - 0.5);
+
 export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape): BufferGeometry {
-  const { radius, puff = 0, wrinkle = 0, drape = 0, pillow = false, seed = 0 } = shape;
-  const seg = (len: number) => Math.max(8, Math.min(36, Math.round(len / 0.05)));
+  const { radius, wrinkle = 0, drape = 0, pillow = false, seed = 0, cell = 0.05, over } = shape;
+  const most = cell < 0.05 ? 64 : 36;
+  const seg = (len: number) => Math.max(8, Math.min(most, Math.round(len / cell)));
   const nx = seg(w);
   const ny = Math.max(6, Math.min(12, Math.round(h / 0.025)));
   const nz = seg(d);
@@ -192,10 +215,12 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
       y += Math.sign(ty) * wrinkle * crease(x * 1.6, z * 1.6, seed) * (1 - Math.abs(ux * uz));
     } else {
       const top = Math.max(0, oy);
-      y += top * (puff * (1 - ux * ux) * (1 - uz * uz) + wrinkle * crease(x, z, seed));
-      // 옆면: 아래로 갈수록 바깥으로 잔잔하게 물결
-      const hang = (1 - y / hh) / 2;
-      const wave = drape * hang * (0.6 + 0.4 * Math.sin(seed + (x + z) * 7)) * Math.sin((x * oz + z * ox) * 26 + seed);
+      y += top * swell(x, z, hw, hd, shape);
+      if (over) y += top * swell(x, z + over.dz, over.w / 2, over.d / 2, over);
+      // 옆면: 아래로 갈수록 바깥으로 잔잔하게 물결 (안쪽의 침대 프레임을 파고들지 않도록 바깥쪽으로 치우침)
+      const hang = over ? Math.max(0, hh - y - over.lift) / over.h : (1 - y / hh) / 2;
+      const [s, along] = over ? [over.seed ?? 0, z + over.dz] : [seed, z];
+      const wave = drape * hang * (0.6 + 0.4 * Math.sin(s + (x + along) * 7)) * (0.3 + 0.7 * Math.sin((x * oz + along * ox) * 26 + s));
       x += ox * wave;
       z += oz * wave;
     }
@@ -230,10 +255,11 @@ interface SoftBoxProps extends SoftShape {
 }
 
 /** 둥근 모서리 + 볼륨·구김이 있는 상자 */
-export function SoftBox({ args: [w, h, d], material, position, rotation, radius, puff, wrinkle, drape, pillow, seed }: SoftBoxProps) {
+export function SoftBox({ args: [w, h, d], material, position, rotation, radius, puff, wrinkle, billow, drape, pillow, seed, cell, over }: SoftBoxProps) {
+  const under = over && JSON.stringify(over);
   const geo = useMemo(
-    () => softBoxGeometry(w, h, d, { radius, puff, wrinkle, drape, pillow, seed }),
-    [w, h, d, radius, puff, wrinkle, drape, pillow, seed],
+    () => softBoxGeometry(w, h, d, { radius, puff, wrinkle, billow, drape, pillow, seed, cell, over: under ? (JSON.parse(under) as SoftShape['over']) : undefined }),
+    [w, h, d, radius, puff, wrinkle, billow, drape, pillow, seed, cell, under],
   );
   useEffect(() => () => geo.dispose(), [geo]);
   return <mesh geometry={geo} material={material} position={position} rotation={rotation} castShadow receiveShadow />;

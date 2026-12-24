@@ -33,6 +33,7 @@ import { SceneLighting } from './SceneLighting';
 import { IdleWarmup, ShaderWarmup } from './ShaderWarmup';
 import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
+import { WallFixtures } from './WallFixtures';
 import { WallFrames3D } from './WallFrames3D';
 
 /** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
@@ -198,7 +199,7 @@ export function Scene3D() {
     const box = frame.current;
     if (!box || saving) return;
     setSaving(true);
-    await saveInteriorPhoto(box.clientWidth / Math.max(1, box.clientHeight));
+    await saveInteriorPhoto({ width: box.clientWidth, height: box.clientHeight });
     setSaving(false);
   };
 
@@ -257,6 +258,7 @@ export function Scene3D() {
                 showGuides={!sheetBusy && !showroom}
               />
               <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
+              <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
               {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
               {!showroom && <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />}
               {furniture.map((f) => (
