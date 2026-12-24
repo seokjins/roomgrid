@@ -435,66 +435,6 @@ export function drawRugPattern(wCm: number, hCm: number, round: boolean): HTMLCa
   return canvas;
 }
 
-/** 미니멀 포스터 아트 (기하 도형) */
-function drawPoster(ctx: CanvasRenderingContext2D, w: number, h: number, variant: number) {
-  const palettes = [
-    ['#f3ede3', '#d9825b', '#2f4858', '#e3b55c'],
-    ['#eef0eb', '#7a8b6f', '#c9a27a', '#36454f'],
-    ['#f6efe6', '#b5654a', '#e8c39e', '#3d405b'],
-  ];
-  const [bg, a, b, c] = palettes[variant % palettes.length];
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-  if (variant % 3 === 0) {
-    // 해와 언덕
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.arc(w * 0.62, h * 0.36, w * 0.18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = a;
-    ctx.beginPath();
-    ctx.ellipse(w * 0.3, h * 0.82, w * 0.55, h * 0.3, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = b;
-    ctx.beginPath();
-    ctx.ellipse(w * 0.85, h * 0.9, w * 0.5, h * 0.25, 0, Math.PI, 0);
-    ctx.fill();
-  } else if (variant % 3 === 1) {
-    // 아치
-    ctx.fillStyle = a;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.2, h * 0.85);
-    ctx.lineTo(w * 0.2, h * 0.45);
-    ctx.arc(w * 0.5, h * 0.45, w * 0.3, Math.PI, 0);
-    ctx.lineTo(w * 0.8, h * 0.85);
-    ctx.fill();
-    ctx.fillStyle = b;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.45, w * 0.13, Math.PI, 0);
-    ctx.lineTo(w * 0.63, h * 0.85);
-    ctx.lineTo(w * 0.37, h * 0.85);
-    ctx.fill();
-    ctx.fillStyle = c;
-    ctx.fillRect(w * 0.12, h * 0.85, w * 0.76, h * 0.012);
-  } else {
-    // 겹친 원
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = a;
-    ctx.beginPath();
-    ctx.arc(w * 0.42, h * 0.42, w * 0.24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = b;
-    ctx.beginPath();
-    ctx.arc(w * 0.58, h * 0.58, w * 0.24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = c;
-    ctx.fillRect(w * 0.18, h * 0.86, w * 0.3, h * 0.01);
-  }
-  const rand = rng(variant + 5);
-  speckle(ctx, w, h, rand, 2500, ['#000000', '#ffffff'], [0.02, 0.05]);
-}
-
 /** 모서리가 둥근 사각형 경로 */
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -695,9 +635,6 @@ export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], draw
 export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);
 export const softSpotTexture = () => makeSpec('soft-spot', [64, 64], [1, 1], drawSoftSpot);
 export const paneGlowTexture = () => makeSpec('pane-glow', [64, 64], [1, 1], drawPaneGlow);
-export const posterTexture = (variant: number) =>
-  makeSpec(`poster-${variant % 3}`, [240, 300], [1, 1], (c, w, h) => drawPoster(c, w, h, variant));
-
 /** 러그 크기(cm)에 맞춰 테두리 두께가 일정하도록 캔버스 비율을 맞춤 */
 export function rugTexture(wCm: number, hCm: number, base: string, band: string): TextureSpec {
   const pxPerCm = Math.min(3, SIZE / Math.max(wCm, hCm));

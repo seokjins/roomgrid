@@ -306,7 +306,7 @@ export function Scene3D() {
               />
               <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
               {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
-              {!showroom && <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />}
+              {!showroom && <Decor room={room} furniture={furniture} interior={interior} />}
               <group ref={items}>
                 <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
                 {furniture.map((f) => (

@@ -1,6 +1,5 @@
 import { isFloorDecor } from '../data/furnitureCatalog';
 import type { DoorOpening, Furniture, Opening, Room, Wall, WallFrame } from '../types/layout';
-import { pickFrameSpots, pickPlantSpot } from './decor';
 import { footprint, hingeAtStart } from './geometry';
 import { treatmentOf, wallLength } from './openings';
 
@@ -66,14 +65,7 @@ function obstacles(room: Room, openings: Opening[], furniture: Furniture[], fram
       if (gap <= 30) out.push({ wall, from, to, low: seeThrough(f) ? f.h - 8 : 0, high: f.h });
     }
   }
-  if (frames.length) for (const f of frames) out.push({ wall: f.wall, from: f.offset - 3, to: f.offset + f.width + 3, low: f.mountHeight - 3, high: f.mountHeight + f.height + 3 });
-  else for (const f of pickFrameSpots(room, openings, furniture)) out.push({ wall: f.wall, from: f.offset - f.width / 2 - 3, to: f.offset + f.width / 2 + 3, low: 155 - f.height / 2 - 3, high: 155 + f.height / 2 + 3 });
-  // 자동으로 놓이는 창가 화분 뒤
-  const plant = pickPlantSpot(room, openings, furniture);
-  if (plant) for (const wall of BACK) {
-    const { gap, from, to } = against({ ...plant, w: 34, d: 34, rotation: 0 }, wall, room);
-    if (gap <= 30) out.push({ wall, from, to, low: 0, high: 70 });
-  }
+  for (const f of frames) out.push({ wall: f.wall, from: f.offset - 3, to: f.offset + f.width + 3, low: f.mountHeight - 3, high: f.mountHeight + f.height + 3 });
   return out;
 }
 

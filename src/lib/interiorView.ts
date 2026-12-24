@@ -1,6 +1,5 @@
 import type { Furniture, Opening, Rect, Room, Wall, WindowOpening } from '../types/layout';
 import { isFloorDecor } from '../data/furnitureCatalog';
-import { pickPlantSpot } from './decor';
 import { footprint, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 import { mainWindow } from './sun';
@@ -179,7 +178,7 @@ interface Scenery {
   area: Walkable;
   /** 시야를 막는 가구의 실제 자리 (m) */
   screens: Rect[];
-  /** 렌즈 앞을 막으면 안 되는 것: 키 큰 가구와 화분 */
+  /** 렌즈 앞을 막으면 안 되는 키 큰 가구 */
   near: Rect[];
   windows: { wall: Wall; from: Spot; to: Spot }[];
   /** 화면 가로로 보이는 각도의 절반 */
@@ -190,8 +189,6 @@ interface Scenery {
 const SCREEN = 115;
 /** 렌즈 바로 앞: 이 거리 안에 키 큰(TALL) 가구가 화면에 걸리는 자리는 피함 (m) */
 const LENS_CLEAR = 1.2;
-/** 창가 화분이 화면 앞을 덮지 않게 볼 때의 크기 (m) */
-const PLANT = 0.5;
 /**
  * 모서리 구도의 내려다보는 각도 (도). 이만큼은 카메라를 거의 기울이지 않고 렌즈만 내려(insideCamera)
  * 벽 모서리는 곧게 선 채로, 마루와 가구 다리까지 화면에 들어온다.
@@ -202,7 +199,6 @@ const RAYS = 25;
 
 function sceneryOf(room: Room, openings: Opening[], furniture: Furniture[], aspect: number, fov: number): Scenery {
   const [w, d] = [room.width / 200, room.depth / 200];
-  const plant = pickPlantSpot(room, openings, furniture);
   const box = (f: Furniture): Rect => {
     const r = footprint(f);
     return { x: r.x / 100 - w, y: r.y / 100 - d, w: r.w / 100, h: r.h / 100 };
@@ -213,10 +209,7 @@ function sceneryOf(room: Room, openings: Opening[], furniture: Furniture[], aspe
     screens: furniture
       .filter((f) => f.h >= SCREEN && !isFloorDecor(f.type))
       .map(box),
-    near: [
-      ...furniture.filter((f) => f.h >= TALL && !isFloorDecor(f.type)).map(box),
-      ...(plant ? [{ x: plant.x / 100 - w - PLANT / 2, y: plant.y / 100 - d - PLANT / 2, w: PLANT, h: PLANT }] : []),
-    ],
+    near: furniture.filter((f) => f.h >= TALL && !isFloorDecor(f.type)).map(box),
     windows: openings
       .filter((o): o is WindowOpening => o.kind === 'window')
       .map((o) => ({ wall: o.wall, from: offWall(o.wall, o.offset, 0, room), to: offWall(o.wall, o.offset + o.width, 0, room) })),
@@ -252,7 +245,7 @@ function rate(s: Scenery, at: Spot, yaw: number): number {
     }
     score += Math.min(far, 5);
     if (far < wall - 0.35) covered++;
-    // 화면 안에서 렌즈 바로 앞에 걸리는 키 큰 가구·화분: 가까울수록 크게 깎음
+    // 화면 안에서 렌즈 바로 앞에 걸리는 키 큰 가구: 가까울수록 크게 깎음
     let lens = LENS_CLEAR;
     for (const r of s.near) {
       const [near, exit] = hit(at, dx, dz, r.x, r.y, r.x + r.w, r.y + r.h);

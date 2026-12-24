@@ -1,14 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { MeshStandardMaterial } from 'three';
 import { getFloor } from '../../data/interiorCatalog';
-import { pickFrameSpots, pickPlantSpot, pickRugRect, type FrameSpot } from '../../lib/decor';
-import { createPbrMaps, createTexture, disposePbrMaps, rugTexture, rugWeaveTexture, seedOf } from '../../lib/textures';
-import type { Furniture, InteriorSettings, Opening, Room } from '../../types/layout';
-import { M, toWorld, wallTransform } from './coords';
-import { paintMat, posterMat, woodMat } from './materials';
-import { Merged } from './Merged';
-import { DecorLayer, RBox, WallSide } from './parts';
-import { Plant } from './Plant';
+import { pickRugRect } from '../../lib/decor';
+import { createPbrMaps, createTexture, disposePbrMaps, rugTexture, rugWeaveTexture } from '../../lib/textures';
+import type { Furniture, InteriorSettings, Room } from '../../types/layout';
+import { M, toWorld } from './coords';
+import { paintMat } from './materials';
+import { DecorLayer, RBox } from './parts';
 
 /** 책상 아래에 깔리는 패브릭 러그 */
 function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: number }; room: Room }) {
@@ -40,59 +38,15 @@ function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: numbe
   );
 }
 
-/** 벽에 거는 미니멀 액자 (원목/블랙 프레임 + 매트 + 포스터) */
-function WallFrame({ spot, room }: { spot: FrameSpot; room: Room }) {
-  const t = wallTransform(spot.wall, room);
-  const u = t.flip ? t.length - spot.offset : spot.offset;
-  const fw = M(spot.width);
-  const fh = M(spot.height);
-  const frameMat = spot.variant === 1 ? paintMat('#1f1d1b', 0.5) : woodMat('#a27b52', true);
-  return (
-    <WallSide position={t.position} rotationY={t.rotationY}>
-      <DecorLayer>
-        <group position={[M(u), 1.55, 0]}>
-          <RBox args={[fw, fh, 0.025]} radius={0.004} position={[0, 0, 0.0125]} material={frameMat} />
-          <mesh position={[0, 0, 0.0255]} material={paintMat('#faf8f4', 0.8)} receiveShadow>
-            <planeGeometry args={[fw - 0.036, fh - 0.036]} />
-          </mesh>
-          <mesh position={[0, 0, 0.026]} material={posterMat(spot.variant)} receiveShadow>
-            <planeGeometry args={[fw - 0.11, fh - 0.11]} />
-          </mesh>
-        </group>
-      </DecorLayer>
-    </WallSide>
-  );
-}
-
 interface Props {
   room: Room;
-  openings: Opening[];
   furniture: Furniture[];
   interior: InteriorSettings;
-  /** 직접 건 액자가 있는지 */
-  hasFrames: boolean;
 }
 
-/** 가구 배치를 피해 자동으로 놓이는 러그·화분·액자. 같은 종류를 직접 놓으면 자동 소품은 치움 */
-export function Decor({ room, openings, furniture, interior, hasFrames }: Props) {
+/** 침대가 없는 방의 책상 아래에 자동으로 깔리는 러그. 액자와 화분은 직접 놓은 것만 보임 */
+export function Decor({ room, furniture, interior }: Props) {
   const rug = useMemo(() => pickRugRect(room, furniture), [room, furniture]);
-  const plant = useMemo(() => pickPlantSpot(room, openings, furniture), [room, openings, furniture]);
-  const frames = useMemo(() => pickFrameSpots(room, openings, furniture), [room, openings, furniture]);
-  const own = (type: Furniture['type']) => furniture.some((f) => f.type === type);
-  const showRug = rug && getFloor(interior.floorId).pattern !== 'carpet' && !own('rug');
-  const plantPos = plant && !own('plant') ? toWorld(plant.x, plant.y, room) : null;
-
-  return (
-    <>
-      {showRug && <Rug key={`${rug.w}x${rug.h}`} rect={rug} room={room} />}
-      {plantPos && (
-        <group position={[plantPos[0], 0, plantPos[1]]} rotation={[0, 0.6, 0]}>
-          <Merged>
-            <Plant seed={seedOf('floor-plant')} scale={1.15} potColor="#d8cfc2" />
-          </Merged>
-        </group>
-      )}
-      {!hasFrames && frames.map((f, i) => <WallFrame key={`${f.wall}-${i}`} spot={f} room={room} />)}
-    </>
-  );
+  if (!rug || getFloor(interior.floorId).pattern === 'carpet' || furniture.some((f) => f.type === 'rug')) return null;
+  return <Rug key={`${rug.w}x${rug.h}`} rect={rug} room={room} />;
 }

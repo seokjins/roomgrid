@@ -9,7 +9,6 @@ import {
   lacquerTexture,
   mirrorTexture,
   plasterTexture,
-  posterTexture,
   screenTexture,
   veneerTexture,
   type PbrMaps,
@@ -227,13 +226,6 @@ export const paperMaps = () => {
   const { normalMap, roughnessMap } = pbr('fabric', () => createPbrMaps(fabricTexture()));
   return { normalMap, roughnessMap };
 };
-
-/** 액자 속 포스터 아트: 캔버스 천에 인쇄한 듯한 아주 옅은 결 */
-export const posterMat = (variant: number) =>
-  memo(`poster-${variant % 3}`, () => {
-    const map = tex(`poster-${variant % 3}`, () => createTexture(posterTexture(variant)));
-    return new MeshStandardMaterial({ map, ...paperMaps(), normalScale: new Vector2(0.12, 0.12), roughness: 0.8 });
-  });
 
 /** 그림자 전용: 화면에는 안 보이고 햇빛 그림자만 드리움 */
 export const shadowOnlyMat = () =>
