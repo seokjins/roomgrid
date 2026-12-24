@@ -34,7 +34,7 @@ export function useInitialLoad() {
   }, []);
 
   useEffect(() => {
-    if (!request.current) retry(); // StrictMode 이중 실행 방지
+    if (!request.current && !useBootStore.getState().resumed) retry(); // StrictMode 이중 실행 방지
   }, [retry]);
 
   return { retry, skip };

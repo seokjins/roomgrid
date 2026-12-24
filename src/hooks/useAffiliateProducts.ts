@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AFFILIATE_FALLBACK, type AffiliateProduct } from '../data/affiliateCatalog';
+import { AFFILIATE_FALLBACK, completeProducts, type AffiliateProduct } from '../data/affiliateCatalog';
 import { supabase } from '../lib/supabase';
 
 export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
@@ -29,8 +29,9 @@ function fetchProducts(): Promise<readonly AffiliateProduct[]> {
         .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
         .returns<AffiliateProduct[]>();
       if (error) throw error;
-      cache = { at: Date.now(), products: data };
-      return data;
+      const products = completeProducts(data);
+      cache = { at: Date.now(), products };
+      return products;
     } catch {
       return cache?.products ?? AFFILIATE_FALLBACK;
     } finally {

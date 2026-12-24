@@ -14,6 +14,7 @@ import { InstallButton } from './components/layout/InstallButton';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
+import { UpdateNotice } from './components/layout/UpdateNotice';
 import { ViewToggle } from './components/layout/ViewToggle';
 import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
@@ -159,6 +160,7 @@ export default function App() {
       )}
       <DiagnosticsBar />
       <Toast />
+      <UpdateNotice />
       <LoadingScreen />
     </div>
   );

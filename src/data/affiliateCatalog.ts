@@ -131,3 +131,15 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
   single(25, 'flutedPartition', '모루유리 파티션', '폭과 높이, 고정 방식을 확인하세요.', 'jJMUeSR78K'),
   single(26, 'wallFrame', '벽걸이 액자', '액자 바깥 크기와 거는 방식을 확인하세요.', 'jJM6DLfmx2'),
 ];
+
+/** 크기별 상품인데 비교할 규격이 빠진 행 (크기별 링크를 넣기 전의 자료) */
+const SIZED = new Set(AFFILIATE_FALLBACK.filter((p) => p.target_width_cm != null).map((p) => p.category_key));
+const usable = (p: AffiliateProduct) => !SIZED.has(p.category_key) || [p.target_width_cm, p.target_depth_cm, p.target_height_cm].every((v) => typeof v === 'number');
+const slot = (p: AffiliateProduct) => `${p.category_key}/${p.variant_key}`;
+
+/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 49개가 온전하면 받은 그대로 */
+export function completeProducts(rows: readonly AffiliateProduct[]): readonly AffiliateProduct[] {
+  const good = rows.filter(usable);
+  const have = new Set(good.map(slot));
+  return [...good, ...AFFILIATE_FALLBACK.filter((p) => !have.has(slot(p)))];
+}

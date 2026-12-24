@@ -6,8 +6,10 @@ interface BootState {
   data: 'none' | 'loading' | 'failed' | 'done';
   /** 3D 화면: 기다리는 중 · Canvas 가 붙음 · 텍스처와 셰이더까지 준비돼 그릴 수 있음 */
   scene: 'waiting' | 'mounted' | 'ready';
+  /** 새 버전으로 다시 열면서 쓰던 배치를 이어 받음: 주소의 ?id= 배치를 다시 받지 않음 */
+  resumed: boolean;
   /** 로딩 화면이 걷혔는지 */
   finished: boolean;
 }
 
-export const useBootStore = create<BootState>()(() => ({ data: 'none', scene: 'waiting', finished: false }));
+export const useBootStore = create<BootState>()(() => ({ data: 'none', scene: 'waiting', resumed: false, finished: false }));
