@@ -100,7 +100,21 @@ const ICONS = {
       <circle cx="10" cy="11" r="2.9" />
     </>,
   ),
+  render: icon(<path d="M8.5 3.5 10 8l4.5 1.5L10 11l-1.5 4.5L7 11 2.5 9.5 7 8zM15 13.5v3.5M13.3 15.2h3.5M15.5 3v2.6M14.2 4.3h2.6" />),
 };
+
+/** 사진으로 남기는 버튼 두 개의 공통 모양 */
+const SHOT =
+  'touch-target flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[11px] font-semibold text-white shadow-sm transition disabled:opacity-60 sm:text-xs';
+
+/** 휴대폰처럼 좁으면 짧은 이름만 (패널이 한 줄 더 늘어나 방을 가리지 않게) */
+const ShotLabel = ({ icon, full, short }: { icon: ReactNode; full: string; short: string }) => (
+  <>
+    <span className="shot-full">{icon}</span>
+    <span className="shot-full">{full}</span>
+    <span className="shot-short">{short}</span>
+  </>
+);
 
 interface Props {
   /** 지금 구도. 손으로 시점을 바꿨으면 null */
@@ -108,6 +122,8 @@ interface Props {
   onPreset: (preset: InsidePreset) => void;
   saving: boolean;
   onSave: () => void;
+  /** 고화질 실사 렌더 창 열기 */
+  onRender: () => void;
 }
 
 /** 원탭 구도 4개 */
@@ -135,7 +151,7 @@ export function PresetButtons({ preset, onPreset }: Pick<Props, 'preset' | 'onPr
  * 실내뷰 조작판: 원탭 구도 4개와 사진 저장은 늘 보이고,
  * [조명]·[창문]을 누르면 결과를 보면서 바꿀 수 있게 바로 위에 펼침. 좁은 화면에서는 화각 슬라이더도 접어 둠.
  */
-export function InsidePanel({ preset, onPreset, saving, onSave }: Props) {
+export function InsidePanel({ preset, onPreset, saving, onSave, onRender }: Props) {
   const [tool, setTool] = useState<Tool | null>(null);
   const fov = useUiStore((s) => s.fov);
   const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
@@ -156,7 +172,7 @@ export function InsidePanel({ preset, onPreset, saving, onSave }: Props) {
   );
 
   return (
-    <div className={`inside-panel absolute inset-x-2 bottom-2 mx-auto max-w-lg sm:bottom-3 ${CARD}`}>
+    <div className={`inside-panel absolute inset-x-2 bottom-2 mx-auto max-w-2xl sm:bottom-3 ${CARD}`}>
       <div className="flex flex-col gap-1 p-1">
         {tool && (
           <div id="inside-tool" className="border-b border-slate-200/80 pb-1">
@@ -177,16 +193,16 @@ export function InsidePanel({ preset, onPreset, saving, onSave }: Props) {
         <div className="flex items-center gap-1">
           <FovSlider className="fov-inline" />
           {toggle('fov', `화각 ${fov}°`, `화각 조절 (지금 ${fov}도)`, 'fov-toggle')}
-          {toggle('light', <>{ICONS.light}조명</>, '천장 조명 바꾸기')}
-          {hasWindow && toggle('window', <>{ICONS.window}창문</>, '커튼·블라인드 바꾸기')}
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={saving}
-            className="touch-target ml-auto flex items-center justify-center gap-1 whitespace-nowrap rounded-md bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60 sm:text-xs"
-          >
-            {saving ? '저장 중...' : <>{ICONS.camera}실내 사진 PNG 저장</>}
-          </button>
+          {toggle('light', <><span className="tool-icon">{ICONS.light}</span>조명</>, '천장 조명 바꾸기')}
+          {hasWindow && toggle('window', <><span className="tool-icon">{ICONS.window}</span>창문</>, '커튼·블라인드 바꾸기')}
+          <div className="ml-auto flex gap-1">
+            <button type="button" onClick={onSave} disabled={saving} aria-label={saving ? undefined : '실내 사진 PNG 저장'} className={`${SHOT} bg-indigo-600 hover:bg-indigo-500`}>
+              {saving ? '저장 중...' : <ShotLabel icon={ICONS.camera} full="실내 사진 PNG 저장" short="사진 저장" />}
+            </button>
+            <button type="button" onClick={onRender} disabled={saving} aria-label="고화질 실사 렌더" className={`${SHOT} bg-slate-800 hover:bg-slate-700`}>
+              <ShotLabel icon={ICONS.render} full="고화질 실사 렌더" short="실사 렌더" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

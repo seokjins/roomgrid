@@ -88,11 +88,34 @@ body,
 .inside-panel .fov-inline {
   display: none;
 }
+/* 사진·실사 렌더 버튼: 좁으면 짧은 이름, 넉넉하면 전체 이름과 그림 */
+.inside-panel .shot-full {
+  display: none;
+}
+/* 폭 360px 이하 휴대폰: 다섯 버튼이 한 줄에 들어가게 */
+@container (max-width: 21rem) {
+  .inside-panel .tool-icon {
+    display: none;
+  }
+}
+@container (max-width: 18rem) {
+  .inside-panel button {
+    padding-inline: 0.25rem;
+  }
+}
 @container (min-width: 27rem) {
   .inside-panel .fov-inline {
     display: flex;
   }
   .inside-panel .fov-toggle {
+    display: none;
+  }
+}
+@container (min-width: 35rem) {
+  .inside-panel .shot-full {
+    display: inline;
+  }
+  .inside-panel .shot-short {
     display: none;
   }
 }

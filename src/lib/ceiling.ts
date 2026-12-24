@@ -10,6 +10,14 @@ export const SHADOW_GAP = 0.012;
 /** 커튼박스(간접등 홈)가 벽에서 나온 폭 · 천장 위로 파인 깊이 */
 export const COVE_DEPTH = 0.2;
 export const COVE_RISE = 0.12;
+/** 매입등: 타공 반지름 · 베젤 바깥 반지름 · 디퓨저 반지름 · 들어간 깊이 (m) */
+export const HOLE = 0.048;
+export const BEZEL = 0.058;
+export const LENS = 0.035;
+export const RECESS = 0.034;
+/** 라인등 폭 · 들어간 깊이 (m) */
+export const LINE_W = 0.036;
+export const LINE_RECESS = 0.007;
 
 /**
  * 천장 조명이 켜진 정도 (0 = 꺼짐, 1 = 다 켜짐).

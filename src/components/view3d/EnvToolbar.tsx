@@ -14,6 +14,7 @@ import {
   wallFacing,
 } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
 import type { FurnitureType } from '../../types/layout';
 
 /** 스탠드·데스크 조명이 놓이는 가구 */
@@ -31,6 +32,7 @@ export function EnvToolbar() {
   const hasLamp = useLayoutStore((s) => s.furniture.some((f) => LAMP_HOSTS.includes(f.type)));
   const setFacing = useLayoutStore((s) => s.setFacing);
   const setHour = useLayoutStore((s) => s.setHour);
+  const rendering = useUiStore((s) => s.rendering);
   const [playing, setPlaying] = useState(false);
 
   const sun = computeSun(hour, facing);
@@ -54,6 +56,11 @@ export function EnvToolbar() {
     }, 100);
     return () => clearInterval(timer);
   }, [playing, setHour]);
+
+  // 실사 렌더 창이 열리면 재생을 멈춤
+  useEffect(() => {
+    if (rendering) setPlaying(false);
+  }, [rendering]);
 
   const togglePlay = () => {
     if (!playing && hour >= MAX_HOUR) setHour(MIN_HOUR);

@@ -1,3 +1,4 @@
+import type { PerspectiveCamera, Scene } from 'three';
 import type { ShotKind } from './viewPoses';
 
 /** 3D 캔버스 밖(상단 바 버튼)에서 3D 시점 캡처를 요청하기 위한 연결 고리 */
@@ -20,6 +21,22 @@ export function registerViewCapturer(fn: ViewCapturer | null) {
 
 export function getViewCapturer(): ViewCapturer | null {
   return capturer;
+}
+
+/** 지금 화면에 떠 있는 3D 장면과 카메라 (실사 렌더가 그대로 얼려 가져감) */
+export interface LiveView {
+  scene: Scene;
+  camera: PerspectiveCamera;
+}
+
+let live: LiveView | null = null;
+
+export function registerLiveView(view: LiveView | null) {
+  live = view;
+}
+
+export function getLiveView(): LiveView | null {
+  return live;
 }
 
 /** n 프레임 대기 (렌더 루프·useFrame 이 한 번 이상 돌도록) */

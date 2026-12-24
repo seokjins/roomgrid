@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { AdditiveBlending, BufferGeometry, ClampToEdgeWrapping, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial } from 'three';
 import { computeSun, sunHitsWall } from '../../lib/sun';
 import { createTexture, edgeFadeTexture, paneGlowTexture } from '../../lib/textures';
+import type { TraceTag } from '../../lib/trace/tags';
 import { BLIND_DROP, ROLLER_DROP, curtainBottom, curtainPanels } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Room, WindowOpening } from '../../types/layout';
@@ -145,6 +146,7 @@ export function sheerMaterial(kind: 'chiffon' | 'roller') {
     vertexColors: true,
     transparent: true,
     opacity: kind === 'chiffon' ? 1 : 0.93,
+    userData: { trace: 'cloth' satisfies TraceTag },
   });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');

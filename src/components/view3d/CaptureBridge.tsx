@@ -2,7 +2,7 @@ import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { insidePreset } from '../../lib/interiorView';
-import { nextFrames, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
+import { nextFrames, registerLiveView, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
 import { perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
 import { FOV } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
@@ -150,7 +150,11 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       return results;
     });
 
-    return () => registerViewCapturer(null);
+    registerLiveView({ scene, camera: cam });
+    return () => {
+      registerViewCapturer(null);
+      registerLiveView(null);
+    };
   }, [gl, scene, camera, controls]);
 
   return null;

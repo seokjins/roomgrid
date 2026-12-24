@@ -3,6 +3,7 @@ import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, ToneMap
 import { ToneMappingMode, type EffectComposer as Composer } from 'postprocessing';
 import { useEffect, useMemo, useRef } from 'react';
 import { ACESFilmicToneMapping, Material, Mesh, PlaneGeometry, Scene, Texture, Vector2, WebGLRenderTarget, type ShaderMaterial } from 'three';
+import { GRADE } from '../../lib/grade';
 import { setPipeline, stillFor, useLookStore } from './look';
 import { compileForEffects, whenReady } from './warm';
 
@@ -27,8 +28,6 @@ const SAMPLES = 4;
 const AO = { aoRadius: 0.3, distanceFalloff: 0.13, intensity: 3, color: '#1d140d' } as const;
 /** 조명·창문처럼 흰색보다 밝은(1.0 이상) 곳에만 생기는 아주 옅은 빛 번짐 */
 const GLOW = { luminanceThreshold: 1.12, luminanceSmoothing: 0.2, intensity: 0.26, radius: 0.68 } as const;
-/** 톤매핑 뒤의 미세 색보정: 뿌연 회색을 걷고 흰 벽과 원목 색을 또렷하게 */
-const GRADE = { contrast: 0.07, brightness: 0.012, saturation: 0.07 } as const;
 
 /** 객체가 품고 있는 재질을 모두 찾음 (패스 → 효과 → 안쪽 패스) */
 function findMaterials(value: unknown, out: Set<Material>, seen = new Set<object>(), depth = 0) {

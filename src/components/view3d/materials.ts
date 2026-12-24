@@ -14,6 +14,7 @@ import {
   veneerTexture,
   type PbrMaps,
 } from '../../lib/textures';
+import type { TraceTag } from '../../lib/trace/tags';
 
 /**
  * 가구·소품이 함께 쓰는 재질 캐시.
@@ -135,7 +136,7 @@ export const mirrorMat = () =>
       t.offset.set(0.5, 0.5);
       return t;
     });
-    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness: 0.55, roughness: 0.1 });
+    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness: 0.55, roughness: 0.1, userData: { trace: 'mirror' satisfies TraceTag } });
   });
 
 /** 반광 금속(잠금장치·경첩) */
@@ -191,9 +192,9 @@ export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0
  * 모루유리: 뒤가 뿌옇게 비치는 옅은 청록빛. 골마다 맺히는 세로 반사는 형상(Partitions)이 만듦.
  * 창 바로 앞에 세워도 새하얗게 날아가지 않도록 유리 자체 색은 어둡게, 반사는 약하고 넓게 잡음
  */
-export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#4f5856', 0.22, 0.52, 0.26));
+export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#4f5856', 0.22, 0.52, 0.26, 'fluted'));
 
-const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04) =>
+const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04, trace: TraceTag = 'pane') =>
   new MeshPhysicalMaterial({
     // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음
     color,
@@ -208,6 +209,7 @@ const clearGlass = (color: string, specularIntensity: number, opacity: number, r
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
     depthWrite: false,
+    userData: { trace },
   });
 
 /** 틈새·홈의 짙은 그늘 (문짝 사이, 서랍 틈, 걸레받이 턱) */

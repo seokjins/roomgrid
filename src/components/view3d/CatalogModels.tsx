@@ -5,6 +5,7 @@ import { toneColor } from '../../lib/colors';
 import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, sofaSeats } from '../../lib/furnitureSize';
 import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
+import type { TraceTag } from '../../lib/trace/tags';
 import type { Sides } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { FurnitureType, PlantStyle, Rect } from '../../types/layout';
@@ -776,8 +777,8 @@ function FloorLamp({ w, h, tint }: PieceProps) {
     const emissive = new Color(LAMP_COLOR);
     return {
       map,
-      cloth: new MeshStandardMaterial({ color: FURNITURE_CATALOG.floorLamp.accent, emissive, emissiveMap: map, roughness: 0.95, side: DoubleSide }),
-      bulb: new MeshStandardMaterial({ color: '#fff6e8', emissive }),
+      cloth: new MeshStandardMaterial({ color: FURNITURE_CATALOG.floorLamp.accent, emissive, emissiveMap: map, roughness: 0.95, side: DoubleSide, userData: { trace: 'shade' satisfies TraceTag } }),
+      bulb: new MeshStandardMaterial({ color: '#fff6e8', emissive, userData: { trace: 'bulb' satisfies TraceTag } }),
     };
   }, []);
   useEffect(() => () => Object.values(own).forEach((o) => o.dispose()), [own]);

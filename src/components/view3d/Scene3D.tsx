@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useCloudStore } from '../../store/cloudStore';
@@ -12,6 +12,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore, type Quality } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
+import { RenderFallback } from '../render/RenderFallback';
 import { CaptureBridge } from './CaptureBridge';
 import { ContactShadows } from './ContactShadows';
 import { FLOOR_Y, M } from './coords';
@@ -35,6 +36,9 @@ import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
 import { WallFixtures } from './WallFixtures';
 import { WallFrames3D } from './WallFrames3D';
+
+/** 실사 렌더 창. 추적 엔진까지 함께 무거우므로 버튼을 눌렀을 때만 받음 */
+const loadStudio = () => lazy(() => import('../render/RenderStudio'));
 
 /** 화면 해상도 배율 상한: 휴대폰·태블릿은 고화질이어도 1.5배까지 */
 const MAX_DPR: Record<Quality, { touch: number; desktop: number }> = {
@@ -195,12 +199,25 @@ export function Scene3D() {
     setRoaming(false);
     setShot((s) => ({ preset, nonce: s.nonce + 1 }));
   };
+  // 실사 렌더 창: 열려 있고 장면을 얼린 뒤(frozen)에는 뒤의 실시간 화면을 쉬게 해 그래픽 장치를 넘겨 줌
+  const [studio, setStudio] = useState<{ width: number; height: number; frozen: boolean } | null>(null);
+  const [RenderStudio, setRenderStudio] = useState(loadStudio);
+  const openStudio = () => {
+    const box = frame.current;
+    if (box && !saving) setStudio({ width: box.clientWidth, height: box.clientHeight, frozen: false });
+  };
+  const closeStudio = () => setStudio(null);
   const savePhoto = async () => {
     const box = frame.current;
     if (!box || saving) return;
     setSaving(true);
     await saveInteriorPhoto({ width: box.clientWidth, height: box.clientHeight });
     setSaving(false);
+  };
+  /** 실사 렌더를 쓸 수 없을 때: 창을 닫고 일반 실내 사진으로 */
+  const photoInstead = () => {
+    closeStudio();
+    void savePhoto();
   };
 
   return (
@@ -211,7 +228,7 @@ export function Scene3D() {
       ) : (
         <SafeBoundary key={round} fallback={<BrokenNotice onRetry={retry} />} onError={broke}>
           <Canvas
-            frameloop={sheetBusy || !(hidden || preparing) ? 'always' : 'never'}
+            frameloop={sheetBusy || !(hidden || preparing || studio?.frozen) ? 'always' : 'never'}
             shadows="soft"
             dpr={[1, maxDpr]}
             // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
@@ -332,7 +349,7 @@ export function Scene3D() {
               <PresetButtons preset={roaming ? null : shot.preset} onPreset={pickShot} />
             </div>
           ) : (
-            <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} />
+            <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} />
           )}
         </>
       ) : (
@@ -369,6 +386,29 @@ export function Scene3D() {
       </div>
 
       {showroom && !preparing && !broken && <ShowroomPins key={showroom} board={pins} />}
+
+      {studio && (
+        <SafeBoundary
+          onError={(e) => {
+            console.error(e);
+            // 인터넷이 끊겼거나 그사이 새 버전이 배포되어 파일이 바뀐 경우. 다음에 누르면 처음부터 다시 받음
+            setRenderStudio(loadStudio);
+          }}
+          fallback={
+            <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4">
+              <RenderFallback
+                reason="필요한 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요. 그래도 안 되면 배치를 저장한 뒤 새로고침해 주세요."
+                onPhoto={photoInstead}
+                onClose={closeStudio}
+              />
+            </div>
+          }
+        >
+          <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-sm font-medium text-white" role="status">실사 렌더 준비 중...</div>}>
+            <RenderStudio view={studio} onFrozen={() => setStudio((s) => s && { ...s, frozen: true })} onClose={closeStudio} onPhoto={photoInstead} />
+          </Suspense>
+        </SafeBoundary>
+      )}
 
       {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}
       {sheetBusy && (

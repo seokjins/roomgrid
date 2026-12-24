@@ -29,6 +29,8 @@ interface UiState {
   openShowroom: (id: ShowroomId) => void;
   /** 내 방으로 돌아감. 3D 시점(전체뷰·실내뷰)은 쇼룸을 열기 전으로 */
   closeShowroom: () => void;
+  /** 실사 렌더 창이 열려 있는지: 하루 재생을 멈춰 얼린 장면과 시각이 어긋나지 않게 함 (저장하지 않음) */
+  rendering: boolean;
   setFov: (fov: number) => void;
   /** 가구 팔레트에서 보고 있는 종류 (저장하지 않음) */
   paletteTab: CategoryId | 'all';
@@ -94,6 +96,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
     set({ showroom, inside: false });
   },
   closeShowroom: () => get().showroom && set({ showroom: null, inside: insideBefore }),
+  rendering: false,
   setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
   paletteTab: 'all',
   setPaletteTab: (paletteTab) => set({ paletteTab }),

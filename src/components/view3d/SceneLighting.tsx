@@ -24,6 +24,7 @@ import { floorLampShade } from '../../lib/furnitureSize';
 import { roomLight } from '../../lib/roomLight';
 import { computeSun } from '../../lib/sun';
 import { createTexture, lampShadeTexture } from '../../lib/textures';
+import type { TraceTag } from '../../lib/trace/tags';
 import { curtainOver } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
@@ -79,6 +80,11 @@ function sunFrustum(direction: readonly [number, number, number], W: number, D: 
   };
 }
 
+/** 실사 렌더에 알려 주는 표시: 빛나는 갓 · 전구 · 아래만 비추는 등 */
+const SHADE: { trace: TraceTag } = { trace: 'shade' };
+const BULB: { trace: TraceTag } = { trace: 'bulb' };
+const DOWN: { trace: TraceTag } = { trace: 'down' };
+
 /** 가구 위 로컬 좌표에 붙는 그룹 */
 function OnFurniture({ host, room, local, children }: { host: Furniture; room: Room; local: [number, number, number]; children: ReactNode }) {
   const [x, z] = toWorld(host.x, host.y, room);
@@ -105,11 +111,11 @@ function StandLamp({ on }: { on: boolean }) {
       </mesh>
       <mesh position={[0, 0.29, 0]}>
         <sphereGeometry args={[0.026, 16, 12]} />
-        <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 4 : 0} />
+        <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 4 : 0} userData={BULB} />
       </mesh>
       <mesh position={[0, 0.32, 0]}>
         <cylinderGeometry args={[0.09, 0.115, 0.16, 40, 1, true]} />
-        <meshStandardMaterial color="#f3e9d8" emissive={LAMP_COLOR} emissiveMap={glow} emissiveIntensity={on ? 1.5 : 0} roughness={0.95} side={DoubleSide} />
+        <meshStandardMaterial color="#f3e9d8" emissive={LAMP_COLOR} emissiveMap={glow} emissiveIntensity={on ? 1.5 : 0} roughness={0.95} side={DoubleSide} userData={SHADE} />
       </mesh>
       {/* 갓 위·아래 테두리 */}
       {[
@@ -141,9 +147,9 @@ function DeskLamp({ on }: { on: boolean }) {
         </mesh>
         <mesh position={[0, -0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.058, 28]} />
-          <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 3.2 : 0} />
+          <meshStandardMaterial color="#fff6e8" emissive={LAMP_COLOR} emissiveIntensity={on ? 3.2 : 0} userData={BULB} />
         </mesh>
-        <pointLight position={[0, -0.09, 0]} color={LAMP_COLOR} intensity={on ? 1.5 : 0} distance={3} decay={2} />
+        <pointLight position={[0, -0.09, 0]} color={LAMP_COLOR} intensity={on ? 1.5 : 0} distance={3} decay={2} userData={DOWN} />
       </group>
     </>
   );

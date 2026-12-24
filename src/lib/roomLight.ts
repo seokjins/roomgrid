@@ -17,7 +17,7 @@ const MOON = '#8c9ccb';
 
 /** 실내뷰: 방을 본뜬 반사 환경의 세기 · 창 확산광 배율 */
 const ROOM_PROBE = 0.66;
-const WINDOW_GAIN = 1.5;
+export const WINDOW_GAIN = 1.5;
 
 export interface RoomLight {
   /** 위를 보는 면은 sky, 천장처럼 아래를 보는 면은 ground 색을 받음 */

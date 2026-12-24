@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, Vector2 } from 'three';
-import { COVE_DEPTH, COVE_RISE, SHADOW_GAP, ceilingPlan, coveWalls, type CeilingPlan } from '../../lib/ceiling';
+import { BEZEL, COVE_DEPTH, COVE_RISE, HOLE, LENS, LINE_RECESS, LINE_W, RECESS, SHADOW_GAP, ceilingPlan, coveWalls, type CeilingPlan } from '../../lib/ceiling';
 import { createTexture, edgeFadeTexture, softSpotTexture } from '../../lib/textures';
+import type { TraceTag } from '../../lib/trace/tags';
 import type { Opening, Room, Wall } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, wallTransform } from './coords';
@@ -17,14 +18,6 @@ import { insideOut, quadGeometry } from './quads';
  * 천장판에는 실제로 구멍을 뚫어 조명이 오목하게 들어가 보인다. 전체뷰에서는 숨김.
  */
 
-/** 매입등: 타공 반지름 · 베젤 바깥 반지름 · 디퓨저 반지름 · 들어간 깊이 (m) */
-const HOLE = 0.048;
-const BEZEL = 0.058;
-const LENS = 0.035;
-const RECESS = 0.034;
-/** 라인등 폭 (m) */
-const LINE_W = 0.036;
-const LINE_RECESS = 0.007;
 /** 마이너스 몰딩 틈의 깊이 (m) */
 const GAP_RISE = 0.016;
 
@@ -105,19 +98,19 @@ function useCeilingMaterials() {
     const spot = createTexture(softSpotTexture());
     const fade = createTexture(edgeFadeTexture());
     for (const t of [spot, fade]) t.wrapS = t.wrapT = ClampToEdgeWrapping;
-    const plain = (hex: string, roughness: number) => new MeshStandardMaterial({ color: hex, roughness });
+    const plain = (hex: string, roughness: number, trace: TraceTag = 'fill') => new MeshStandardMaterial({ color: hex, roughness, userData: { trace } });
     const halo = new MeshBasicMaterial({ alphaMap: spot, transparent: true, blending: AdditiveBlending, depthWrite: false });
     // 빛을 더하기만 해서 그리는 순서가 상관없으므로 한 덩어리로 합쳐 그림
     halo.userData.merge = true;
     return {
       // 고운 엠보싱 벽지를 바른 천장: 넓은 면이 플라스틱처럼 매끈해 보이지 않게.
       // 무늬는 실내뷰에 들어갈 때 그리고, 그전까지는 이미 있는 도장면 무늬를 넣어 둠 (셰이더 구성이 같아 다시 컴파일하지 않음)
-      board: new MeshStandardMaterial({ color: '#faf8f4', ...lacquerMaps(), normalScale: new Vector2(0.5, 0.5), roughness: 1 }),
+      board: new MeshStandardMaterial({ color: '#faf8f4', ...lacquerMaps(), normalScale: new Vector2(0.5, 0.5), roughness: 1, userData: { trace: 'fill' satisfies TraceTag } }),
       // 새까만 선은 멀리서 계단처럼 끊겨 보이므로, 접촉 음영이 더해져도 부드러운 그늘로 보이는 회갈색
       gap: plain('#8f867b', 1),
       box: plain('#f1eee8', 0.9),
       cone: plain('#e6e3dd', 0.45),
-      lens: plain('#fbfaf6', 0.6),
+      lens: plain('#fbfaf6', 0.6, 'listed'),
       cove: plain('#f6f2ea', 0.9),
       halo,
       shade: new MeshBasicMaterial({ color: '#17130f', alphaMap: fade, transparent: true, depthWrite: false }),
