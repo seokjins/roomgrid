@@ -1,8 +1,8 @@
 import { OrbitControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { Vector3, type PerspectiveCamera } from 'three';
-import { perspectivePose } from '../../lib/viewPoses';
+import { filledPose, perspectivePose } from '../../lib/viewPoses';
 import type { Room } from '../../types/layout';
 import { releaseInside } from './insideCamera';
 
@@ -21,6 +21,8 @@ export interface OverviewMemory {
   key: string;
   position: Vector3;
   target: Vector3;
+  /** 손으로 돌리거나 확대한 시점인지 */
+  touched: boolean;
 }
 
 /** 기본 시점은 360×320 방 기준. 방 크기에 비례해 카메라 거리를 늘리고 줄임 */
@@ -30,9 +32,9 @@ interface Props {
   mode: OverviewMode;
   /** 같은 시점 버튼을 다시 눌러도 움직이도록 올리는 값 */
   nonce: number;
-  /** 방 크기 (cm) */
-  width: number;
-  depth: number;
+  room: Room;
+  /** 휴대폰: 방 전체가 화면 폭에 꽉 차도록 화면 비율에 맞춰 카메라 거리를 정함 */
+  fit: boolean;
   memory: MutableRefObject<OverviewMemory | null>;
 }
 
@@ -58,12 +60,24 @@ export function ShowroomOrbit({ room }: { room: Room }) {
   return <OrbitControls makeDefault enableDamping dampingFactor={0.1} minDistance={2} maxDistance={20} maxPolarAngle={Math.PI / 2.05} />;
 }
 
-/** 전체뷰 시점: 방을 모형처럼 돌려 봄. 시점 버튼을 누르거나 방 크기가 바뀌면 카메라와 타깃을 옮김 */
-export function OverviewControls({ mode, nonce, width, depth, memory }: Props) {
+/**
+ * 전체뷰 시점: 방을 모형처럼 돌려 봄. 시점 버튼을 누르거나 방 크기가 바뀌면 카메라와 타깃을 옮김.
+ * 휴대폰에서는 화면 높이가 바뀔 때(주소창·선택 편집 바)도 맞추되, 손으로 돌려 놓은 시점은 건드리지 않음.
+ */
+export function OverviewControls({ mode, nonce, room, fit, memory }: Props) {
+  const { width, depth, wallHeight } = room;
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
   const get = useThree((s) => s.get);
-  const key = [mode, nonce, width, depth].join();
+  const aspect = useThree((s) => (fit ? aspectOf(s.size) : 0));
+  const key = [mode, nonce, width, depth, fit && wallHeight].join();
+  /** 화면에 꽉 찬 시점 (휴대폰만) */
+  const filled = useMemo(() => {
+    if (!aspect) return null;
+    const { position: p, target: t } = OVERVIEWS[mode];
+    return filledPose({ width, depth, wallHeight }, [p[0] - t[0], p[1] - t[1], p[2] - t[2]], aspect);
+  }, [mode, width, depth, wallHeight, aspect]);
+  const touched = useRef(false);
   const latest = useRef({ key, controls });
   latest.current = { key, controls };
 
@@ -71,17 +85,20 @@ export function OverviewControls({ mode, nonce, width, depth, memory }: Props) {
     releaseInside(camera, aspectOf(get().size));
     return () => {
       const { key: at, controls: c } = latest.current;
-      if (c) memory.current = { key: at, position: camera.position.clone(), target: c.target.clone() };
+      if (c) memory.current = { key: at, position: camera.position.clone(), target: c.target.clone(), touched: touched.current };
     };
   }, [camera, memory, get]);
 
   useEffect(() => {
     const v = OVERVIEWS[mode];
     const k = viewFit(width, depth);
-    const back = memory.current?.key === key ? memory.current : null;
+    const kept = memory.current?.key === key ? memory.current : null;
+    const back = kept && (!filled || kept.touched) ? kept : null;
+    touched.current = back?.touched ?? false;
     if (back) camera.position.copy(back.position);
+    else if (filled) camera.position.set(...filled.position);
     else camera.position.set(v.position[0] * k, v.position[1] * k, v.position[2] * k);
-    const target = back?.target ?? new Vector3(...v.target);
+    const target = back?.target ?? new Vector3(...(filled ?? v).target);
     if (controls) {
       controls.target.copy(target);
       controls.update();
@@ -89,7 +106,16 @@ export function OverviewControls({ mode, nonce, width, depth, memory }: Props) {
     } else {
       camera.lookAt(target);
     }
+    // 화면 비율이 바뀐 것은 아래에서 따로 다룸
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, mode, camera, controls, width, depth, memory]);
+
+  useEffect(() => {
+    if (!filled || !controls || touched.current) return;
+    camera.position.set(...filled.position);
+    controls.target.set(...filled.target);
+    controls.update();
+  }, [filled, controls, camera]);
 
   return (
     <OrbitControls
@@ -98,7 +124,10 @@ export function OverviewControls({ mode, nonce, width, depth, memory }: Props) {
       enableDamping
       dampingFactor={0.1}
       minDistance={2}
-      maxDistance={16}
+      maxDistance={filled ? Math.max(16, 1.6 * new Vector3(...filled.position).distanceTo(new Vector3(...filled.target))) : 16}
+      onStart={() => {
+        touched.current = true;
+      }}
       maxPolarAngle={Math.PI / 2.05}
     />
   );

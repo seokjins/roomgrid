@@ -7,6 +7,14 @@ body,
 #root {
   height: 100%;
 }
+/* 휴대폰: 앱이 보이는 화면 높이에 딱 맞으므로 페이지 자체는 움직이지 않게 (3D 를 돌리는 손가락과 스크롤이 부딪히지 않음) */
+@media (max-width: 767.98px) {
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
 
 /*
  * 노치·홈 인디케이터 안전 영역 (index.html 의 viewport-fit=cover 와 짝).
@@ -23,13 +31,37 @@ body,
   .pb-safe-2 {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
   }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  /* 가로로 넘기는 줄의 오른쪽 끝을 흐려 더 있음을 알림. 끝까지 넘기면 여백만 흐려지도록 오른쪽 여백과 함께 씀 */
+  .fade-end {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+  }
 }
 
-/* 손가락 터치 기기(태블릿·휴대폰): 누르는 버튼은 최소 44×44px */
+/*
+ * 손가락 터치 기기(태블릿·휴대폰): 누르는 버튼은 최소 44×44px.
+ * 휴대폰의 .slim 막대 안에서는 --touch 만큼만 작게 보이고, 손가락이 닿는 높이는 위아래로 44px 까지 넓힘.
+ */
 @media (pointer: coarse) {
   .touch-target {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--touch, 44px);
+    min-width: var(--touch, 44px);
+  }
+}
+@media (pointer: coarse) and (max-width: 767.98px) {
+  .slim .touch-target {
+    position: relative;
+  }
+  .slim .touch-target::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--touch, 44px) - 44px) / 2) 0;
   }
 }
 

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import { INSIDE_PRESETS, type InsidePreset } from '../../lib/interiorView';
 import { useLayoutStore } from '../../store/layoutStore';
 import { FOV, useUiStore } from '../../store/uiStore';
@@ -9,7 +10,7 @@ const CARD = 'rounded-lg border border-slate-200 bg-white/90 shadow-sm backdrop-
 /** 3D 시점 전환: 위에서 보는 전체뷰 ↔ 천장까지 닫힌 방 안의 실내뷰(1인칭) */
 export function LookSwitch({ inside, onChange }: { inside: boolean; onChange: (inside: boolean) => void }) {
   return (
-    <div role="radiogroup" aria-label="3D 시점" className={`flex gap-0.5 p-0.5 ${CARD}`}>
+    <div role="radiogroup" aria-label="3D 시점" className={`slim flex gap-0.5 p-0.5 max-md:rounded-full max-md:bg-white/85 max-md:backdrop-blur-md max-md:[--touch:28px] ${CARD}`}>
       {[
         { value: false, label: '전체뷰' },
         { value: true, label: '실내뷰' },
@@ -20,7 +21,7 @@ export function LookSwitch({ inside, onChange }: { inside: boolean; onChange: (i
           role="radio"
           aria-checked={inside === o.value}
           onClick={() => onChange(o.value)}
-          className={`touch-target whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+          className={`touch-target whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition max-md:rounded-full max-md:px-2.5 max-md:py-1 ${
             inside === o.value ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -49,7 +50,7 @@ export function LookHint({ roaming }: { roaming: boolean }) {
   }, [roaming]);
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 top-16 flex justify-center transition-opacity duration-500 ${show ? 'opacity-100' : 'opacity-0'}`}
+      className={`pointer-events-none absolute inset-x-0 top-16 flex max-md:top-12 justify-center transition-opacity duration-500 ${show ? 'opacity-100' : 'opacity-0'}`}
       aria-hidden={!show}
     >
       <p className="rounded-full bg-slate-900/70 px-3 py-1.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm">
@@ -203,6 +204,88 @@ export function InsidePanel({ preset, onPreset, saving, onSave, onRender }: Prop
               <ShotLabel icon={ICONS.render} full="고화질 실사 렌더" short="실사 렌더" />
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TOOL_NAME: Record<Tool, string> = { fov: '화각', light: '천장 조명', window: '창문 스타일' };
+
+/**
+ * 휴대폰 실내뷰 조작부: 옆으로 넘기는 한 줄 (구도 4개 · 화각 · 조명 · 창문 · 사진 · 실사 렌더).
+ * 화각·조명·창문은 눌렀을 때만 줄 위에 떠서 펼쳐지고, 3D 화면을 만지면 바로 접힘.
+ */
+export function InsideBar({ preset, onPreset, saving, onSave, onRender }: Props) {
+  const [tool, setTool] = useState<Tool | null>(null);
+  const fov = useUiStore((s) => s.fov);
+  const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(root, tool !== null, () => setTool(null));
+
+  const item = 'touch-target flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold tabular-nums transition disabled:opacity-60';
+  const plain = 'bg-slate-100/80 text-slate-700';
+  const toggle = (t: Tool, content: ReactNode, name: string) => (
+    <button
+      type="button"
+      aria-expanded={tool === t}
+      aria-controls="inside-tool"
+      aria-label={name}
+      onClick={() => setTool(tool === t ? null : t)}
+      className={`${item} ${tool === t ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-300' : plain}`}
+    >
+      {content}
+    </button>
+  );
+
+  return (
+    <div ref={root} className="absolute inset-x-2 bottom-2">
+      {tool && (
+        <div
+          id="inside-tool"
+          role="dialog"
+          aria-label={TOOL_NAME[tool]}
+          className="absolute inset-x-0 bottom-full mx-auto mb-1.5 max-w-md rounded-xl border border-white/60 bg-white/85 p-2 shadow-lg backdrop-blur-md"
+        >
+          <div className="mb-1 flex items-center justify-between pl-1">
+            <span className="text-xs font-semibold text-slate-700">{TOOL_NAME[tool]}</span>
+            <button type="button" onClick={() => setTool(null)} aria-label={`${TOOL_NAME[tool]} 닫기`} className="-my-1 grid h-9 w-10 place-items-center rounded-md text-sm text-slate-500">
+              ✕
+            </button>
+          </div>
+          {tool === 'light' && (
+            <div className="flex flex-col gap-1">
+              <CeilingTypePicker />
+              <div className="grid grid-cols-2 gap-2">
+                <PowerPicker />
+                <LightColorPicker />
+              </div>
+            </div>
+          )}
+          {tool === 'window' && <TreatmentPicker columns="grid-cols-4" />}
+          {tool === 'fov' && <FovSlider className="flex" />}
+        </div>
+      )}
+      <div className="overflow-hidden rounded-full border border-slate-200 bg-white/85 shadow-sm backdrop-blur-md">
+        <div className="slim no-scrollbar fade-end flex h-[38px] items-center gap-1 overflow-x-auto overscroll-x-contain pl-1 pr-5 [--touch:30px]">
+          <div role="group" aria-label="실내뷰 구도" className="flex gap-1">
+            {INSIDE_PRESETS.map((p) => (
+              <button key={p.id} type="button" aria-label={p.label} aria-pressed={preset === p.id} onClick={() => onPreset(p.id)} className={`${item} ${preset === p.id ? 'bg-slate-800 text-white shadow-sm' : plain}`}>
+                {p.short}
+              </button>
+            ))}
+          </div>
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-300" aria-hidden />
+          {toggle('fov', `화각 ${fov}°`, `화각 조절 (지금 ${fov}도)`)}
+          {toggle('light', <>{ICONS.light}조명</>, '천장 조명 바꾸기')}
+          {hasWindow && toggle('window', <>{ICONS.window}창문</>, '커튼·블라인드 바꾸기')}
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-slate-300" aria-hidden />
+          <button type="button" onClick={onSave} disabled={saving} aria-label={saving ? undefined : '실내 사진 PNG 저장'} className={`${item} bg-indigo-600 text-white`}>
+            {saving ? '저장 중...' : <>{ICONS.camera}PNG 저장</>}
+          </button>
+          <button type="button" onClick={onRender} disabled={saving} className={`${item} bg-slate-800 text-white`}>
+            {ICONS.render}고화질 실사 렌더
+          </button>
         </div>
       </div>
     </div>

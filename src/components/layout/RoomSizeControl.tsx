@@ -152,7 +152,7 @@ export function RoomSizeControl() {
           role="dialog"
           aria-label="방 크기 조정"
           // 휴대폰: 상단 바 아래 줄 왼쪽 끝 버튼 기준으로 화면 폭에 맞춰 펼침 / 태블릿 이상: 버튼 아래 고정 폭
-          className="absolute left-0 top-full z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-[24rem] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl sm:w-80"
+          className="absolute left-0 top-full z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-[24rem] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl max-md:max-h-[calc(100dvh-7rem)] max-md:overflow-y-auto sm:w-80"
         >
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-bold text-slate-900">방 크기</h2>

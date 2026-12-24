@@ -17,9 +17,10 @@ const NEUTRAL = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
 /**
  * 모바일 선택 편집 바: 가구·문·창문을 고르면 진단 바 바로 위에 1줄(52px)만 표시.
  * [크기] 또는 [크기/위치]를 눌렀을 때만 치수 패널을 아래로 펼치고, 다시 누르거나 [×]로 접음.
+ * flush: 3D 만 볼 때. 3D 를 덜 줄이도록 여백 없이 40px 로.
  * 바가 문서 흐름 안에 있어 펼치고 접을 때 2D 평면이 남은 영역에 맞춰 다시 그려짐.
  */
-export function MobileSelectionBar() {
+export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const selectedId = useLayoutStore((s) => s.selectedId);
   const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
@@ -44,9 +45,11 @@ export function MobileSelectionBar() {
   return (
     <section
       aria-label={`${name} 편집`}
-      className="relative z-10 mx-2 mb-1 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_-4px_18px_rgba(15,23,42,0.10)]"
+      className={`relative z-10 shrink-0 overflow-hidden border-slate-200 bg-white ${
+        flush ? 'border-t [&_button]:h-9' : 'mx-2 mb-1 rounded-xl border shadow-[0_-4px_18px_rgba(15,23,42,0.10)]'
+      }`}
     >
-      <div className="flex h-[50px] items-center gap-1.5 px-1.5">
+      <div className={`flex items-center gap-1.5 px-1.5 ${flush ? 'h-10' : 'h-[50px]'}`}>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
           <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: swatch }} />
           <span className="min-w-0 leading-tight">

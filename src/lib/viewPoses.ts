@@ -93,6 +93,11 @@ export function perspectivePose(room: Room, aspect: number): CameraPose {
   return fitPose(room, dir, aspect, BASE_FOV, 0.92);
 }
 
+/** 휴대폰 전체뷰: 주어진 방향에서 봤을 때 방 전체가 세로로 긴 화면의 폭에 꽉 차고 가운데 오는 시점. dir = 타깃 → 카메라 */
+export function filledPose(room: Room, dir: [number, number, number], aspect: number): CameraPose {
+  return fitPose(room, new Vector3(...dir), aspect, BASE_FOV, 0.96);
+}
+
 /** 탑뷰: 방 정중앙 위에서 수직으로 (화면 위쪽 = 북쪽, 2D 평면도와 같은 방향) */
 export function topPose(room: Room, aspect: number): CameraPose {
   return fitPose(room, new Vector3(0, 1, 0.001), aspect, BASE_FOV, 0.9);

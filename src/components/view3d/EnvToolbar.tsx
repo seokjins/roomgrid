@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useDismiss } from '../../hooks/useDismiss';
 import { ceilingLevel } from '../../lib/ceiling';
 import {
   FACING_LABEL,
@@ -15,16 +16,13 @@ import {
 } from '../../lib/sun';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
-import type { FurnitureType } from '../../types/layout';
+import type { Facing, FurnitureType } from '../../types/layout';
 
 /** 스탠드·데스크 조명이 놓이는 가구 */
 const LAMP_HOSTS: FurnitureType[] = ['nightstand', 'desk', 'cornerDesk', 'floorLamp'];
 
-/**
- * 3D 상단: 창문 방위 선택 + 시간 슬라이더(06:00~24:00) + 하루 재생.
- * 방위 버튼은 대표 창(가장 큰 창)이 바라보는 방위. 창을 다른 벽으로 옮기면 그 벽 기준으로 다시 계산된다.
- */
-export function EnvToolbar() {
+/** 방위·시각·재생 상태와 지금 방에 드는 빛. 넓은 화면의 도구 줄과 휴대폰의 한 줄 요약이 함께 씀 */
+function useEnv() {
   const facing = useLayoutStore((s) => s.facing);
   const hour = useLayoutStore((s) => s.hour);
   const openings = useLayoutStore((s) => s.openings);
@@ -68,77 +66,192 @@ export function EnvToolbar() {
   };
 
   const ceilingOn = ceilingLevel(lightPower, hour) > 0.5;
-  const nightLabel = ceilingOn ? `💡 천장 조명${hasLamp ? '·스탠드' : ''} 켜짐` : hasLamp ? '💡 스탠드만 켜짐' : '🌙 불을 모두 끔';
+  // 요약 바에는 짧게, 펼친 곳에는 자세히
+  const [light, lightShort] = sun.isNight
+    ? ceilingOn
+      ? [`💡 천장 조명${hasLamp ? '·스탠드' : ''} 켜짐`, '조명 켜짐']
+      : hasLamp
+        ? ['💡 스탠드만 켜짐', '스탠드 켜짐']
+        : ['🌙 불을 모두 끔', '불 꺼짐']
+    : sunIn
+      ? ['창으로 직사광 유입', '직사광']
+      : ['간접광 (직사광 없음)', '간접광'];
 
-  const nightPct = ((NIGHT_START - MIN_HOUR) / (MAX_HOUR - MIN_HOUR)) * 100;
+  return {
+    sun,
+    hour,
+    facing: mainFacing,
+    chooseFacing: (f: Facing) => setFacing(roomFacingFor(mainWall, f)),
+    slide: (h: number) => {
+      setPlaying(false);
+      setHour(h);
+    },
+    playing,
+    togglePlay,
+    sunIn,
+    light,
+    lightShort,
+  };
+}
+type Env = ReturnType<typeof useEnv>;
 
+function FacingButtons({ env, className }: { env: Env; className: string }) {
+  return (
+    <div role="radiogroup" aria-label="창문 방위" className={`rounded-md bg-slate-100 p-0.5 ${className}`}>
+      {FACING_ORDER.map((f) => (
+        <button
+          key={f}
+          type="button"
+          role="radio"
+          aria-checked={env.facing === f}
+          onClick={() => env.chooseFacing(f)}
+          className={`touch-target whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
+            env.facing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          {FACING_LABEL[f]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const NIGHT_PCT = ((NIGHT_START - MIN_HOUR) / (MAX_HOUR - MIN_HOUR)) * 100;
+
+function HourSlider({ env }: { env: Env }) {
+  return (
+    <input
+      type="range"
+      min={MIN_HOUR}
+      max={MAX_HOUR}
+      step={0.25}
+      value={env.hour}
+      onChange={(e) => env.slide(Number(e.target.value))}
+      aria-label="시뮬레이션 시각"
+      aria-valuetext={formatHour(env.hour)}
+      className="time-slider w-full"
+      style={{
+        background: `linear-gradient(to right, #fcd9b8 0%, #fde68a 18%, #fef9c3 40%, #fdba74 ${NIGHT_PCT - 4}%, #7c6a9c ${NIGHT_PCT}%, #1e293b 100%)`,
+      }}
+    />
+  );
+}
+
+function LightBadge({ env }: { env: Env }) {
+  return (
+    <span
+      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
+        env.sun.isNight ? 'bg-slate-800 text-amber-200' : env.sunIn ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200' : 'bg-slate-100 text-slate-500'
+      }`}
+    >
+      {env.light}
+    </span>
+  );
+}
+
+const playLabel = (playing: boolean) => ({
+  'aria-label': playing ? '일시정지' : '하루 재생',
+  title: playing ? '일시정지' : '06시부터 하루 흐름 재생',
+  children: playing ? '❚❚' : '▶',
+});
+
+/**
+ * 3D 상단: 창문 방위 선택 + 시간 슬라이더(06:00~24:00) + 하루 재생.
+ * 방위 버튼은 대표 창(가장 큰 창)이 바라보는 방위. 창을 다른 벽으로 옮기면 그 벽 기준으로 다시 계산된다.
+ */
+export function EnvToolbar() {
+  const env = useEnv();
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="flex items-center gap-2">
         <span className="whitespace-nowrap text-xs font-medium text-slate-500">창문 방위</span>
-        <div role="radiogroup" aria-label="창문 방위" className="flex rounded-md bg-slate-100 p-0.5">
-          {FACING_ORDER.map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="radio"
-              aria-checked={mainFacing === f}
-              onClick={() => setFacing(roomFacingFor(mainWall, f))}
-              className={`touch-target whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
-                mainFacing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {FACING_LABEL[f]}
-            </button>
-          ))}
-        </div>
+        <FacingButtons env={env} className="flex" />
       </div>
 
       <div className="flex min-w-[220px] flex-1 items-center gap-2">
         <button
           type="button"
-          onClick={togglePlay}
-          aria-label={playing ? '일시정지' : '하루 재생'}
-          title={playing ? '일시정지' : '06시부터 하루 흐름 재생'}
+          onClick={env.togglePlay}
           className="touch-target grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-xs text-slate-600 shadow-sm hover:bg-slate-50"
-        >
-          {playing ? '❚❚' : '▶'}
-        </button>
+          {...playLabel(env.playing)}
+        />
         <div className="relative flex-1">
-          <input
-            type="range"
-            min={MIN_HOUR}
-            max={MAX_HOUR}
-            step={0.25}
-            value={hour}
-            onChange={(e) => {
-              setPlaying(false);
-              setHour(Number(e.target.value));
-            }}
-            aria-label="시뮬레이션 시각"
-            aria-valuetext={formatHour(hour)}
-            className="time-slider w-full"
-            style={{
-              background: `linear-gradient(to right, #fcd9b8 0%, #fde68a 18%, #fef9c3 40%, #fdba74 ${nightPct - 4}%, #7c6a9c ${nightPct}%, #1e293b 100%)`,
-            }}
-          />
+          <HourSlider env={env} />
         </div>
         <span className="w-[92px] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-slate-700">
-          {sun.phase.icon} {formatHour(hour)} <span className="font-normal text-slate-400">{sun.phase.label}</span>
+          {env.sun.phase.icon} {formatHour(env.hour)} <span className="font-normal text-slate-400">{env.sun.phase.label}</span>
         </span>
       </div>
 
-      <span
-        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
-          sun.isNight
-            ? 'bg-slate-800 text-amber-200'
-            : sunIn
-              ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
-              : 'bg-slate-100 text-slate-500'
-        }`}
+      <LightBadge env={env} />
+    </div>
+  );
+}
+
+/**
+ * 휴대폰 3D 상단: 높이 36px 한 줄 요약 + 재생 버튼.
+ * 요약을 누르면 방위·시간·빛 상태가 3D 를 밀지 않고 그 위에 떠서 펼쳐짐.
+ */
+export function EnvBar() {
+  const env = useEnv();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useDismiss(root, open, () => setOpen(false));
+
+  return (
+    <div ref={root} className="relative z-10 flex h-9 shrink-0 items-stretch border-b border-slate-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="env-popover"
+        aria-label={`채광 설정: ${formatHour(env.hour)} ${env.sun.phase.label}, 창문 ${FACING_LABEL[env.facing]}, ${env.lightShort}`}
+        className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap pl-3 text-xs text-slate-600"
       >
-        {sun.isNight ? nightLabel : sunIn ? '창으로 직사광 유입' : '간접광 (직사광 없음)'}
-      </span>
+        <span>{env.sun.phase.icon}</span>
+        <span className="font-semibold tabular-nums text-slate-800">
+          {formatHour(env.hour)} {env.sun.phase.label}
+        </span>
+        <span className="text-slate-300">·</span>
+        <span>{FACING_LABEL[env.facing]}</span>
+        <span className="text-slate-300">·</span>
+        <span className={env.sunIn && !env.sun.isNight ? 'font-semibold text-amber-700' : ''}>{env.lightShort}</span>
+        <span className={`text-[10px] text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      <button
+        type="button"
+        onClick={env.togglePlay}
+        className="grid w-11 shrink-0 place-items-center border-l border-slate-100 text-xs text-slate-600"
+        {...playLabel(env.playing)}
+      />
+
+      {open && (
+        <div
+          id="env-popover"
+          role="dialog"
+          aria-label="채광 설정"
+          className="absolute inset-x-2 top-full mt-1.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-white/60 bg-white/85 p-2 shadow-lg backdrop-blur-md [--touch:38px]"
+        >
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 whitespace-nowrap pl-1 text-xs font-medium text-slate-600">창문 방위</span>
+            <FacingButtons env={env} className="grid min-w-0 flex-1 grid-cols-4" />
+            <button type="button" onClick={() => setOpen(false)} aria-label="채광 설정 닫기" className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-sm text-slate-500">
+              ✕
+            </button>
+          </div>
+          <div className="flex items-center gap-2 px-1">
+            <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-slate-500">06시</span>
+            <HourSlider env={env} />
+            <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-slate-500">24시</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+            <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-700">
+              {env.sun.phase.icon} {formatHour(env.hour)} <span className="font-normal text-slate-500">{env.sun.phase.label}</span>
+            </span>
+            <LightBadge env={env} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

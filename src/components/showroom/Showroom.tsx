@@ -49,10 +49,10 @@ export function ShowroomHeader({ id }: { id: ShowroomId }) {
   const open = useUiStore((s) => s.openShowroom);
   const close = useUiStore((s) => s.closeShowroom);
   return (
-    <header className="pt-safe px-safe shrink-0 border-b border-slate-200 bg-white [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
-      <div className="flex flex-wrap items-center gap-x-4 sm:py-2">
-        <div className="min-w-0 flex-1 basis-40 py-1.5 sm:py-0">
-          <h2 className="text-base font-bold leading-tight text-slate-900">스타일 쇼룸</h2>
+    <header className="slim pt-safe px-safe shrink-0 max-md:[--touch:34px] border-b border-slate-200 bg-white [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+      <div className="flex flex-wrap items-center gap-x-4 max-sm:pt-1 sm:py-2">
+        <div className="min-w-0 flex-1 basis-40 max-sm:flex max-sm:items-baseline max-sm:gap-2 max-sm:py-1.5">
+          <h2 className="shrink-0 text-base font-bold leading-tight text-slate-900 max-sm:text-sm">스타일 쇼룸</h2>
           <p className="truncate text-xs text-slate-600">{getShowroom(id).description}</p>
         </div>
         <div role="radiogroup" aria-label="쇼룸 스타일" className="order-last grid w-full grid-cols-4 gap-0.5 rounded-lg bg-slate-100 p-0.5 max-sm:mb-1.5 sm:order-none sm:w-auto">
@@ -104,20 +104,20 @@ export function ShowroomBar() {
   }, [key]);
 
   return (
-    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 [@media(max-height:500px)]:pt-1">
+    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 max-md:pt-1.5 [@media(max-height:500px)]:pt-1">
       <div className="px-safe [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         <AffiliateDisclosure variant="compact" className="font-medium" />
       </div>
-      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 max-md:no-scrollbar max-md:mt-1 max-md:pb-1.5 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         {items.map((item) => (
           <li
             key={item.key}
             data-selected={item.key === key}
-            className={`flex w-60 shrink-0 flex-col gap-2 rounded-xl [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center border bg-white p-2 ${item.key === key ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}
+            className={`flex w-60 shrink-0 flex-col gap-2 rounded-xl max-md:w-auto max-md:flex-row max-md:items-center max-md:py-1 [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center border bg-white p-2 ${item.key === key ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}
           >
             <button type="button" onClick={() => select(item.anchor)} aria-label={`${item.label} 방에서 보기`} className="flex items-center gap-2.5 rounded-lg text-left">
-              {/* 휴대폰을 눕힌 낮은 화면에서는 3D 가 보이도록 카드를 한 줄로 */}
-              <span className="[@media(max-height:500px)]:hidden">
+              {/* 휴대폰에서는 3D 가 넓게 보이도록 카드를 한 줄로 */}
+              <span className="max-md:hidden [@media(max-height:500px)]:hidden">
                 <Preview item={item} />
               </span>
               <span className="min-w-0 flex-1">

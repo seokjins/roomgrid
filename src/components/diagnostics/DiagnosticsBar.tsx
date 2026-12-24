@@ -29,10 +29,11 @@ export function DiagnosticsBar() {
 
   return (
     // 홈 화면 앱에서 하단 홈 인디케이터·좌우 안전 영역을 피해 배치
-    <footer className="px-safe pb-safe-2 flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white pt-2 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+    <footer className="slim px-safe pb-safe-2 flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white pt-2 [--safe-pad:0.75rem] max-md:min-h-0 max-md:p-0 max-md:pb-[env(safe-area-inset-bottom,0px)] max-md:[--touch:26px] sm:[--safe-pad:1.25rem]">
       <span className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:inline">공간 진단</span>
 
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+      {/* 휴대폰: 36px 한 줄을 화면 끝까지 쓰고 옆으로 넘겨 봄 */}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto max-md:no-scrollbar max-md:fade-end max-md:h-9 max-md:overscroll-x-contain max-md:pl-3 max-md:pr-5">
         <span
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
             ok ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-red-600 text-white shadow-sm'

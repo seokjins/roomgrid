@@ -15,13 +15,13 @@ import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
 import { ViewToggle } from './components/layout/ViewToggle';
 import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
-import { EnvToolbar } from './components/view3d/EnvToolbar';
+import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
 import { Scene3D } from './components/view3d/Scene3D';
 import { showroomStore } from './data/showrooms';
 import { extractLayoutId } from './lib/snapshot';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { isSupabaseConfigured } from './lib/supabase';
-import { useIsMobile } from './hooks/useMediaQuery';
+import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
 import { useCloudStore } from './store/cloudStore';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
@@ -67,16 +67,19 @@ export default function App() {
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   // 폭 768px 이하: 접히는 [+ 가구 / 인테리어] 서랍 + 1줄 선택 편집 바 (그보다 넓은 화면은 기존 배치 그대로)
   const mobile = useIsMobile();
+  const phone = useIsPhone();
+  // 휴대폰에서 3D 만 볼 때: 카드 여백·테두리 없이 화면 끝까지
+  const full = phone && view === '3d';
   // 서랍을 접으면 태블릿·데스크톱도 선택한 가구·문·창 편집기를 하단 시트로 표시
   const sheetClass = drawerOpen ? 'sm:hidden' : 'sm:mx-auto sm:w-full sm:max-w-2xl sm:rounded-t-xl sm:border-x';
   const grid = mobile && view === 'split' ? MOBILE_SPLIT : MAIN_GRID[view];
 
   return (
-    <div className="flex h-full flex-col bg-slate-50">
+    <div className="flex h-full flex-col bg-slate-50 max-md:h-[100dvh] max-md:overflow-hidden">
       <TopBar />
 
       {/* 휴대폰: 방 크기 · 2D | 분할 | 3D 전환 · 앱 설치 (태블릿 이상은 상단 바 안에 표시) */}
-      <div className="px-safe relative z-20 flex shrink-0 items-center gap-2 pt-1.5 [--safe-pad:0.75rem] sm:hidden">
+      <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-1.5 py-1 [--safe-pad:0.75rem] [--touch:36px] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
         <ShowroomButton />
@@ -84,8 +87,10 @@ export default function App() {
       </div>
 
       <main
-        className={`px-safe grid min-h-0 flex-1 gap-3 overflow-y-auto [--safe-pad:0.75rem] sm:gap-4 sm:[--safe-pad:1rem] ${
-          mobile ? 'py-1.5' : 'py-3 sm:py-4'
+        className={`px-safe grid min-h-0 flex-1 ${
+          full
+            ? 'overflow-hidden'
+            : `gap-3 overflow-y-auto [--safe-pad:0.75rem] sm:gap-4 sm:[--safe-pad:1rem] ${phone ? 'pb-1.5 pt-0.5 sm:pt-1.5' : mobile ? 'py-1.5' : 'py-3 sm:py-4'}`
         } ${grid}`}
       >
         {/* 좌측: [가구 / 인테리어 서치] 탭 + 2D 평면 에디터 */}
@@ -132,7 +137,7 @@ export default function App() {
           className={
             showroom
               ? 'fixed inset-0 z-40 flex flex-col bg-white outline-none'
-              : `min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
+              : `min-w-0 flex-col overflow-hidden border-slate-200 bg-white ${full ? 'border-t' : 'rounded-xl border shadow-sm'} ${
                   mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
                 } ${view === '2d' ? 'hidden' : 'flex'}`
           }
@@ -140,13 +145,15 @@ export default function App() {
           <LayoutScope.Provider value={showroom && showroomStore(showroom)}>
             {showroom ? (
               <ShowroomHeader id={showroom} />
+            ) : phone ? (
+              <EnvBar />
             ) : (
               <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
                 <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
                 <EnvToolbar />
               </div>
             )}
-            <div className={showroom ? 'min-h-0 flex-1' : 'min-h-[300px] flex-1'}>
+            <div className={showroom || phone ? 'min-h-0 w-full flex-1' : 'min-h-[300px] flex-1'}>
               <Scene3D />
             </div>
             {showroom && <ShowroomBar key={showroom} />}
@@ -156,7 +163,7 @@ export default function App() {
 
       {mobile ? (
         // 모바일: 진단 바 바로 위 1줄 미니 바 → [크기]·[크기/위치]를 눌러야 치수 패널이 펼쳐짐
-        <MobileSelectionBar />
+        <MobileSelectionBar flush={full} />
       ) : (
         // 서랍을 접은 태블릿·데스크톱: 가구·문·창문을 선택하면 진단 바 위에 편집 시트 (평소에는 좌측 패널 하단)
         <>

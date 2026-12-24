@@ -19,7 +19,7 @@ export function TopBar() {
 
   return (
     // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로
-    <header className="pt-safe px-safe relative z-20 box-content flex h-14 shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white [--safe-pad:0.5rem] sm:gap-2 md:[--safe-pad:1.25rem] lg:gap-3">
+    <header className="slim pt-safe px-safe relative z-20 box-content flex h-14 max-md:h-[42px] max-md:[--touch:36px] shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white [--safe-pad:0.5rem] sm:gap-2 md:[--safe-pad:1.25rem] lg:gap-3">
       <div className="flex shrink-0 items-center gap-2.5 max-[399px]:hidden sm:max-md:hidden">
         <div className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg bg-indigo-600 p-1.5">
           <span className="rounded-[2px] bg-white/90" />

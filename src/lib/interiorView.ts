@@ -32,21 +32,24 @@ export interface InsidePose {
 
 export type InsidePreset = 'corner1' | 'corner2' | 'door' | 'window';
 
-export const INSIDE_PRESETS: { id: InsidePreset; label: string }[] = [
-  { id: 'corner1', label: '코너 광각 1' },
-  { id: 'corner2', label: '코너 광각 2' },
-  { id: 'door', label: '문 앞 첫인상' },
-  { id: 'window', label: '창가 시점' },
+/** short: 휴대폰의 한 줄 도구 막대에서 쓰는 이름 */
+export const INSIDE_PRESETS: { id: InsidePreset; label: string; short: string }[] = [
+  { id: 'corner1', label: '코너 광각 1', short: '광각 1' },
+  { id: 'corner2', label: '코너 광각 2', short: '광각 2' },
+  { id: 'door', label: '문 앞 첫인상', short: '문 앞' },
+  { id: 'window', label: '창가 시점', short: '창가' },
 ];
 
 /**
  * 고른 화각(세로 기준) → 화면 비율에 맞춘 실제 세로 화각 (도).
  * 아주 긴 화면은 옆이 지나치게 늘어나지 않게 좁히고, 좁은 화면(분할·휴대폰 세로)은 방 폭이 보이도록 위아래를 넓힌다.
+ * 위아래로 아주 긴 화면(폭이 높이의 2/3 미만)은 80° 로는 방 폭이 모자라므로, 고른 화각에 따라 94° 까지 더 넓힌다.
  */
 export function insideFov(fov: number, aspect: number): number {
   const half = Math.tan((fov * D2R) / 2);
   const t = half * Math.min(1, 1.9 / aspect) * Math.max(1, 1.2 / aspect);
-  return Math.min(80, (2 * Math.atan(t)) / D2R);
+  const tall = Math.min(1, Math.max(0, (0.66 - aspect) / 0.09));
+  return Math.min(80 + 14 * tall * Math.min(1, Math.max(0, (fov - 45) / 20)), (2 * Math.atan(t)) / D2R);
 }
 
 /** 화면 가로로 보이는 각도의 절반 (rad) */

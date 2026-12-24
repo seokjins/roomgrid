@@ -31,7 +31,7 @@ function formatDate(iso: string) {
 
 function Popover({ children }: { children: ReactNode }) {
   return (
-    <div className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
+    <div className="absolute right-0 top-full z-30 mt-2 [--touch:44px] w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
       {children}
     </div>
   );

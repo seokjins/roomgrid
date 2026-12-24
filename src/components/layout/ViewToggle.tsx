@@ -12,7 +12,7 @@ export function ViewToggle({ className = '' }: { className?: string }) {
   const setView = useUiStore((s) => s.setView);
 
   return (
-    <div role="radiogroup" aria-label="화면 구성" className={`grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 ${className}`}>
+    <div role="radiogroup" aria-label="화면 구성" className={`grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 max-md:[--touch:32px] ${className}`}>
       {OPTIONS.map((o) => {
         const active = view === o.id;
         return (
@@ -23,7 +23,7 @@ export function ViewToggle({ className = '' }: { className?: string }) {
             aria-checked={active}
             title={o.title}
             onClick={() => setView(o.id)}
-            className={`touch-target whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition sm:px-3 ${
+            className={`touch-target whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition max-[359px]:px-1 sm:px-3 ${
               active ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
             }`}
           >

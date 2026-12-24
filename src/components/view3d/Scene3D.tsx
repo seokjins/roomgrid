@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useCloudStore } from '../../store/cloudStore';
-import { useTouchDevice } from '../../hooks/useMediaQuery';
+import { useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
 import { saveInteriorPhoto } from '../../lib/photo';
 import { computeSun } from '../../lib/sun';
@@ -20,7 +20,7 @@ import { FLOOR_Y, M } from './coords';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { OVERVIEW_FOV } from './insideCamera';
-import { InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
+import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { InsideLoop } from './InsideLoop';
 import { InteriorControls } from './InteriorControls';
 import { useLookStore } from './look';
@@ -162,6 +162,7 @@ export function Scene3D() {
   const setQuality = useUiStore((s) => s.setQuality);
   const { round, light, broken, lost, broke, retry, trust } = useRevive();
   const quality: Quality = light ? 'standard' : chosen;
+  const phone = useIsPhone();
   const inside = useUiStore((s) => s.inside);
   const setInside = useUiStore((s) => s.setInside);
   // 셰이더 준비가 끝난 화질. 준비 중에는 렌더를 멈춰 첫 화면은 배경만, 화질 전환 때는 직전 화면을 그대로 보여 줌
@@ -302,7 +303,7 @@ export function Scene3D() {
             ) : showroom ? (
               <ShowroomOrbit key={showroom} room={room} />
             ) : (
-              <OverviewControls mode={view.mode} nonce={view.nonce} width={room.width} depth={room.depth} memory={overview} />
+              <OverviewControls mode={view.mode} nonce={view.nonce} room={room} fit={phone} memory={overview} />
             )}
             {showroom && <PinProjector board={pins} />}
             <PostStage enabled={quality === 'high' && !preparing} />
@@ -322,17 +323,17 @@ export function Scene3D() {
         </div>
       )}
 
-      <div className="absolute left-2 top-2 sm:left-3 sm:top-3">
+      <div className="absolute left-2 top-2 md:left-3 md:top-3">
         <LookSwitch inside={inside} onChange={switchLook} />
       </div>
       {!inside && !showroom && (
-        <div className="absolute right-2 top-2 flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur sm:right-3 sm:top-3">
+        <div className="slim absolute right-2 top-2 flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur max-md:rounded-full max-md:bg-white/85 max-md:backdrop-blur-md max-md:[--touch:28px] md:right-3 md:top-3">
           {(Object.keys(OVERVIEWS) as OverviewMode[]).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setView((v) => ({ mode: m, nonce: v.nonce + 1 }))}
-              className={`touch-target rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`touch-target rounded-md px-2.5 py-1.5 text-xs font-medium transition max-md:rounded-full max-md:py-1 ${
                 view.mode === m ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -345,15 +346,17 @@ export function Scene3D() {
         <>
           {!preparing && <LookHint roaming={roaming} />}
           {showroom ? (
-            <div className="absolute inset-x-2 bottom-2 mx-auto max-w-lg rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur sm:bottom-3">
+            <div className="slim absolute inset-x-2 bottom-2 mx-auto max-w-lg rounded-lg border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur max-md:bg-white/85 max-md:p-0.5 max-md:backdrop-blur-md max-md:[--touch:32px] md:bottom-3">
               <PresetButtons preset={roaming ? null : shot.preset} onPreset={pickShot} />
             </div>
+          ) : phone ? (
+            <InsideBar preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} />
           ) : (
             <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} />
           )}
         </>
       ) : (
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur max-md:bottom-2 max-md:left-2 max-[359px]:bottom-12">
           <span className="coarse:hidden">드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동</span>
           <span className="hidden coarse:inline">한 손가락: 회전 · 두 손가락: 확대·이동</span>
         </div>
@@ -362,8 +365,8 @@ export function Scene3D() {
       <div
         role="radiogroup"
         aria-label="3D 화질"
-        className={`absolute flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur ${
-          inside || showroom ? 'right-2 top-2 sm:right-3 sm:top-3' : 'bottom-3 right-3'
+        className={`slim absolute flex gap-0.5 rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-sm backdrop-blur max-md:rounded-full max-md:bg-white/85 max-md:backdrop-blur-md max-md:[--touch:28px] ${
+          inside || showroom ? 'right-2 top-2 md:right-3 md:top-3' : 'bottom-2 right-2 md:bottom-3 md:right-3'
         }`}
       >
         {(Object.keys(QUALITY_LABEL) as Quality[]).map((q) => (
@@ -376,7 +379,7 @@ export function Scene3D() {
               setQuality(q);
               trust();
             }}
-            className={`touch-target whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition ${
+            className={`touch-target whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition max-md:rounded-full max-md:px-2.5 ${
               quality === q ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'
             }`}
           >
