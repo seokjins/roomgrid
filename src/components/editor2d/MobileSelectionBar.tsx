@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { frameColor, planFill } from '../../lib/colors';
 import { OPENING_LABEL } from '../../lib/openings';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
 import { FurnitureInspector, RotateIcon } from './FurnitureInspector';
 import { FrameInspector } from './FrameInspector';
 import { OpeningInspector } from './OpeningInspector';
@@ -17,7 +17,7 @@ const NEUTRAL = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
 /**
  * 모바일 선택 편집 바: 가구·문·창문을 고르면 진단 바 바로 위에 1줄(52px)만 표시.
  * [크기] 또는 [크기/위치]를 눌렀을 때만 치수 패널을 아래로 펼치고, 다시 누르거나 [×]로 접음.
- * flush: 3D 만 볼 때. 3D 를 덜 줄이도록 여백 없이 40px 로.
+ * flush: 3D 만 볼 때. 가구·액자는 3D 위에 뜨는 SelectionBar3D 가 맡고, 거기서 이름을 눌러 치수를 펼쳤을 때만 여백 없이 표시.
  * 바가 문서 흐름 안에 있어 펼치고 접을 때 2D 평면이 남은 영역에 맞춰 다시 그려짐.
  */
 export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
@@ -30,10 +30,12 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
   const select = useLayoutStore((s) => s.select);
   // 펼친 대상 id: 다른 항목을 고르면 자동으로 1줄 바로 돌아감
-  const [expandedFor, setExpandedFor] = useState<string | null>(null);
+  const expandedFor = useUiStore((s) => s.sizeFor);
+  const setExpandedFor = useUiStore((s) => s.setSizeFor);
 
   if (!selectedId || (!item && !opening && !frame)) return null;
   const expanded = expandedFor === selectedId;
+  if (flush && !opening && !expanded) return null;
   const toggle = () => setExpandedFor(expanded ? null : selectedId);
   const close = () => (expanded ? setExpandedFor(null) : select(null));
 

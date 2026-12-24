@@ -125,6 +125,8 @@ interface Props {
   onSave: () => void;
   /** 고화질 실사 렌더 창 열기 */
   onRender: () => void;
+  /** 조작부 바로 위에 띄울 것 (고른 가구의 조작 줄) */
+  above?: ReactNode;
 }
 
 /** 원탭 구도 4개 */
@@ -152,7 +154,7 @@ export function PresetButtons({ preset, onPreset }: Pick<Props, 'preset' | 'onPr
  * 실내뷰 조작판: 원탭 구도 4개와 사진 저장은 늘 보이고,
  * [조명]·[창문]을 누르면 결과를 보면서 바꿀 수 있게 바로 위에 펼침. 좁은 화면에서는 화각 슬라이더도 접어 둠.
  */
-export function InsidePanel({ preset, onPreset, saving, onSave, onRender }: Props) {
+export function InsidePanel({ preset, onPreset, saving, onSave, onRender, above }: Props) {
   const [tool, setTool] = useState<Tool | null>(null);
   const fov = useUiStore((s) => s.fov);
   const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
@@ -174,6 +176,7 @@ export function InsidePanel({ preset, onPreset, saving, onSave, onRender }: Prop
 
   return (
     <div className={`inside-panel absolute inset-x-2 bottom-2 mx-auto max-w-2xl sm:bottom-3 ${CARD}`}>
+      {above}
       <div className="flex flex-col gap-1 p-1">
         {tool && (
           <div id="inside-tool" className="border-b border-slate-200/80 pb-1">
@@ -216,7 +219,7 @@ const TOOL_NAME: Record<Tool, string> = { fov: '화각', light: '천장 조명',
  * 휴대폰 실내뷰 조작부: 옆으로 넘기는 한 줄 (구도 4개 · 화각 · 조명 · 창문 · 사진 · 실사 렌더).
  * 화각·조명·창문은 눌렀을 때만 줄 위에 떠서 펼쳐지고, 3D 화면을 만지면 바로 접힘.
  */
-export function InsideBar({ preset, onPreset, saving, onSave, onRender }: Props) {
+export function InsideBar({ preset, onPreset, saving, onSave, onRender, above }: Props) {
   const [tool, setTool] = useState<Tool | null>(null);
   const fov = useUiStore((s) => s.fov);
   const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
@@ -240,6 +243,7 @@ export function InsideBar({ preset, onPreset, saving, onSave, onRender }: Props)
 
   return (
     <div ref={root} className="absolute inset-x-2 bottom-2">
+      {!tool && above}
       {tool && (
         <div
           id="inside-tool"

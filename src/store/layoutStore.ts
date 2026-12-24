@@ -72,7 +72,14 @@ export interface LayoutState {
 
   addFurniture: (type: FurnitureType) => void;
   /** 원하는 중심점으로 이동 (그리드·정렬 스냅과 벽 제한은 내부에서 처리) */
-  moveFurniture: (id: string, cx: number, cy: number) => void;
+  moveFurniture: (id: string, cx: number, cy: number, live?: boolean) => void;
+  /**
+   * 3D 에서 끌기: 시작할 때 beginMove 로 지금 상태를 받아 두고, 끄는 동안에는 live 로 옮겨 기록을 남기지 않는다.
+   * 놓으면 commitMove 가 실제로 옮겨졌을 때만 기록 한 번, 취소하면 revertMove 가 처음 자리로.
+   */
+  beginMove: () => MoveStart;
+  commitMove: (id: string, start: MoveStart) => void;
+  revertMove: (start: MoveStart) => void;
   /** 방향키 이동: 다음 10cm 눈금으로 (fine 이면 1cm 씩) */
   nudgeFurniture: (id: string, dirX: number, dirY: number, fine: boolean) => void;
   rotateFurniture: (id: string) => void;
@@ -93,7 +100,7 @@ export interface LayoutState {
   /** 벽걸이 액자 추가. 네 벽 모두 자리가 없으면 false */
   addWallFrame: () => boolean;
   /** 액자를 벽 위 원하는 위치로 (문·창문·다른 액자를 피한 가장 가까운 자리). 자리가 없으면 false */
-  moveWallFrame: (id: string, wall: Wall, offset: number) => boolean;
+  moveWallFrame: (id: string, wall: Wall, offset: number, live?: boolean) => boolean;
   /** 액자 크기·설치 높이·그림 변경. 커진 액자가 들어갈 자리가 없으면 false */
   updateWallFrame: (id: string, patch: FramePatch) => boolean;
   removeWallFrame: (id: string) => void;
@@ -142,6 +149,12 @@ export interface HistoryEntry {
   furniture: Furniture[];
   wallFrames: WallFrame[];
   interior: InteriorSettings;
+}
+
+/** 끌기 전의 상태 */
+export interface MoveStart {
+  entry: HistoryEntry;
+  dirty: boolean;
 }
 
 const entryOf = ({ room, openings, furniture, wallFrames, interior }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior });
@@ -236,7 +249,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
   },
 
-  moveFurniture: (id, cx, cy) => {
+  moveFurniture: (id, cx, cy, live) => {
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
@@ -245,8 +258,29 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     set({
       furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
       dirty: true,
-      ...recordHistory(s, `move:${id}`),
+      ...(!live && recordHistory(s, `move:${id}`)),
     });
+  },
+
+  beginMove: () => {
+    const s = get();
+    return { entry: entryOf(s), dirty: s.dirty };
+  },
+
+  commitMove: (id, start) => {
+    const s = get();
+    const from = start.entry.furniture.find((f) => f.id === id) ?? start.entry.wallFrames.find((f) => f.id === id);
+    const to = s.furniture.find((f) => f.id === id) ?? s.wallFrames.find((f) => f.id === id);
+    if (!from || !to) return;
+    const same = 'x' in from && 'x' in to ? from.x === to.x && from.y === to.y : 'offset' in from && 'offset' in to && from.offset === to.offset;
+    if (same) return s.revertMove(start);
+    lastRecord = { key: '', time: 0 };
+    set({ past: [...s.past, start.entry].slice(-HISTORY_LIMIT), future: [], dirty: true });
+  },
+
+  revertMove: ({ entry, dirty }) => {
+    const s = get();
+    if (s.furniture !== entry.furniture || s.wallFrames !== entry.wallFrames) set({ furniture: entry.furniture, wallFrames: entry.wallFrames, dirty });
   },
 
   nudgeFurniture: (id, dirX, dirY, fine) => {
@@ -318,13 +352,13 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     return true;
   },
 
-  moveWallFrame: (id, wall, offset) => {
+  moveWallFrame: (id, wall, offset, live) => {
     const s = get();
     const cur = s.wallFrames.find((f) => f.id === id);
     const next = cur && placeFrame(cur, wall, offset, s.room, s.openings, s.wallFrames);
     if (!cur || !next) return false;
     if (next.wall === cur.wall && next.offset === cur.offset && next.width === cur.width) return true;
-    set({ wallFrames: s.wallFrames.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, `frame-move:${id}`) });
+    set({ wallFrames: s.wallFrames.map((f) => (f.id === id ? next : f)), dirty: true, ...(!live && recordHistory(s, `frame-move:${id}`)) });
     return true;
   },
 

@@ -15,6 +15,7 @@ import {
   type InsidePose,
   type InsidePreset,
 } from '../../lib/interiorView';
+import { useDragStore } from '../../store/dragStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
 import { aimInside } from './insideCamera';
@@ -91,11 +92,13 @@ export function InteriorControls({ room, openings, furniture, request, onCut, on
     }
   }, [request, camera]);
 
-  // 방 크기·가구가 바뀌어 지금 자리가 막히면 빈 자리로
+  // 방 크기·가구가 바뀌어 지금 자리가 막히면 빈 자리로 (가구를 끄는 동안에는 시점을 붙잡아 두고, 놓은 뒤에)
+  const dragging = useDragStore((s) => s.moving !== null);
   useEffect(() => {
+    if (dragging) return;
     const goal = view.current?.goal;
     if (goal) Object.assign(goal, keepInside(area, goal.x, goal.z));
-  }, [area]);
+  }, [area, dragging]);
 
   useFrame((_, delta) => {
     const v = view.current;
@@ -160,6 +163,7 @@ export function InteriorControls({ room, openings, furniture, request, onCut, on
     };
 
     const down = (e: PointerEvent) => {
+      if (useDragStore.getState().held) return; // 선택한 가구를 잡은 손가락
       stopTween();
       held.set(e.pointerId, { x: e.clientX, y: e.clientY });
       element.setPointerCapture?.(e.pointerId);
@@ -199,6 +203,7 @@ export function InteriorControls({ room, openings, furniture, request, onCut, on
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (useDragStore.getState().held) return;
       stopTween();
       const dy = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
       walk(clamp(-dy * (e.ctrlKey ? 0.012 : 0.0025), -0.4, 0.4), 0);

@@ -4,6 +4,8 @@
  */
 export const TAP_SLOP_PX = 10;
 export const TAP_MAX_MS = 300;
+/** 3D 화면: 이보다 많이 움직였으면 선택이 아니라 카메라 회전 */
+export const PICK_SLOP_PX = 8;
 
 /**
  * 같은 자리를 곧바로 다시 탭하면 직전에 탭한 가구로 이어서 본다.

@@ -32,6 +32,9 @@ interface UiState {
   /** 실사 렌더 창이 열려 있는지: 하루 재생을 멈춰 얼린 장면과 시각이 어긋나지 않게 함 (저장하지 않음) */
   rendering: boolean;
   setFov: (fov: number) => void;
+  /** 휴대폰에서 치수·색 패널을 펼쳐 둔 가구·문·창·액자 id (다른 것을 고르면 저절로 접힘, 저장하지 않음) */
+  sizeFor: string | null;
+  setSizeFor: (id: string | null) => void;
   /** 가구 팔레트에서 보고 있는 종류 (저장하지 않음) */
   paletteTab: CategoryId | 'all';
   setPaletteTab: (tab: CategoryId | 'all') => void;
@@ -98,6 +101,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   closeShowroom: () => get().showroom && set({ showroom: null, inside: insideBefore }),
   rendering: false,
   setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
+  sizeFor: null,
+  setSizeFor: (sizeFor) => set({ sizeFor }),
   paletteTab: 'all',
   setPaletteTab: (paletteTab) => set({ paletteTab }),
   setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),

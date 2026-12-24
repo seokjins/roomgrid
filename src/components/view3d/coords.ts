@@ -11,6 +11,11 @@ export function toWorld(x: number, y: number, room: Room): [number, number] {
   return [M(x - room.width / 2), M(y - room.depth / 2)];
 }
 
+/** toWorld 의 반대: 3D 월드 좌표(m) → 2D 평면 좌표(cm) */
+export function toPlan(x: number, z: number, room: Room): [number, number] {
+  return [x * 100 + room.width / 2, z * 100 + room.depth / 2];
+}
+
 /**
  * 벽 로컬 좌표계: 로컬 +x = 벽을 따라, 로컬 +y = 위, 로컬 +z = 방 안쪽.
  * flip=true 인 벽은 로컬 u가 2D offset 방향과 반대 → u = L - offset.

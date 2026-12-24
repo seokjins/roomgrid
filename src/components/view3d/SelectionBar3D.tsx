@@ -1,0 +1,67 @@
+import type { ReactNode } from 'react';
+import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { useRotateTap } from '../../hooks/useRotateTap';
+import { useDragStore } from '../../store/dragStore';
+import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
+import { RotateIcon } from '../editor2d/FurnitureInspector';
+
+const BTN = 'touch-target flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold transition';
+
+/**
+ * 3D 에서 고른 가구·액자의 조작 줄 (높이 40px). 3D 위에 떠 있어 화면 높이를 줄이지 않고, 선택을 풀면 사라짐.
+ * sizable: 휴대폰. 이름을 누르면 아래에 치수·색 패널을 펼침 (넓은 화면은 옆 패널에 이미 있음)
+ */
+export function SelectionBar3D({ sizable, className }: { sizable: boolean; className: string }) {
+  const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
+  const frame = useLayoutStore((s) => s.wallFrames.find((f) => f.id === s.selectedId) ?? null);
+  const removeFurniture = useLayoutStore((s) => s.removeFurniture);
+  const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
+  const select = useLayoutStore((s) => s.select);
+  const rotateTap = useRotateTap(item?.id);
+  const sizeFor = useUiStore((s) => s.sizeFor);
+  const setSizeFor = useUiStore((s) => s.setSizeFor);
+  const moving = useDragStore((s) => s.moving !== null);
+
+  const target = item ?? frame;
+  if (!target || (sizable && sizeFor === target.id)) return null;
+  const name = item ? FURNITURE_CATALOG[item.type].label : '벽걸이 액자';
+  const label: ReactNode = <span className="max-w-[7.5rem] truncate">{name}</span>;
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={`${name} 3D 편집`}
+      className={`slim absolute left-1/2 z-[5] flex h-10 max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/70 bg-white/80 px-1 shadow-md backdrop-blur-md transition-opacity [--touch:32px] ${
+        moving ? 'pointer-events-none opacity-40' : ''
+      } ${className}`}
+    >
+      {sizable ? (
+        <button type="button" onClick={() => setSizeFor(target.id)} aria-label={`${name} 크기·색 편집`} className={`${BTN} font-bold text-slate-800`}>
+          {label}
+          <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M2 6.5 5 3.5l3 3" />
+          </svg>
+        </button>
+      ) : (
+        <span className="flex px-2.5 text-xs font-bold text-slate-800">{label}</span>
+      )}
+      <span className="h-4 w-px shrink-0 bg-slate-300" aria-hidden />
+      {item && (
+        <button type="button" {...rotateTap} aria-label="90° 회전" className={`${BTN} touch-manipulation text-indigo-700 hover:bg-indigo-50`}>
+          <RotateIcon />
+          90°<span className="max-[359px]:hidden"> 회전</span>
+        </button>
+      )}
+      <button type="button" onClick={() => (item ? removeFurniture(item.id) : removeWallFrame(target.id))} aria-label="삭제" className={`${BTN} text-red-600 hover:bg-red-50`}>
+        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" />
+        </svg>
+        삭제
+      </button>
+      <button type="button" onClick={() => select(null)} aria-label="선택 해제" className={`${BTN} w-8 !px-0 text-slate-500 hover:bg-slate-100`}>
+        ✕
+      </button>
+    </div>
+  );
+}

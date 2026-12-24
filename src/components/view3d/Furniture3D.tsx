@@ -1,18 +1,17 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { isFloorDecor, isRoundType } from '../../data/furnitureCatalog';
-import { cornerDeskParts, isRoundRug } from '../../lib/furnitureSize';
-import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
+import { isFloorDecor } from '../../data/furnitureCatalog';
+import { forgetTap, rememberTap, PICK_SLOP_PX, repeatTapTarget, TAP_MAX_MS } from '../../lib/touchTap';
 import { curtainOver, type Sides } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
-import { M, toWorld } from './coords';
+import { toWorld } from './coords';
 import { FurnitureModel } from './FurnitureModels';
-import { useLook, useLookStore } from './look';
-import { DecorLayer } from './parts';
+import { useLookStore } from './look';
 import { Rug3D } from './Rug3D';
+import { FloorHandle, SelectionMark } from './SelectionMark';
 
 interface Props {
   item: Furniture;
@@ -25,42 +24,11 @@ interface Props {
 
 const NO_CURTAIN: Sides = [0, 0, 0, 0];
 
-/** 선택·충돌 표시: 실제로 차지하는 바닥 모양 그대로 (원형 가구는 원, ㄱ자 책상은 ㄱ자) */
-function FloorMark({ item, color }: { item: Furniture; color: string }) {
-  const material = <meshBasicMaterial color={color} transparent opacity={0.38} depthWrite={false} toneMapped={false} />;
-  const margin = 0.08;
-  if (isRoundType(item.type) || (isFloorDecor(item.type) && isRoundRug(item))) {
-    return (
-      <mesh position={[0, 0.016, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-        <circleGeometry args={[(M(item.w) + margin) / 2, 48]} />
-        {material}
-      </mesh>
-    );
-  }
-  const whole = { x: -item.w / 2, y: -item.d / 2, w: item.w, h: item.d };
-  const parts = item.type === 'cornerDesk' ? Object.values(cornerDeskParts(item.w, item.d)) : [whole];
-  return (
-    <>
-      {parts.map((r, i) => {
-        // 이어지는 두 번째 조각은 첫 조각과 겹쳐 진해지지 않게 맞닿는 쪽 여백을 뺌
-        const join = i ? margin / 2 : 0;
-        return (
-          <mesh key={i} position={[M(r.x + r.w / 2), 0.016, M(r.y + r.h / 2) + join / 2 + (i ? margin / 4 : 0)]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-            <planeGeometry args={[M(r.w) + margin, M(r.h) + (i ? 0 : margin)]} />
-            {material}
-          </mesh>
-        );
-      })}
-    </>
-  );
-}
-
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
   const [x, z] = toWorld(item.x, item.y, room);
   // 2D 시계방향 회전 = 위에서 볼 때 시계방향 = Y축 음의 회전
   const rotY = (-item.rotation * Math.PI) / 180;
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);
-  const inside = useLook() === 'inside';
   const showroom = useUiStore((s) => s.showroom !== null);
   const marks = useLookStore((s) => s.marks);
   // 책상은 창가 커튼이 윗면을 지나가는 만큼 소품을 앞으로 당겨 놓음
@@ -75,11 +43,10 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
     e.stopPropagation();
     const p = press.current;
     press.current = null;
-    // 실내뷰는 사방이 가구와 벽이라, 둘러보려고 끈 것을 선택으로 보지 않음 (쇼룸에서는 상품 창이 열리므로 전체뷰도 같게)
-    if ((inside || showroom) && e.delta > TAP_SLOP_PX) return;
-    // 손가락·펜으로 이미 선택된 가구를 짧게 다시 탭 → 시계 방향 90° (2D 평면과 같은 기준: 10px·300ms)
-    // 화면을 돌리던 드래그·마우스 클릭은 기존대로 선택만
-    const tap = p && p.touch && e.delta < TAP_SLOP_PX && e.nativeEvent.timeStamp - p.time < TAP_MAX_MS;
+    // 가구 위에서 시작했어도 화면을 돌리려고 끈 것은 선택이 아님
+    if (e.delta > PICK_SLOP_PX) return;
+    // 손가락·펜으로 이미 선택된 가구를 짧게 다시 탭 → 시계 방향 90° (2D 평면과 같게). 마우스 클릭은 선택만
+    const tap = p && p.touch && e.nativeEvent.timeStamp - p.time < TAP_MAX_MS;
     if (!tap) {
       forgetTap();
       onSelect(item.id);
@@ -95,18 +62,17 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   };
 
   return (
-    <group position={[x, 0, z]} rotation={[0, rotY, 0]} onPointerDown={handlePointerDown} onClick={handleClick}>
-      {/* 위치만 바뀌는 드래그 중에는 모델을 다시 만들지 않음 */}
-      {isFloorDecor(item.type) ? (
-        <Rug3D w={item.w} d={item.d} color={item.color} />
-      ) : (
-        <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} curtain={curtain} />
-      )}
-      {(selected || conflict) && marks && (
-        <DecorLayer>
-          <FloorMark item={item} color={conflict ? '#ef4444' : '#6366f1'} />
-        </DecorLayer>
-      )}
+    <group position={[x, 0, z]} userData={{ item: item.id }}>
+      <group rotation={[0, rotY, 0]} onPointerDown={handlePointerDown} onClick={handleClick}>
+        {/* 위치만 바뀌는 드래그 중에는 모델을 다시 만들지 않음 */}
+        {isFloorDecor(item.type) ? (
+          <Rug3D w={item.w} d={item.d} color={item.color} />
+        ) : (
+          <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} curtain={curtain} />
+        )}
+      </group>
+      {(selected || conflict) && marks && <SelectionMark item={item} room={room} selected={selected} conflict={conflict} movable={!showroom} />}
+      {selected && !showroom && <FloorHandle item={item} />}
     </group>
   );
 }

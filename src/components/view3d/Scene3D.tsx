@@ -1,14 +1,14 @@
 import { Canvas } from '@react-three/fiber';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
+import { ACESFilmicToneMapping, SRGBColorSpace, Vector3, type Group, type Intersection, type Raycaster } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
 import { useCloudStore } from '../../store/cloudStore';
-import { useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
+import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
 import { saveInteriorPhoto } from '../../lib/photo';
 import { computeSun } from '../../lib/sun';
-import { forgetTap, rememberTap, repeatTapTarget } from '../../lib/touchTap';
+import { forgetTap, PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore, type Quality } from '../../store/uiStore';
@@ -24,6 +24,7 @@ import { OVERVIEW_FOV } from './insideCamera';
 import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { InsideLoop } from './InsideLoop';
 import { InteriorControls } from './InteriorControls';
+import { ItemDrag } from './ItemDrag';
 import { useLookStore } from './look';
 import { disposeSharedMaterials } from './materials';
 import { OVERVIEWS, OverviewControls, ShowroomOrbit, type OverviewMemory, type OverviewMode } from './OverviewControls';
@@ -33,6 +34,8 @@ import { PostStage } from './PostStage';
 import { RoomShell } from './RoomShell';
 import { SafeBoundary } from './SafeBoundary';
 import { SceneLighting } from './SceneLighting';
+import { SelectionBar3D } from './SelectionBar3D';
+import { MarkWarmup } from './SelectionMark';
 import { IdleWarmup, ShaderWarmup } from './ShaderWarmup';
 import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
@@ -120,6 +123,11 @@ function BrokenNotice({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** 가구·문·창 말고 다른 곳을 눌렀을 때 받는 자리: 어디를 누르든 가장 뒤에서 맞음 */
+function behindAll(this: Group, _: Raycaster, hits: Intersection[]) {
+  hits.push({ distance: 1e5, point: new Vector3(), object: this });
+}
+
 /** 시점을 끊어 옮길 때 화면을 가리는 시간 (ms) */
 const VEIL_MS = 130;
 
@@ -164,6 +172,8 @@ export function Scene3D() {
   const { round, light, broken, lost, broke, retry, trust } = useRevive();
   const quality: Quality = light ? 'standard' : chosen;
   const phone = useIsPhone();
+  const mobile = useIsMobile();
+  const only3d = useUiStore((s) => s.view === '3d');
   const inside = useUiStore((s) => s.inside);
   const setInside = useUiStore((s) => s.setInside);
   // 셰이더 준비가 끝난 화질. 준비 중에는 렌더를 멈춰 첫 화면은 배경만, 화질 전환 때는 직전 화면을 그대로 보여 줌
@@ -193,6 +203,9 @@ export function Scene3D() {
     setShot((s) => ({ preset: 'corner1', nonce: s.nonce + 1 }));
   }, [showroom]);
   const frame = useRef<HTMLDivElement>(null);
+  /** 끌어서 옮길 수 있는 가구·액자 묶음 */
+  const items = useRef<Group>(null);
+  const picked = useLayoutStore((s) => [s.furniture, s.wallFrames].some((list) => list.some((f) => f.id === s.selectedId)));
   const roam = useCallback(() => setRoaming(true), []);
   const switchLook = (next: boolean) => {
     if (next === useUiStore.getState().inside) return;
@@ -226,6 +239,9 @@ export function Scene3D() {
     void savePhoto();
   };
 
+  /** 고른 가구·액자의 조작 줄. 휴대폰 분할 화면에는 아래에 편집 줄이 이미 있음 */
+  const bar = (place: string) => (!mobile || only3d) && !preparing && !broken && !sheetBusy && <SelectionBar3D sizable={phone} className={place} />;
+
   return (
     <div ref={frame} className="relative h-full w-full overflow-hidden">
       <SkyBackdrop />
@@ -258,18 +274,24 @@ export function Scene3D() {
                 lost();
               });
             }}
-            onPointerMissed={(e) => {
-              // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 빗나간 경우 → 그 가구 회전 (뒤따르는 dblclick 은 무시)
-              const repeat = repeatTapTarget(e);
-              if (!repeat) {
-                forgetTap();
-                select(null);
-              } else if (e.type === 'click') {
-                rotateFurniture(repeat);
-                rememberTap(repeat, e);
-              }
-            }}
           >
+            <group
+              raycast={behindAll}
+              onClick={(e) => {
+                // 빈 곳을 짧게 누르면 선택 해제. 화면을 돌린 것이면 그대로 둠
+                if (e.delta > PICK_SLOP_PX) return;
+                // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 빗나간 경우 → 그 가구 회전
+                const repeat = repeatTapTarget(e.nativeEvent);
+                if (repeat) {
+                  rotateFurniture(repeat);
+                  rememberTap(repeat, e.nativeEvent);
+                } else {
+                  forgetTap();
+                  select(null);
+                }
+              }}
+            />
+            <MarkWarmup />
             <group position={[0, FLOOR_Y, 0]}>
               <SceneLighting />
               <RoomShell
@@ -281,21 +303,23 @@ export function Scene3D() {
                 onSelect={select}
                 showGuides={!sheetBusy && !showroom}
               />
-              <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
               <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
               {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
               {!showroom && <Decor room={room} openings={openings} furniture={furniture} interior={interior} hasFrames={wallFrames.length > 0} />}
-              {furniture.map((f) => (
-                <Furniture3D
-                  key={f.id}
-                  item={f}
-                  room={room}
-                  selected={f.id === selectedId}
-                  conflict={conflictIds.has(f.id)}
-                  onSelect={select}
-                  onRotate={rotateFurniture}
-                />
-              ))}
+              <group ref={items}>
+                <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
+                {furniture.map((f) => (
+                  <Furniture3D
+                    key={f.id}
+                    item={f}
+                    room={room}
+                    selected={f.id === selectedId}
+                    conflict={conflictIds.has(f.id)}
+                    onSelect={select}
+                    onRotate={rotateFurniture}
+                  />
+                ))}
+              </group>
               <SunBeams room={room} openings={openings} />
               <CaptureBridge room={room} openings={openings} furniture={furniture} />
             </group>
@@ -311,6 +335,7 @@ export function Scene3D() {
             ) : (
               <OverviewControls mode={view.mode} nonce={view.nonce} room={room} fit={phone} memory={overview} />
             )}
+            <ItemDrag items={items} room={room} enabled={!showroom && !sheetBusy && !studio && !saving && !hidden} />
             {showroom && <PinProjector board={pins} />}
             <PostStage enabled={quality === 'high' && !preparing} />
             <ShaderWarmup variant={quality} onReady={setCompiled} />
@@ -356,16 +381,34 @@ export function Scene3D() {
               <PresetButtons preset={roaming ? null : shot.preset} onPreset={pickShot} />
             </div>
           ) : phone ? (
-            <InsideBar preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} />
+            <InsideBar preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} above={bar('bottom-full mb-1.5')} />
           ) : (
-            <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} />
+            <InsidePanel preset={roaming ? null : shot.preset} onPreset={pickShot} saving={saving} onSave={() => void savePhoto()} onRender={openStudio} above={bar('bottom-full mb-2')} />
           )}
         </>
       ) : (
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur max-md:bottom-2 max-md:left-2 max-[359px]:bottom-12">
-          <span className="coarse:hidden">드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동</span>
-          <span className="hidden coarse:inline">한 손가락: 회전 · 두 손가락: 확대·이동</span>
-        </div>
+        <>
+          {!showroom && bar('bottom-12 md:bottom-14')}
+          <div
+            className={`pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur max-md:bottom-2 max-md:left-2 ${
+              picked && !showroom ? 'max-[359px]:hidden' : 'max-[359px]:bottom-12'
+            }`}
+          >
+            {showroom ? (
+              <>
+                <span className="coarse:hidden">드래그: 회전 · 휠: 확대 · 우클릭 드래그: 이동</span>
+                <span className="hidden coarse:inline">한 손가락: 회전 · 두 손가락: 확대·이동</span>
+              </>
+            ) : picked ? (
+              '고른 것을 끌면 이동 · 빈 곳을 끌면 회전'
+            ) : (
+              <>
+                <span className="coarse:hidden">클릭: 가구 선택 · 드래그: 회전 · 휠: 확대</span>
+                <span className="hidden coarse:inline">가구 톡: 선택 · 끌기: 회전 · 두 손가락: 확대</span>
+              </>
+            )}
+          </div>
+        </>
       )}
 
       <div

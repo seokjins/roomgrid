@@ -1,11 +1,10 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { DoubleSide, type Mesh } from 'three';
-import { rememberTap, repeatTapTarget, TAP_SLOP_PX } from '../../lib/touchTap';
+import { PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutSource } from '../../store/layoutStore';
 import type { Opening } from '../../types/layout';
 import { M } from './coords';
-import { useLook } from './look';
 import { PICK_LAYER, type V3 } from './parts';
 
 /** 벽에 붙은 것(문·창·액자)의 선택 판정과 위치 표시 */
@@ -24,7 +23,6 @@ export interface Hole {
 /** 문·창·액자 클릭 판정 상자 (화면에는 안 그려짐). 앞쪽 벽이 잘려 있어도 그 자리를 눌러 선택 가능 */
 export function WallPick({ id, hole, onSelect }: { id: string; hole: Hole; onSelect: (id: string) => void }) {
   const ref = useRef<Mesh>(null);
-  const inside = useLook() === 'inside';
   const layout = useLayoutSource();
   useLayoutEffect(() => {
     ref.current?.layers.set(PICK_LAYER);
@@ -38,8 +36,8 @@ export function WallPick({ id, hole, onSelect }: { id: string; hole: Hole; onSel
   const z0 = -WALL_T - 0.01;
   const z1 = 0.06;
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    // 실내뷰에서 둘러보려고 끈 것은 선택이 아님
-    if (inside && e.delta > TAP_SLOP_PX) {
+    // 화면을 돌리려고 끈 것은 선택이 아님
+    if (e.delta > PICK_SLOP_PX) {
       e.stopPropagation();
       return;
     }
@@ -59,7 +57,7 @@ export function WallPick({ id, hole, onSelect }: { id: string; hole: Hole; onSel
     <mesh
       ref={ref}
       position={[(a0 + a1) / 2, (b0 + b1) / 2, (z0 + z1) / 2]}
-      userData={{ backdrop: true }}
+      userData={{ backdrop: true, item: id }}
       onClick={onClick}
       onPointerOver={(e) => {
         e.stopPropagation();
