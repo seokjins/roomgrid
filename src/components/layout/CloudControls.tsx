@@ -57,14 +57,14 @@ function SaveStatus() {
         title="Saved to Cloud"
         className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"
       >
-        ✓<span className="hidden sm:inline">Saved to Cloud</span>
+        ✓<span className="hidden min-[1800px]:inline">Saved to Cloud</span>
       </span>
     );
   }
   if (cloudId && dirty) {
     return (
       <span title="저장 안 된 변경 사항" className="whitespace-nowrap text-xs text-amber-600">
-        ●<span className="hidden xl:inline"> 저장 안 된 변경 사항</span>
+        ●<span className="hidden min-[1800px]:inline"> 저장 안 된 변경 사항</span>
       </span>
     );
   }
@@ -131,7 +131,7 @@ export function CloudControls() {
   };
 
   return (
-    <div ref={rootRef} className="relative flex items-center gap-1 sm:gap-2">
+    <div ref={rootRef} className="relative flex items-center gap-1 lg:gap-2">
       <SaveStatus />
 
       {!isSupabaseConfigured && (
@@ -167,7 +167,7 @@ export function CloudControls() {
         title={cloudId ? '현재 레이아웃 공유 링크 복사' : '저장 후 공유 링크를 복사합니다'}
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
-        🔗<span className="hidden xl:inline">공유 링크 복사</span>
+        🔗<span className="hidden 2xl:inline">공유 링크 복사</span>
       </button>
       <button
         type="button"
@@ -180,7 +180,7 @@ export function CloudControls() {
         className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
       >
         <QrIcon />
-        <span className="hidden xl:inline">QR 공유</span>
+        <span className="hidden 2xl:inline">QR 공유</span>
       </button>
 
       {qrOpen && <QRShareModal onClose={closeQr} />}

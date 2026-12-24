@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { AFFILIATE_FALLBACK, type AffiliateProduct } from '../data/affiliateCatalog';
+import { supabase } from '../lib/supabase';
+
+export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
+
+const COLUMNS = 'id, category_key, furniture_types, title, badge, description, partner_url, priority';
+/** 이 시간 안에 다시 열면 새로 조회하지 않음 */
+const FRESH_MS = 10 * 60_000;
+/** 이보다 오래 걸리면 로컬 상품으로 먼저 보여 줌 */
+const TIMEOUT_MS = 5000;
+
+let cache: { at: number; products: readonly AffiliateProduct[] } | null = null;
+let pending: Promise<readonly AffiliateProduct[]> | null = null;
+
+const freshCache = () => (cache && Date.now() - cache.at < FRESH_MS ? cache.products : null);
+
+/** 판매 중인 상품 조회. 실패·시간 초과면 로컬 7종으로 대체하고, 다음에 열 때 다시 시도 */
+function fetchProducts(): Promise<readonly AffiliateProduct[]> {
+  pending ??= (async () => {
+    try {
+      if (!supabase) return AFFILIATE_FALLBACK;
+      const { data, error } = await supabase
+        .from('affiliate_products')
+        .select(COLUMNS)
+        .eq('is_active', true)
+        .order('priority')
+        .order('created_at')
+        .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
+        .returns<AffiliateProduct[]>();
+      if (error) throw error;
+      cache = { at: Date.now(), products: data };
+      return data;
+    } catch {
+      return cache?.products ?? AFFILIATE_FALLBACK;
+    } finally {
+      pending = null;
+    }
+  })();
+  return pending;
+}
+
+/** 쿠팡 파트너스 상품 목록 (불러오는 동안 null) */
+export function useAffiliateProducts(): readonly AffiliateProduct[] | null {
+  const [products, setProducts] = useState(freshCache);
+  useEffect(() => {
+    if (products) return;
+    let alive = true;
+    void fetchProducts().then((list) => alive && setProducts(list));
+    return () => {
+      alive = false;
+    };
+  }, [products]);
+  return products;
+}
+
+/** 클릭 기록. 기다리지 않고 보내며, 실패해도 링크 열기에는 영향이 없음 */
+export function trackAffiliateClick(click: { product: AffiliateProduct; furnitureType: string; source: AffiliateSource; roomSize: string }): void {
+  if (!supabase) return;
+  void supabase
+    .from('affiliate_clicks')
+    .insert({
+      product_id: click.product.id,
+      category_key: click.product.category_key,
+      furniture_type: click.furnitureType,
+      source: click.source,
+      room_size: click.roomSize,
+    })
+    .then(undefined, () => {});
+}

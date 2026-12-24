@@ -38,7 +38,7 @@ export function InstallButton() {
         className="touch-target inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-100 sm:px-3"
       >
         <InstallIcon />
-        <span className="hidden 2xl:inline">앱 설치</span>
+        <span className="hidden min-[1800px]:inline">앱 설치</span>
       </button>
       {guideOpen && <InstallGuideModal onClose={() => setGuideOpen(false)} />}
     </>

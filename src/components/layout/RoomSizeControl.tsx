@@ -141,10 +141,10 @@ export function RoomSizeControl() {
         <RulerIcon />
         <span className="tabular-nums">
           {room.width}×{room.depth}
-          <span className="hidden sm:inline"> cm</span>
+          <span className="hidden md:inline"> cm</span>
         </span>
-        <span className="hidden text-slate-400 xl:inline">· {area.m2}㎡</span>
-        <span className="hidden text-[10px] text-slate-400 sm:inline">▾</span>
+        <span className="hidden text-slate-400 min-[1400px]:inline">· {area.m2}㎡</span>
+        <span className="hidden text-[10px] text-slate-400 md:inline">▾</span>
       </button>
 
       {open && (
