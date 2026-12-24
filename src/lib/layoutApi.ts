@@ -33,14 +33,17 @@ export async function saveLayout(input: {
   return { ...data, option_name: toOptionName(data.option_name) } as LayoutSummary;
 }
 
-export async function loadLayout(id: string): Promise<LayoutRecord> {
-  const { data, error } = await client()
+/** 다시 시도해도 열 수 없는 경우 (지워졌거나 잘못된 배치). 연결 문제와 구분 */
+export class LayoutUnavailable extends Error {}
+
+export async function loadLayout(id: string, signal?: AbortSignal): Promise<LayoutRecord> {
+  const query = client()
     .from('layouts')
     .select('id, title, option_name, room_data, created_at')
-    .eq('id', id)
-    .maybeSingle();
+    .eq('id', id);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
   if (error) throw new Error(`불러오기 실패: ${error.message}`);
-  if (!data) throw new Error('해당 ID의 레이아웃을 찾을 수 없습니다');
-  if (!isSnapshot(data.room_data)) throw new Error('레이아웃 데이터 형식이 올바르지 않습니다');
+  if (!data) throw new LayoutUnavailable('해당 ID의 레이아웃을 찾을 수 없습니다');
+  if (!isSnapshot(data.room_data)) throw new LayoutUnavailable('레이아웃 데이터 형식이 올바르지 않습니다');
   return { ...data, option_name: toOptionName(data.option_name) } as LayoutRecord;
 }

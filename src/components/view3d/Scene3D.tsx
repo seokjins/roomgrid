@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
+import { useBootStore } from '../../store/bootStore';
 import { useCloudStore } from '../../store/cloudStore';
 import { useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
@@ -169,6 +170,10 @@ export function Scene3D() {
   const [compiled, setCompiled] = useState<Quality | null>(null);
   const preparing = compiled !== quality;
   const maxDpr = MAX_DPR[compiled ?? quality][useTouchDevice() ? 'touch' : 'desktop'];
+  // 로딩 화면에 알림: 3D 를 쓸 수 없는 기기면 안내를 볼 수 있게 끝난 것으로
+  useEffect(() => {
+    if (!preparing || broken) useBootStore.setState({ scene: 'ready' });
+  }, [preparing, broken]);
   // 3D 화면이 사라지면 공유 재질·텍스처의 GPU 메모리 해제
   useEffect(() => disposeSharedMaterials, []);
   // 3D 화면을 새로 만들면 셰이더도 처음부터 다시 준비
@@ -237,6 +242,7 @@ export function Scene3D() {
             gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
             camera={{ position: OVERVIEWS.persp.position, fov: OVERVIEW_FOV, near: 0.1, far: 100 }}
             onCreated={({ gl, camera, raycaster }) => {
+              if (useBootStore.getState().scene === 'waiting') useBootStore.setState({ scene: 'mounted' });
               gl.toneMapping = ACESFilmicToneMapping;
               gl.outputColorSpace = SRGBColorSpace;
               // 셰이더 오류 검사는 그래픽 장치의 답을 기다려야 해서, 재질이 처음 쓰일 때 화면이 끊길 수 있음 → 개발 중에만

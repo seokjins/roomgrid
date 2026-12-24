@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { LoadingScreen } from './components/loading/LoadingScreen';
 import { ShowroomBar, ShowroomHeader, useShowroomDialog } from './components/showroom/Showroom';
 import { ShowroomButton } from './components/layout/ShowroomButton';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
@@ -18,11 +19,8 @@ import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
 import { Scene3D } from './components/view3d/Scene3D';
 import { showroomStore } from './data/showrooms';
-import { extractLayoutId } from './lib/snapshot';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
-import { isSupabaseConfigured } from './lib/supabase';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
-import { useCloudStore } from './store/cloudStore';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
 
@@ -35,18 +33,6 @@ const MAIN_GRID: Record<ViewMode, string> = {
 /** 모바일 분할: 2D·3D 패널이 각각 본문 높이를 꽉 채우고 아래로 이어짐 (2D 평면이 한 화면에 다 보이게) */
 const MOBILE_SPLIT = 'grid-cols-1 auto-rows-[100%]';
 
-/** 주소에 ?id= 가 있으면(공유 링크·새로고침) 해당 레이아웃을 클라우드에서 불러옴 */
-function useInitialCloudLoad() {
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current || !isSupabaseConfigured) return;
-    started.current = true; // StrictMode 이중 실행 방지
-    const raw = new URLSearchParams(window.location.search).get('id');
-    const id = raw ? extractLayoutId(raw) : null;
-    if (id) void useCloudStore.getState().load(id);
-  }, []);
-}
-
 function PanelHeader({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
@@ -57,7 +43,6 @@ function PanelHeader({ title, sub }: { title: string; sub: string }) {
 }
 
 export default function App() {
-  useInitialCloudLoad();
   // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
   const windowFacing = useLayoutStore((s) => mainWindowFacing(s.openings, s.facing));
   const view = useUiStore((s) => s.view);
@@ -174,6 +159,7 @@ export default function App() {
       )}
       <DiagnosticsBar />
       <Toast />
+      <LoadingScreen />
     </div>
   );
 }

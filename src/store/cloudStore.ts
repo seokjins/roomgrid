@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { copyText } from '../lib/clipboard';
-import { loadLayout, saveLayout, type LayoutSummary } from '../lib/layoutApi';
+import { LayoutUnavailable, loadLayout, saveLayout, type LayoutSummary } from '../lib/layoutApi';
 import { pushHistory, readHistory } from '../lib/savedHistory';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
 import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
@@ -20,7 +20,10 @@ interface CloudState {
   toast: Toast | null;
   /** 현재 배치를 저장하고 새 id 반환 (실패 시 null) */
   save: () => Promise<string | null>;
-  load: (id: string) => Promise<boolean>;
+  /** signal 로 취소하면 늦게 온 응답이 지금 배치를 덮어쓰지 않음 */
+  load: (id: string, signal?: AbortSignal) => Promise<boolean>;
+  /** 마지막 불러오기가 연결 문제로 실패해 다시 시도할 만한지 */
+  retryable: boolean;
   copyShareLink: () => Promise<void>;
   showToast: (kind: ToastKind, text: string) => void;
 }
@@ -32,6 +35,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
   status: 'idle',
   history: readHistory(),
   toast: null,
+  retryable: false,
 
   showToast: (kind, text) => {
     clearTimeout(toastTimer);
@@ -61,10 +65,11 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     }
   },
 
-  load: async (id) => {
-    set({ status: 'loading' });
+  load: async (id, signal) => {
+    set({ status: 'loading', retryable: false });
     try {
-      const row = await loadLayout(id);
+      const row = await loadLayout(id, signal);
+      if (signal?.aborted) return false;
       useLayoutStore.getState().applySnapshot(row.room_data, {
         id: row.id,
         title: row.title,
@@ -81,7 +86,8 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
       get().showToast('info', `'${row.title}' (배치안 ${row.option_name}) 불러옴`);
       return true;
     } catch (e) {
-      set({ status: 'error' });
+      if (signal?.aborted) return false;
+      set({ status: 'error', retryable: !(e instanceof LayoutUnavailable) });
       get().showToast('error', e instanceof Error ? e.message : '불러오기 실패');
       return false;
     }
