@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import type { CategoryId } from '../data/furnitureCatalog';
 import type { ShowroomId } from '../data/showrooms';
-import { isTouchDevice } from '../hooks/useMediaQuery';
+import { PHONE_QUERY, isTouchDevice } from '../hooks/useMediaQuery';
 
-/** 화면 구성: 2D만 · 2D+3D 분할 · 3D만 */
+/** 화면 구성: 2D만 · 2D+3D 분할 (태블릿 이상) · 3D만 */
 export type ViewMode = '2d' | 'split' | '3d';
 
 /** 3D 화질: 고화질은 선명한 해상도·그림자, 표준은 배터리·발열 우선 */
@@ -73,6 +73,8 @@ function loadPrefs(): Prefs {
 
 /** 화질은 사용자가 직접 고른 뒤에만 저장 (그 전에는 기기에 맞는 기본값을 계속 사용) */
 let qualityChosen = false;
+/** 분할을 보다가 휴대폰 폭이 되어 3D 로 바꿔 둔 상태. 창을 다시 넓히면 분할로 돌아감 */
+let splitOnWide = false;
 try {
   qualityChosen = 'quality' in (JSON.parse(localStorage.getItem(KEY) ?? '{}') as object);
 } catch {
@@ -81,7 +83,7 @@ try {
 
 function savePrefs(s: Prefs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ view: s.view, drawerOpen: s.drawerOpen, ...(qualityChosen && { quality: s.quality }) }));
+    localStorage.setItem(KEY, JSON.stringify({ view: splitOnWide ? 'split' : s.view, drawerOpen: s.drawerOpen, ...(qualityChosen && { quality: s.quality }) }));
   } catch {
     /* 저장 공간을 쓸 수 없는 환경(사파리 개인정보 보호 모드 등)은 이번 세션만 유지 */
   }
@@ -117,6 +119,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setPaletteTab: (paletteTab) => set({ paletteTab }),
   setMobileDrawerOpen: (mobileDrawerOpen) => set({ mobileDrawerOpen }),
   setView: (view) => {
+    splitOnWide = false;
     set({ view });
     savePrefs(get());
   },
@@ -130,3 +133,19 @@ export const useUiStore = create<UiState>()((set, get) => ({
     savePrefs(get());
   },
 }));
+
+/** 휴대폰에는 분할이 없음: 분할인 채로 접속했거나 창이 좁아지면 3D 로 바꾸고, 다시 넓어지면 되돌림 */
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const phone = window.matchMedia(PHONE_QUERY);
+  const fit = () => {
+    if (phone.matches && useUiStore.getState().view === 'split') {
+      splitOnWide = true;
+      useUiStore.setState({ view: '3d' });
+    } else if (!phone.matches && splitOnWide) {
+      splitOnWide = false;
+      useUiStore.setState({ view: 'split' });
+    }
+  };
+  fit();
+  phone.addEventListener('change', fit);
+}

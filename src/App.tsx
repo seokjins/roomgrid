@@ -30,7 +30,7 @@ const MAIN_GRID: Record<ViewMode, string> = {
   '2d': 'grid-cols-1 grid-rows-[minmax(0,1fr)]',
   '3d': 'grid-cols-1 grid-rows-[minmax(0,1fr)]',
 };
-/** 모바일 분할: 2D·3D 패널이 각각 본문 높이를 꽉 채우고 아래로 이어짐 (2D 평면이 한 화면에 다 보이게) */
+/** 폭 768px 태블릿의 분할 (휴대폰은 4컷 시트를 찍는 동안에만): 2D·3D 패널이 각각 본문 높이를 꽉 채우고 아래로 이어짐 (2D 평면이 한 화면에 다 보이게) */
 const MOBILE_SPLIT = 'grid-cols-1 auto-rows-[100%]';
 
 function PanelHeader({ title, sub }: { title: string; sub: string }) {
@@ -63,8 +63,8 @@ export default function App() {
     <div className="flex h-full flex-col bg-slate-50 max-md:h-[100dvh] max-md:overflow-hidden">
       <TopBar />
 
-      {/* 휴대폰: 방 크기 · 2D | 분할 | 3D 전환 · 앱 설치 (태블릿 이상은 상단 바 안에 표시) */}
-      <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-1.5 py-1 [--safe-pad:0.75rem] [--touch:36px] sm:hidden">
+      {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 앱 설치 (태블릿 이상은 상단 바 안에 표시) */}
+      <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-1.5 py-1 [--safe-pad:0.75rem] [--touch:36px] max-[359px]:gap-1 max-[359px]:[--safe-pad:0.5rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
         <ShowroomButton />

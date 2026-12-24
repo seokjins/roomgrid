@@ -65,11 +65,13 @@ export function pickPlantSpot(room: Room, openings: Opening[], furniture: Furnit
   return null;
 }
 
-/** 침대 아래(없으면 책상 아래)에 깔리는 러그 영역 */
+/** 바닥이 그대로 보이게 자동 러그를 깔지 않는 침대류 */
+const BEDS: readonly Furniture['type'][] = ['bed', 'mattress', 'sofabed'];
+
+/** 책상 아래에 깔리는 러그 영역. 침대가 있는 방에는 깔지 않고, 다른 침대류 밑으로 들어가는 자리도 피함 */
 export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
-  const bed = furniture.find((f) => f.type === 'bed');
-  const host = bed ?? furniture.find((f) => f.type === 'desk');
-  if (!host) return null;
+  const host = furniture.find((f) => f.type === 'desk');
+  if (!host || furniture.some((f) => f.type === 'bed')) return null;
 
   const t = (host.rotation * Math.PI) / 180;
   // 가구 로컬: u = 폭 방향(→ 평면 (cos, sin)), v = 머리/정면 방향(→ 평면 (sin, -cos))
@@ -77,9 +79,7 @@ export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
   const head = { x: Math.sin(t), y: -Math.cos(t) };
   const hw = host.w / 2;
   const hl = host.d / 2;
-  const [u0, u1, v0, v1] = bed
-    ? [-hw - 45, hw + 45, -hl - 35, hl - host.d * 0.38]
-    : [-hw - 25, hw + 25, -hl - 55, hl + 5];
+  const [u0, u1, v0, v1] = [-hw - 25, hw + 25, -hl - 55, hl + 5];
 
   const xs: number[] = [];
   const ys: number[] = [];
@@ -94,7 +94,8 @@ export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
   const x1 = Math.min(room.width - 3, Math.max(...xs));
   const y1 = Math.min(room.depth - 3, Math.max(...ys));
   if (x1 - x0 < 60 || y1 - y0 < 60) return null;
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return furniture.some((f) => BEDS.includes(f.type) && rectsOverlap(footprint(f), rect)) ? null : rect;
 }
 
 export interface FrameSpot {

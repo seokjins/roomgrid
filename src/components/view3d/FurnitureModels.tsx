@@ -57,7 +57,7 @@ function Bed({ w, d, h, tint }: SizeProps) {
     <>
       {[-1, 1].flatMap((sx) =>
         [-1, 1].map((sz) => (
-          <RBox key={`${sx}${sz}`} args={[0.055, legH + 0.01, 0.055]} radius={0.01} position={[sx * (w / 2 - 0.08), legH / 2, sz * (d / 2 - 0.08)]} material={woodMat('#7d5f42')} />
+          <RBox key={`${sx}${sz}`} args={[0.055, legH + 0.01, 0.055]} radius={0.01} position={[sx * (w / 2 - 0.08), (legH + 0.01) / 2, sz * (d / 2 - 0.08)]} material={woodMat('#7d5f42')} />
         )),
       )}
       {/* 하단 프레임 + 매트리스가 얹히는 안쪽 턱 그늘 */}

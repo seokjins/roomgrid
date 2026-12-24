@@ -88,10 +88,10 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
     const ui = useUiStore.getState();
     const prevView = ui.view;
     const switched = prevView !== 'split';
-    if (switched) ui.setView('split');
+    if (switched) useUiStore.setState({ view: 'split' });
     const capture = await waitForCapturer(switched);
     if (!capture) {
-      if (prevView !== 'split') useUiStore.getState().setView(prevView);
+      if (prevView !== 'split') useUiStore.setState({ view: prevView });
       set({ busy: false });
       showToast('error', '3D 화면이 아직 준비되지 않았어요. 잠시 후 다시 시도해 주세요.');
       return;
@@ -136,7 +136,7 @@ export const useSheetStore = create<SheetState>()((set, get) => ({
     } finally {
       const s = useLayoutStore.getState();
       if (prevSelected && [s.furniture, s.openings, s.wallFrames].some((list) => list.some((x) => x.id === prevSelected))) s.select(prevSelected);
-      if (prevView !== 'split') useUiStore.getState().setView(prevView);
+      if (prevView !== 'split') useUiStore.setState({ view: prevView });
       set({ busy: false });
     }
   },

@@ -10,7 +10,7 @@ import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide } from './parts';
 import { Plant } from './Plant';
 
-/** 침대(또는 책상) 아래에 깔리는 패브릭 러그 */
+/** 책상 아래에 깔리는 패브릭 러그 */
 function Rug({ rect, room }: { rect: { x: number; y: number; w: number; h: number }; room: Room }) {
   const s = rugTexture(Math.round(rect.w), Math.round(rect.h), '#e2d6c3', '#a3826a');
   const map = useMemo(() => createTexture(s), [s]);

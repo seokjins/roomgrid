@@ -8,9 +8,9 @@ const FIELDS: { key: RoomDimension; label: string; hint?: string }[] = [
   { key: 'wallHeight', label: '천장고', hint: '기본 240' },
 ];
 
-function RulerIcon() {
+function RulerIcon({ className }: { className: string }) {
   return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-4 w-4 shrink-0" aria-hidden>
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} className={`h-4 w-4 shrink-0 ${className}`} aria-hidden>
       <rect x="2.5" y="5.5" width="15" height="9" rx="1.5" />
       <path d="M6 5.5v3M9.5 5.5v4.5M13 5.5v3" strokeLinecap="round" />
     </svg>
@@ -101,7 +101,15 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
   );
 }
 
-/** 상단 바의 방 치수 칩 → 방 크기 조정 팝오버 */
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden>
+      <path d="m2.5 4.5 3.5 3.5 3.5-3.5" />
+    </svg>
+  );
+}
+
+/** 상단 바의 [방 크기] 버튼 → 방 크기 조정 팝오버 */
 export function RoomSizeControl() {
   const room = useLayoutStore((s) => s.room);
   const resizeRoom = useLayoutStore((s) => s.resizeRoom);
@@ -133,18 +141,24 @@ export function RoomSizeControl() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="방 크기 조정"
-        className={`touch-target flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-          open ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white'
+        aria-label={`방 크기 조정: 가로 ${room.width}cm, 세로 ${room.depth}cm, 약 ${area.pyeong}평`}
+        title="눌러서 방 가로·세로·천장고 바꾸기"
+        className={`touch-target flex items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1.5 text-xs font-semibold shadow-sm transition active:scale-[0.97] active:bg-indigo-200 tight:px-1.5 tight:tracking-tight ${
+          open ? 'border-indigo-400 bg-indigo-100 text-indigo-800' : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100'
         }`}
       >
-        <RulerIcon />
+        <RulerIcon className="tight:hidden" />
+        <span>
+          방 크기<span className="hidden roomy:inline"> 조정 ·</span>
+        </span>
         <span className="tabular-nums">
           {room.width}×{room.depth}
-          <span className="hidden md:inline"> cm</span>
+          <span className="tight:hidden">
+            <span className="hidden lg:inline">cm</span>
+          </span>
+          <span className="hidden spacious:inline"> ({area.pyeong}평)</span>
         </span>
-        <span className="hidden text-slate-400 min-[1400px]:inline">· {area.m2}㎡</span>
-        <span className="hidden text-[10px] text-slate-400 md:inline">▾</span>
+        <ChevronIcon open={open} />
       </button>
 
       {open && (
