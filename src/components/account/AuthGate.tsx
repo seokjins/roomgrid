@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useLock } from '../../hooks/useLock';
 import { APP_ICON } from '../../lib/appIcon';
 import { authMessage, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
 import { isNetworkError } from '../../lib/network';
@@ -42,7 +43,7 @@ const MODES: { id: Mode; label: string }[] = [
 ];
 
 /** 이메일 로그인·회원가입 */
-function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void>) => void }) {
+function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; run: (job: () => Promise<void>) => void }) {
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -101,6 +102,7 @@ function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void
             type="button"
             role="tab"
             aria-selected={mode === m.id}
+            disabled={busy}
             onClick={() => pick(m.id)}
             className={`min-h-10 rounded-lg text-sm font-semibold transition ${mode === m.id ? 'bg-white text-slate-900 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-600'}`}
           >
@@ -138,8 +140,8 @@ function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void
       )}
       {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" disabled={busy} className={`${BUTTON} bg-indigo-600 text-white hover:bg-indigo-700`}>
-        {busy && <Spinner />}
-        {mode === 'login' ? '로그인' : '회원가입'}
+        {sending && <Spinner />}
+        {mode === 'login' ? (sending ? '로그인하는 중...' : '로그인') : sending ? '가입하는 중...' : '회원가입'}
       </button>
     </form>
   );
@@ -154,7 +156,8 @@ function GateCard({ leaving }: { leaving: boolean }) {
   const returning = useAuthStore((s) => s.returning);
   const problem = useAuthStore((s) => s.problem);
   const [emailOpen, setEmailOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, lock] = useLock();
+  const [leavingToGoogle, setLeavingToGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
   // 걷히는 동안 gate 는 이미 'closed' 이므로 열렸을 때의 모양을 유지
@@ -172,20 +175,22 @@ function GateCard({ leaving }: { leaving: boolean }) {
   }, []);
 
   const run = (job: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    useAuthStore.setState({ problem: null });
-    void job().finally(() => setBusy(false));
+    void lock(async () => {
+      setError(null);
+      useAuthStore.setState({ problem: null });
+      await job();
+    });
   };
   const google = () =>
     requireOnline() &&
-    run(() =>
-      signInWithGoogle().then(
+    run(() => {
+      setLeavingToGoogle(true);
+      return signInWithGoogle().then(
         // 화면이 Google 로 넘어갈 때까지 버튼을 다시 누르지 않게
-        () => new Promise((resolve) => window.setTimeout(resolve, 5000)),
+        () => new Promise<void>((resolve) => window.setTimeout(resolve, 5000)),
         (e) => (isNetworkError(e) ? showNetworkToast() : setError(authMessage(e))),
-      ),
-    );
+      ).finally(() => setLeavingToGoogle(false));
+    });
   const close = () => useAuthStore.setState({ gate: 'closed', problem: null });
   const onKeyDown = (e: KeyboardEvent) => {
     // 뒤쪽 에디터 단축키가 함께 움직이지 않게
@@ -223,11 +228,11 @@ function GateCard({ leaving }: { leaving: boolean }) {
           <div className="mt-6 flex flex-col gap-2.5">
             {notice && <Notice kind="error">{notice}</Notice>}
             <button type="button" onClick={google} disabled={busy} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
-              <GoogleMark />
-              Google 계정으로 계속하기
+              {leavingToGoogle ? <Spinner /> : <GoogleMark />}
+              {leavingToGoogle ? 'Google로 이동하는 중...' : 'Google 계정으로 계속하기'}
             </button>
             {emailOpen ? (
-              <EmailForm busy={busy} run={run} />
+              <EmailForm busy={busy} sending={busy && !leavingToGoogle} run={run} />
             ) : (
               <button type="button" onClick={() => setEmailOpen(true)} disabled={busy} className={`${BUTTON} border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>
                 이메일로 로그인 / 회원가입

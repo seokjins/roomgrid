@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import { THEME_HEAD } from './src/data/themeBoot';
-import { CONTACT_EMAIL, COUPANG_NOTICE, POLICIES, type PolicyId } from './src/data/policies';
+import { CONTACT_EMAIL, COUPANG_NOTICE, POLICIES, type PolicyId, type PolicyTable } from './src/data/policies';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -58,13 +58,19 @@ const themeHead: Plugin = {
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const withMail = (text: string) => escapeHtml(text).replaceAll(CONTACT_EMAIL, `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`);
 
+/** 좁은 화면에서는 한 줄이 카드 하나가 되고, 각 칸 위에 head 의 이름이 붙음 */
+const tableHtml = ({ head, rows }: PolicyTable) =>
+  `<table role="table"><thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${rows
+    .map((row) => `<tr role="row">${row.map((cell, i) => `<td role="cell">${i ? `<span class="label">${escapeHtml(head[i])}</span>${escapeHtml(cell)}` : `<b>${escapeHtml(cell)}</b>`}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table>`;
+
 /** 정책 문서 한 쪽. 심사하는 사람과 로봇이 스크립트 없이도 바로 읽도록 글을 HTML 에 넣음 */
 function policyHtml(id: PolicyId) {
   const { title, since, intro, sections } = POLICIES[id];
   const other = id === 'privacy' ? 'terms' : 'privacy';
   const body = sections
     .map((s) => {
-      const blocks = s.body.map((b) => (typeof b === 'string' ? `<p>${withMail(b)}</p>` : `<ul>${b.map((li) => `<li>${withMail(li)}</li>`).join('')}</ul>`));
+      const blocks = s.body.map((b) => (typeof b === 'string' ? `<p>${withMail(b)}</p>` : 'rows' in b ? tableHtml(b) : `<ul>${b.map((li) => `<li>${withMail(li)}</li>`).join('')}</ul>`));
       return `<section${s.id ? ` id="${s.id}"` : ''}><h2>${escapeHtml(s.title)}</h2>${blocks.join('')}</section>`;
     })
     .join('\n');
@@ -88,6 +94,21 @@ h2{margin:32px 0 6px;font-size:17px;color:#0f172a}
 p{margin:6px 0}
 ul{margin:6px 0;padding-left:20px}
 li{margin:4px 0}
+table{width:100%;margin:14px 0;border-collapse:collapse;font-size:13px;line-height:1.6}
+th,td{border:1px solid #cbd5e1;padding:9px 10px;text-align:left;vertical-align:top}
+th{background:#f1f5f9;color:#0f172a}
+th:first-child{width:23%}
+td b,td .label{color:#0f172a}
+td .label{display:none;font-weight:600}
+@media (max-width:719px){
+table,tbody,tr,td{display:block}
+thead{display:none}
+tr{margin-bottom:12px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px}
+td{padding:0;border:0}
+td+td{margin-top:8px}
+td b{font-size:15px}
+td .label{display:block}
+}
 .since{color:#64748b;font-size:13px}
 a{color:#4338ca}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#475569}
@@ -101,6 +122,9 @@ html.dark{color-scheme:dark}
 .dark header a,.dark h1,.dark h2{color:#f8fafc}
 .dark .since,.dark footer{color:#cbd5e1}
 .dark a{color:#a5b4fc}
+.dark th,.dark td,.dark tr{border-color:#52617a}
+.dark th{background:#2b3a52}
+.dark th,.dark td b,.dark td .label{color:#f8fafc}
 </style>
 </head>
 <body>

@@ -66,8 +66,8 @@ export function ShareButtons() {
         {sharing ? <Spinner className="h-3.5 w-3.5" /> : <LinkIcon />}
         <span className="hidden 2xl:inline">공유 링크 복사</span>
       </button>
-      <button type="button" disabled={!isSupabaseConfigured} onClick={() => void openQr()} aria-haspopup="dialog" aria-label="QR 공유" title="QR 코드로 휴대폰에 공유" className={btn}>
-        <QrIcon />
+      <button type="button" disabled={!isSupabaseConfigured || sharing} aria-busy={sharing} onClick={() => void openQr()} aria-haspopup="dialog" aria-label="QR 공유" title="QR 코드로 휴대폰에 공유" className={btn}>
+        {sharing ? <Spinner className="h-3.5 w-3.5" /> : <QrIcon />}
         <span className="hidden 2xl:inline">QR 공유</span>
       </button>
       {panel}

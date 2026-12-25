@@ -1,0 +1,91 @@
+# Supabase 무료 플랜용 백업. 설정과 복구 방법: docs/BACKUP_AND_RESTORE.md
+name: Supabase 백업
+
+on:
+  schedule:
+    # 한국 시간 화·금 03:17 백업 (GitHub 의 시간은 UTC)
+    - cron: '17 18 * * 1,4'
+    # 나머지 날 03:17 에는 DB 에 가벼운 조회만 보내 7일 비활동 일시 정지를 막음
+    - cron: '17 18 * * 0,2,3,5,6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      PGSSLMODE: require
+      # DB 와 같은 버전이어야 pg_dump 가 동작함
+      PG_IMAGE: postgres:17-alpine
+    steps:
+      - name: Secret 확인
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::SUPABASE_DB_URL Secret 이 없어 백업하지 않았습니다. docs/BACKUP_AND_RESTORE.md 를 확인하세요."
+            [ "$GITHUB_EVENT_NAME" = schedule ] && exit 0
+            exit 1
+          fi
+          echo "ready=1" >> "$GITHUB_OUTPUT"
+          # 공개 저장소의 Artifact 는 다른 사람도 받을 수 있으므로 암호 없이는 올리지 않음. 확인하지 못하면 공개로 봄
+          private=false
+          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private 2>/dev/null)" = true ] && private=true
+          echo "private=$private" >> "$GITHUB_OUTPUT"
+
+      - name: DB 깨우기 (Keep-Alive)
+        if: steps.check.outputs.ready
+        run: |
+          docker run --rm -e SUPABASE_DB_URL -e PGSSLMODE "$PG_IMAGE" \
+            sh -c 'psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.layouts"' > /dev/null
+
+      - name: 백업 파일 만들기
+        if: steps.check.outputs.ready && github.event.schedule != '17 18 * * 0,2,3,5,6'
+        id: dump
+        env:
+          PRIVATE: ${{ steps.check.outputs.private }}
+        run: |
+          set -euo pipefail
+          if [ "$PRIVATE" != true ] && [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::공개 저장소에서는 BACKUP_PASSPHRASE Secret 이 있어야 백업합니다. 회원 이메일과 비밀글이 노출되지 않게 파일을 암호화하는 데 씁니다."
+            exit 1
+          fi
+          dump() { docker run --rm -e SUPABASE_DB_URL -e PGSSLMODE "$PG_IMAGE" sh -c 'pg_dump "$SUPABASE_DB_URL" --no-owner "$@"' pg_dump "$@"; }
+          mkdir -p out && cd out
+          # 1) 회원 계정. 표는 Supabase 가 만들어 두므로 데이터만, 이미 있는 계정은 건너뜀
+          dump --data-only --column-inserts --on-conflict-do-nothing -t auth.users -t auth.identities > auth.sql
+          # 2) 앱의 표·함수·권한과 데이터 전체. public 스키마 자체와 Supabase 관리자 전용 설정은 새 프로젝트에 이미 있어 뺌
+          dump --schema=public --clean --if-exists \
+            | sed -E '/^(DROP SCHEMA IF EXISTS|CREATE SCHEMA|COMMENT ON SCHEMA) public(;| IS )/d; /^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin /d' > public.sql
+          for f in auth.sql public.sql; do
+            grep -q 'PostgreSQL database dump complete' "$f" || { echo "::error::$f 이 끝까지 만들어지지 않았습니다."; exit 1; }
+          done
+          grep -q 'CREATE TABLE public.user_rooms' public.sql
+          name="roomgrid-$(TZ=Asia/Seoul date +%Y%m%d-%H%M).sql.gz"
+          cat auth.sql public.sql | gzip -9 > "$name"
+          rm auth.sql public.sql
+          if [ -n "$BACKUP_PASSPHRASE" ]; then
+            gpg --batch --quiet --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 3 "$name" 3<<<"$BACKUP_PASSPHRASE"
+            rm "$name"
+          fi
+          ls -l
+          echo "name=${name%.sql.gz}" >> "$GITHUB_OUTPUT"
+
+      - name: 30일 보관
+        if: steps.dump.outputs.name
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: out/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

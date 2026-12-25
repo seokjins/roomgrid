@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLock } from '../../hooks/useLock';
 import { deleteInquiry, MAX_REPLY, readInquiry, replyInquiry, type InquiryPost, type InquiryRow, type Problem } from '../../lib/inquiry';
 import { isOnline, NETWORK_MESSAGE } from '../../lib/network';
 import { Badges, dayTime, ErrorNote, FIELD, LABEL, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './parts';
@@ -19,20 +20,19 @@ export function PostDetail({ row, passkey, notify, onChanged, onBack, onDenied }
   const [post, setPost] = useState<InquiryPost | null>(() => (row.content !== null && !passkey ? { ...row, content: row.content, reply_email: null } : null));
   const [problem, setProblem] = useState<Problem | null>(null);
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, lock] = useLock();
   const opened = post !== null;
 
   const read = useCallback(
-    async (secret: string | null) => {
-      setBusy(true);
-      const r = await readInquiry(row.id, secret, passkey);
-      setBusy(false);
-      if (r.ok) {
-        setPost(r.data.post);
-        setProblem(null);
-      } else setProblem(r.error);
-    },
-    [row.id, passkey],
+    (secret: string | null) =>
+      lock(async () => {
+        const r = await readInquiry(row.id, secret, passkey);
+        if (r.ok) {
+          setPost(r.data.post);
+          setProblem(null);
+        } else setProblem(r.error);
+      }),
+    [row.id, passkey, lock],
   );
 
   useEffect(() => {
@@ -146,22 +146,22 @@ interface AdminProps {
 /** 관리자 모드에서만: 답변 작성·수정, 글 삭제. 서버가 부를 때마다 패스키를 다시 확인함 */
 function AdminTools({ post, passkey, notify, onDenied, onReplied, onDeleted }: AdminProps) {
   const [reply, setReply] = useState(post.admin_reply ?? '');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'reply' | 'delete' | null>(null);
   const [asking, setAsking] = useState(false);
   const running = useRef(false);
 
   /** 관리자 요청 하나를 보내고, 실패하면 알려 줌 */
-  const run = async <T,>(job: () => Promise<{ ok: true; data: T } | { ok: false; error: Problem }>): Promise<T | null> => {
+  const run = async <T,>(what: 'reply' | 'delete', job: () => Promise<{ ok: true; data: T } | { ok: false; error: Problem }>): Promise<T | null> => {
     if (running.current) return null;
     if (!isOnline()) {
       notify('info', NETWORK_MESSAGE);
       return null;
     }
     running.current = true;
-    setBusy(true);
+    setBusy(what);
     const r = await job();
     running.current = false;
-    setBusy(false);
+    setBusy(null);
     if (r.ok) return r.data;
     if (r.error === 'denied') onDenied();
     else notify(r.error === 'offline' ? 'info' : 'error', PROBLEMS[r.error]);
@@ -172,13 +172,13 @@ function AdminTools({ post, passkey, notify, onDenied, onReplied, onDeleted }: A
     e.preventDefault();
     const text = reply.trim();
     if (!text) return notify('error', '답변 내용을 적어 주세요');
-    const done = await run(() => replyInquiry(post.id, text, passkey));
+    const done = await run('reply', () => replyInquiry(post.id, text, passkey));
     if (!done) return;
     onReplied(text, done.replied_at);
     notify('success', '답변을 등록했어요');
   };
   const remove = async () => {
-    if ((await run(() => deleteInquiry(post.id, passkey))) === null) return;
+    if ((await run('delete', () => deleteInquiry(post.id, passkey))) === null) return;
     notify('success', '글을 삭제했어요');
     onDeleted();
   };
@@ -190,25 +190,26 @@ function AdminTools({ post, passkey, notify, onDenied, onReplied, onDeleted }: A
           {post.admin_reply === null ? '관리자 답변 작성' : '관리자 답변 수정'}
           <textarea name="reply" rows={4} maxLength={MAX_REPLY} value={reply} placeholder="답변을 적어 주세요" onChange={(e) => setReply(e.target.value)} className={`${FIELD} mt-2 block min-h-28 resize-y py-3 font-normal leading-relaxed`} />
         </label>
-        <button type="submit" disabled={busy} className={`${PRIMARY} mt-2 w-full`}>
-          {busy && <Spinner />}
-          답변 등록
+        <button type="submit" disabled={busy !== null} className={`${PRIMARY} mt-2 w-full`}>
+          {busy === 'reply' && <Spinner />}
+          {busy === 'reply' ? '등록하는 중...' : '답변 등록'}
         </button>
       </form>
       {asking ? (
         <div role="group" aria-label="글 삭제 확인" className="mt-3 rounded-xl bg-red-50 p-3">
           <p className="text-sm font-semibold text-red-800">이 글과 답변을 삭제할까요? 되돌릴 수 없어요.</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setAsking(false)} className={PLAIN}>
+            <button type="button" disabled={busy !== null} onClick={() => setAsking(false)} className={PLAIN}>
               취소
             </button>
-            <button type="button" disabled={busy} onClick={() => void remove()} className={`${PLAIN} !border-red-600 !bg-red-600 !text-white hover:!bg-red-700`}>
-              영구 삭제
+            <button type="button" disabled={busy !== null} onClick={() => void remove()} className={`${PLAIN} !border-red-600 !bg-red-600 !text-white hover:!bg-red-700`}>
+              {busy === 'delete' && <Spinner />}
+              {busy === 'delete' ? '삭제하는 중...' : '영구 삭제'}
             </button>
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setAsking(true)} className={`${PLAIN} mt-2 w-full !text-red-700`}>
+        <button type="button" disabled={busy !== null} onClick={() => setAsking(true)} className={`${PLAIN} mt-2 w-full !text-red-700`}>
           글 삭제
         </button>
       )}

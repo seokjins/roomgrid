@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CATEGORIES, createInquiry, MAX_CONTENT, MAX_NAME, MAX_TITLE, MIN_CONTENT, MIN_PASSWORD, type Category } from '../../lib/inquiry';
 import { isOnline } from '../../lib/network';
 import { Choice, ErrorNote, FIELD, LABEL, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './parts';
@@ -15,6 +15,8 @@ interface Draft {
 const EMPTY: Draft = { category: null, name: '', title: '', content: '', secret: false };
 /** 창을 실수로 닫아도 쓰던 글이 남도록 보관 (비밀번호는 제외). 올리면 비움 */
 let draft = EMPTY;
+/** 올리는 중인 글. 올리는 동안 화면을 나갔다 돌아와도 같은 글을 두 번 올리지 않게 화면 밖에 둠 */
+let sending: Promise<void> | null = null;
 
 interface Props {
   isMember: boolean;
@@ -29,9 +31,17 @@ const count = (n: number, max: number) => `${n.toLocaleString()} / ${max.toLocal
 export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props) {
   const [form, setForm] = useState(draft);
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(sending !== null);
   const [error, setError] = useState<string | null>(null);
-  const sending = useRef(false);
+  useEffect(() => {
+    let here = true;
+    void sending?.then(() => {
+      if (!here) return;
+      setForm(draft);
+      setBusy(false);
+    });
+    return () => void (here = false);
+  }, []);
 
   const change = (part: Partial<Draft>) => {
     draft = { ...form, ...part };
@@ -39,20 +49,23 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
     setError(null);
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (sending.current) return;
+    if (sending) return;
     if (!isOnline()) return notify('info', OFFLINE);
     const needsPassword = form.secret && !isMember;
-    if (!form.category) return setError('문의 유형을 골라 주세요');
+    const { category } = form;
+    if (!category) return setError('문의 유형을 골라 주세요');
     if (!form.title.trim()) return setError('제목을 적어 주세요');
     if (form.content.trim().length < MIN_CONTENT) return setError(`내용을 ${MIN_CONTENT}자 이상 적어 주세요`);
     if (needsPassword && password.length < MIN_PASSWORD) return setError(PROBLEMS.password_required);
-    sending.current = true;
     setBusy(true);
     setError(null);
-    const r = await createInquiry({ category: form.category, name: form.name, title: form.title, content: form.content, secret: form.secret, password: needsPassword ? password : null });
-    sending.current = false;
+    sending = post(category, needsPassword).finally(() => (sending = null));
+  };
+
+  const post = async (category: Category, needsPassword: boolean) => {
+    const r = await createInquiry({ category, name: form.name, title: form.title, content: form.content, secret: form.secret, password: needsPassword ? password : null });
     setBusy(false);
     if (!r.ok) {
       if (r.error === 'offline') return notify('info', OFFLINE);
@@ -66,7 +79,7 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <fieldset>
         <legend className={LABEL}>문의 유형</legend>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -163,7 +176,7 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
 
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className={PLAIN}>
+        <button type="button" disabled={busy} onClick={onCancel} className={PLAIN}>
           취소
         </button>
         <button type="submit" disabled={busy} className={`${PRIMARY} flex-1`}>

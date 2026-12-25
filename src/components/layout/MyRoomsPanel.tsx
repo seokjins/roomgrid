@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { moveOldRooms, openRoom, removeRoom, saveRoom, syncRooms, useMyRooms, type SavedRoom } from '../../lib/myRooms';
 import { isOnline, NETWORK_MESSAGE } from '../../lib/network';
 import { useAuthStore } from '../../store/authStore';
@@ -6,6 +6,8 @@ import { useCloudStore } from '../../store/cloudStore';
 import { Panel } from './Panel';
 
 const TOAST_MS = 1500;
+/** 휴지통을 빠르게 두 번 누른 것은 삭제 확인으로 보지 않음 (ms) */
+const CONFIRM_AFTER = 500;
 /** 회원 저장함이 계정과 맞는지 */
 const SYNC_TEXT = {
   idle: '✓ 계정에 저장됨',
@@ -34,6 +36,13 @@ function formatDate(iso: string) {
 function RoomCard({ room, onOpen }: { room: SavedRoom; onOpen: () => void }) {
   // 지우면 되돌릴 수 없으므로 한 번 더 눌러야 지워짐
   const [asking, setAsking] = useState(false);
+  const askedAt = useRef(0);
+  const remove = (e: MouseEvent) => {
+    if (!asking) {
+      askedAt.current = e.timeStamp;
+      setAsking(true);
+    } else if (e.timeStamp - askedAt.current > CONFIRM_AFTER) removeRoom(room.id);
+  };
   useEffect(() => {
     if (!asking) return;
     const t = window.setTimeout(() => setAsking(false), 3000);
@@ -60,7 +69,7 @@ function RoomCard({ room, onOpen }: { room: SavedRoom; onOpen: () => void }) {
       </button>
       <button
         type="button"
-        onClick={() => (asking ? removeRoom(room.id) : setAsking(true))}
+        onClick={remove}
         aria-label={asking ? `${room.title} 삭제 확인` : `${room.title} 삭제`}
         title="삭제"
         className={`grid h-11 min-w-11 shrink-0 place-items-center whitespace-nowrap rounded-lg text-xs font-semibold ${asking ? 'bg-red-600 px-2 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-red-600'}`}
@@ -77,6 +86,9 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
   const moving = useMyRooms((s) => s.moving);
   const showToast = useCloudStore((s) => s.showToast);
   const [name, setName] = useState('');
+  /** 저장했으면 창이 닫힐 때까지 다시 저장하지 않음 */
+  const [saved, setSaved] = useState(false);
+  const done = useRef(false);
 
   const member = useAuthStore((s) => s.member !== null);
   const sync = useMyRooms((s) => s.sync);
@@ -88,9 +100,12 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
 
   const save = (e: FormEvent) => {
     e.preventDefault();
+    if (done.current) return;
     const result = saveRoom(name);
     if (result === 'full') return showToast('error', '계정에는 방을 100개까지 저장할 수 있어요. 안 쓰는 방을 지우고 다시 시도해 주세요');
     if (result === 'no-space') return showToast('error', '저장 공간이 부족해 저장하지 못했어요. 저장된 방을 지우고 다시 시도해 주세요');
+    done.current = true;
+    setSaved(true);
     // 회원: 이 기기에는 저장되고, 계정에는 다시 연결되면 저절로 올라감 (lib/auth.ts)
     if (member && !isOnline()) showToast('info', `기기에 저장했어요. 계정 동기화는 ${NETWORK_MESSAGE}`, 4000);
     else showToast('success', '저장되었습니다', TOAST_MS);
@@ -109,8 +124,8 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
           // 16px 보다 작으면 iPhone 이 화면을 확대함
           className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 md:text-sm"
         />
-        <button type="submit" className="min-h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700">
-          지금 상태 저장
+        <button type="submit" disabled={saved} className="min-h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+          {saved ? '저장하는 중...' : '지금 상태 저장'}
         </button>
       </form>
 

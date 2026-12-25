@@ -42,7 +42,7 @@ function AppCrash({ onRetry }: { onRetry: () => void }) {
       <div className="flex max-w-sm flex-col items-center">
         <img src={APP_ICON} alt="RoomGrid" width={64} height={64} className="h-16 w-16 rounded-2xl shadow-sm" />
         <p className="mt-3 text-lg font-bold text-slate-900">RoomGrid</p>
-        <h1 className="mt-4 break-keep text-base font-semibold text-slate-800">화면을 표시하는 중 일시적인 문제가 발생했습니다.</h1>
+        <h1 className="mt-4 break-keep text-base font-semibold text-slate-800">화면을 불러오는 중 문제가 발생했습니다.</h1>
         <p className="mt-1.5 break-keep text-sm text-slate-500">작업하던 방은 이 기기에 그대로 저장되어 있어요.</p>
         <div className="mt-6 flex gap-2">
           <button type="button" onClick={onRetry} className="min-h-11 rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700">

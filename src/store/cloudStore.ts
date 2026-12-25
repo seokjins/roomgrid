@@ -71,18 +71,21 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
       get().showToast('info', NETWORK_MESSAGE);
       return null;
     }
-    if (uploading) await uploading;
+    // 기다리는 버튼이 여럿이면 앞의 것이 실패했을 때도 한 번에 하나씩만 다시 올림
+    while (uploading) await uploading;
     const layout = useLayoutStore.getState();
     if (layout.cloudId && !layout.dirty) return shareUrl(layout.cloudId);
 
     set({ status: 'sharing' });
     uploading = uploadLayout(layout.title.trim().slice(0, 80) || DEFAULT_TITLE, layout.getSnapshot()).then(
       (id) => {
+        uploading = null;
         useLayoutStore.getState().markShared(id, layout);
         set({ status: 'idle' });
         return shareUrl(id);
       },
       (e: unknown) => {
+        uploading = null;
         console.error(e);
         set({ status: 'error' });
         if (isNetworkError(e)) get().showToast('info', NETWORK_MESSAGE);
@@ -90,9 +93,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
         return null;
       },
     );
-    const url = await uploading;
-    uploading = null;
-    return url;
+    return uploading;
   },
 
   copyShareLink: async () => {

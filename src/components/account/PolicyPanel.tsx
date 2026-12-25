@@ -32,6 +32,37 @@ export function PolicyPanel({ id, onClose }: { id: PolicyId; onClose: () => void
                 <p key={i} className="mt-1.5">
                   <WithMail text={block} />
                 </p>
+              ) : 'rows' in block ? (
+                // 좁은 화면에서는 한 줄을 카드 하나로 쌓음 (vite.config.ts 의 policyHtml 과 같은 모양)
+                <table key={i} role="table" className="mt-3 block w-full border-collapse text-xs leading-relaxed md:table">
+                  <thead role="rowgroup" className="hidden md:table-header-group">
+                    <tr role="row">
+                      {block.head.map((h) => (
+                        <th key={h} role="columnheader" scope="col" className="border border-slate-300 bg-slate-100 p-2 text-left font-semibold text-slate-900 first:w-[24%]">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup" className="block md:table-row-group">
+                    {block.rows.map((row) => (
+                      <tr key={row[0]} role="row" className="mb-3 block rounded-xl border border-slate-300 p-3 md:table-row">
+                        {row.map((cell, c) => (
+                          <td key={c} role="cell" className="block align-top [overflow-wrap:anywhere] md:table-cell md:border md:border-slate-300 md:p-2 [&:not(:first-child)]:mt-2">
+                            {c === 0 ? (
+                              <b className="text-sm text-slate-900 md:text-xs">{cell}</b>
+                            ) : (
+                              <>
+                                <span className="block font-semibold text-slate-900 md:hidden">{block.head[c]}</span>
+                                {cell}
+                              </>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ) : (
                 <ul key={i} className="mt-1.5 list-disc space-y-1 pl-5 marker:text-slate-400">
                   {block.map((item) => (

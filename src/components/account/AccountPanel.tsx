@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_VERSION, CONTACT_EMAIL, COUPANG_NOTICE } from '../../data/policies';
+import { useLock } from '../../hooks/useLock';
 import { authMessage, deleteAccount, signOut } from '../../lib/auth';
 import { copyText } from '../../lib/clipboard';
 import { syncRooms, unsavedCount } from '../../lib/myRooms';
@@ -30,8 +31,11 @@ function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 탈퇴에 성공하면 창이 닫힐 때까지 잠근 채로 둠
+  const running = useRef(false);
   const remove = async () => {
-    if (!requireOnline()) return;
+    if (running.current || !requireOnline()) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -42,6 +46,7 @@ function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () =>
       console.error(e);
       if (isNetworkError(e)) showNetworkToast();
       else setError((e as { code?: string }).code === '42501' ? '로그인이 만료되었어요. 다시 로그인한 뒤 탈퇴해 주세요' : `탈퇴하지 못했어요. ${authMessage(e)}`);
+      running.current = false;
       setBusy(false);
     }
   };
@@ -89,12 +94,11 @@ function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () =>
 }
 
 function MemberSection({ email, onDelete }: { email: string; onDelete: () => void }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, lock] = useLock();
   // 아직 계정에 올리지 못한 방이 있으면 한 번 더 물음 (로그아웃하면 이 기기에서 지워지므로)
   const [unsaved, setUnsaved] = useState(0);
 
   const leave = async () => {
-    setBusy(true);
     try {
       if (!unsaved && unsavedCount()) {
         await syncRooms();
@@ -105,8 +109,6 @@ function MemberSection({ email, onDelete }: { email: string; onDelete: () => voi
       useCloudStore.getState().showToast('info', '로그아웃했습니다', 1800);
     } catch (e) {
       useCloudStore.getState().showToast('error', authMessage(e));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -126,11 +128,11 @@ function MemberSection({ email, onDelete }: { email: string; onDelete: () => voi
           아직 계정에 올리지 못한 방이 {unsaved}개 있어요. 지금 로그아웃하면 이 방은 사라져요. 인터넷 연결을 확인하고 저장함을 다시 열어 보세요.
         </p>
       )}
-      <button type="button" disabled={busy} onClick={() => void leave()} className={`${WIDE} mt-4 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+      <button type="button" disabled={busy} onClick={() => void lock(leave)} className={`${WIDE} mt-4 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
         {busy ? '로그아웃하는 중...' : unsaved ? '그래도 로그아웃' : '로그아웃'}
       </button>
       <List>
-        <button type="button" aria-haspopup="dialog" onClick={onDelete} className={`${ROW} !text-red-700`}>
+        <button type="button" aria-haspopup="dialog" disabled={busy} onClick={onDelete} className={`${ROW} !text-red-700 disabled:opacity-60`}>
           회원 탈퇴 (계정 및 데이터 삭제)
           <Chevron />
         </button>
