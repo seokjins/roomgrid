@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { useAuthStore, type Member } from '../store/authStore';
 import { useBootStore } from '../store/bootStore';
@@ -107,9 +108,36 @@ function cleanUrl() {
   window.history.replaceState(null, '', url);
 }
 
+const LOGIN_FAILED = '로그인을 마치지 못했어요. 다시 시도해 주세요';
+
+/** 안드로이드 앱: 바깥 브라우저에서 Google 로그인을 마치고 돌아오면 이어서 로그인. 뒤는 웹과 같음 (follow: 첫 가입자는 동의부터, 게스트 방은 그다음에 옮김) */
+function watchNativeLogin() {
+  const reopen = (state: { returning: boolean; problem: string | null }) => {
+    const { member, gate } = useAuthStore.getState();
+    useAuthStore.setState({ ...state, gate: member ? 'closed' : gate === 'closed' ? 'entry' : gate });
+  };
+  import('./nativeLogin')
+    .then(({ watchLoginReturn }) =>
+      watchLoginReturn({
+        start: () => reopen({ returning: true, problem: null }),
+        finish: async (tokens) => {
+          await connect();
+          const { error } = await (await getSupabase()).auth.setSession(tokens);
+          if (error) throw error;
+        },
+        fail: (e, code) => {
+          console.error(e);
+          reopen({ returning: false, problem: MESSAGES[code ?? ''] ?? (isNetworkError(e) ? NETWORK_MESSAGE : LOGIN_FAILED) });
+        },
+      }),
+    )
+    .catch(console.error);
+}
+
 /** 켤 때 한 번. 화면을 그리기 전에 불러, 로그인한 사람과 공유 링크로 온 사람에게 시작 화면이 스치지 않게 함 */
 export function startAuth() {
   if (!isSupabaseConfigured) return;
+  if (Capacitor.isNativePlatform()) watchNativeLogin();
   const login = storedLogin();
   const member = login && !login.pending ? login.member : null;
   const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -124,7 +152,7 @@ export function startAuth() {
   if (login?.pending) useAuthStore.setState({ pending: login.member, gate: 'entry' });
   if (failure) {
     const code = failure.get('error_code') ?? failure.get('error') ?? '';
-    useAuthStore.setState({ gate: member ? 'closed' : 'entry', problem: MESSAGES[code] ?? '로그인을 마치지 못했어요. 다시 시도해 주세요' });
+    useAuthStore.setState({ gate: member ? 'closed' : 'entry', problem: MESSAGES[code] ?? LOGIN_FAILED });
     cleanUrl();
   } else if (returning) {
     useAuthStore.setState({ gate: 'entry', returning: true });
@@ -141,7 +169,7 @@ export function startAuth() {
       })
       .catch((e) => {
         console.error(e);
-        useAuthStore.setState({ returning: false, gate: useAuthStore.getState().member ? 'closed' : 'entry', problem: '로그인을 마치지 못했어요. 다시 시도해 주세요' });
+        useAuthStore.setState({ returning: false, gate: useAuthStore.getState().member ? 'closed' : 'entry', problem: LOGIN_FAILED });
       })
       .finally(cleanUrl);
   } else if (member) {
@@ -176,9 +204,10 @@ export function startAsGuest() {
   useAuthStore.setState({ gate: 'closed', problem: null });
 }
 
-/** Google 화면으로 이동. 이동하지 못하면 이유를 던짐 */
+/** Google 화면으로 이동 (안드로이드 앱에서는 바깥 브라우저 창). 이동하지 못하면 이유를 던짐 */
 export async function signInWithGoogle() {
   if (!(await isGoogleEnabled())) throw { code: 'provider_disabled' };
+  if (Capacitor.isNativePlatform()) return (await import('./nativeLogin')).openGoogleLogin();
   const db = await getSupabase();
   const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } });
   if (error) throw error;

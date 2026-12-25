@@ -24,6 +24,15 @@ export function getSupabase(): Promise<SupabaseClient> {
   return client;
 }
 
+/** 앱의 Google 로그인을 잠시 보관하는 이름 */
+export const OAUTH_KEY = 'roomgrid:oauth';
+
+/** 안드로이드 앱의 Google 로그인에만 쓰는 연결. 돌아오는 주소에 토큰이 남지 않는 PKCE 방식이고, 웹과 이메일 로그인은 위의 연결을 그대로 씀 */
+export async function createOAuthClient(): Promise<SupabaseClient> {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(url!, key!, { auth: { storageKey: OAUTH_KEY, flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } });
+}
+
 /** 대시보드에서 Google 로그인을 켜 두었는지. 꺼져 있는데 이동하면 오류 글자만 있는 화면에 갇히므로 먼저 확인 */
 export async function isGoogleEnabled(): Promise<boolean> {
   const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } });

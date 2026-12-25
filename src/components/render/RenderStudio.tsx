@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
-import { dateStamp, downloadCanvas } from '../../lib/sheet';
+import { saveImage } from '../../lib/saveImage';
+import { dateStamp } from '../../lib/sheet';
 import { RENDER_PRESETS, RenderJob, type PresetId, type Progress, type RenderResult, type Stage } from '../../lib/trace/job';
 import { takeSnapshot } from '../../lib/trace/snapshot';
 import { getLiveView, getViewCapturer } from '../../lib/viewCapture';
@@ -225,9 +226,7 @@ export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props
     if (!canvas) return showToast('info', '아직 그려진 그림이 없어요. 잠시 후 다시 눌러 주세요.');
     setSaving(true);
     try {
-      const filename = `roomgrid-render-${dateStamp()}.png`;
-      await downloadCanvas(canvas, filename);
-      showToast('success', `${filename} 저장 완료`);
+      await saveImage(canvas, `roomgrid-render-${dateStamp()}.png`);
     } catch (e) {
       console.error(e);
       showToast('error', '그림을 저장하지 못했어요. 다시 시도해 주세요.');

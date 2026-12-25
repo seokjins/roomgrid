@@ -13,8 +13,11 @@ import { registerOffline } from './lib/offline';
 import './index.css';
 
 startTheme();
-// 안드로이드 앱에서만: 상태바·내비게이션 바를 테마에 맞춤 (웹에서는 받지도 않음)
-if (Capacitor.isNativePlatform()) import('./lib/nativeBars').then((m) => m.startNativeBars(), console.error);
+// 안드로이드 앱에서만: 상태바·내비게이션 바를 테마에 맞추고, 바깥 링크는 브라우저로 엶 (웹에서는 받지도 않음)
+if (Capacitor.isNativePlatform()) {
+  import('./lib/nativeBars').then((m) => m.startNativeBars(), console.error);
+  import('./lib/nativeLinks').then((m) => m.startNativeLinks(), console.error);
+}
 restoreAutosave();
 if (resumeLayout()) useBootStore.setState({ resumed: true });
 startAutosave();
