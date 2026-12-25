@@ -3,7 +3,6 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { ACESFilmicToneMapping, SRGBColorSpace, Vector3, type Group, type Intersection, type Raycaster } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
-import { useCloudStore } from '../../store/cloudStore';
 import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
 import { saveInteriorPhoto } from '../../lib/photo';
@@ -13,6 +12,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore, type Quality } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
+import { Canvas3DErrorBoundary, Canvas3DNotice, ErrorBoundary } from '../ErrorBoundary';
 import { loadRenderStudio } from '../render/load';
 import { RenderFallback } from '../render/RenderFallback';
 import { CaptureBridge } from './CaptureBridge';
@@ -24,7 +24,7 @@ import { Furniture3D } from './Furniture3D';
 import { OVERVIEW_FOV } from './insideCamera';
 import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { InsideLoop } from './InsideLoop';
-import { InteriorControls } from './InteriorControls';
+import { InteriorControls, type InsideMemory } from './InteriorControls';
 import { ItemDrag } from './ItemDrag';
 import { useLookStore } from './look';
 import { disposeSharedMaterials } from './materials';
@@ -34,13 +34,13 @@ import { PinToggle } from '../showroom/Showroom';
 import { PinProjector, ShowroomPins, usePinBoard } from './ShowroomPins';
 import { PostStage } from './PostStage';
 import { RoomShell } from './RoomShell';
-import { SafeBoundary } from './SafeBoundary';
 import { SceneLighting } from './SceneLighting';
 import { SelectionBar3D } from './SelectionBar3D';
 import { MarkWarmup } from './SelectionMark';
 import { IdleWarmup, ShaderWarmup } from './ShaderWarmup';
 import { ShadowGate } from './ShadowGate';
 import { SunBeams } from './SunBeams';
+import { useCanvasRecovery } from './useCanvasRecovery';
 import { WallFixtures } from './WallFixtures';
 import { WallFrames3D } from './WallFrames3D';
 
@@ -97,41 +97,6 @@ function SkyBackdrop() {
   );
 }
 
-/** 그래픽 장치 연결이 끊겼을 때 다시 켜 보는 횟수. 넘으면 안내와 [다시 켜기] 버튼 */
-const MAX_REVIVE = 2;
-
-/**
- * 그래픽 장치 연결이 끊기면(메모리 부족·드라이버 재시작) 3D 화면을 새로 만든다.
- * 같은 일이 되풀이되지 않게 이번에는 표준 화질로 낮추고, 저장된 화질 설정은 건드리지 않는다.
- */
-function useRevive() {
-  const [state, setState] = useState({ round: 0, tries: 0, light: false, broken: false });
-  const lost = useCallback(() => {
-    setState((s) => (s.tries >= MAX_REVIVE ? { ...s, broken: true } : { round: s.round + 1, tries: s.tries + 1, light: true, broken: false }));
-    useCloudStore.getState().showToast('info', '그래픽 메모리가 부족해 3D 화면을 표준 화질로 다시 켰어요.');
-  }, []);
-  const broke = useCallback(() => setState((s) => ({ ...s, broken: true })), []);
-  const retry = useCallback(() => setState((s) => ({ round: s.round + 1, tries: 0, light: true, broken: false })), []);
-  /** 사용자가 화질을 직접 고르면 다시 그 화질로 */
-  const trust = useCallback(() => setState((s) => ({ ...s, light: false })), []);
-  return { ...state, lost, broke, retry, trust };
-}
-
-/** 3D 를 그릴 수 없을 때의 안내. 2D 편집과 저장은 그대로 쓸 수 있음 */
-function BrokenNotice({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="absolute inset-0 grid place-items-center p-6" role="alert">
-      <div className="max-w-xs rounded-xl border border-slate-200 bg-white/95 p-4 text-center shadow-sm">
-        <p className="text-sm font-semibold text-slate-800">3D 화면을 그릴 수 없어요</p>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">배치는 그대로 남아 있고 2D 편집과 저장은 계속 쓸 수 있어요.</p>
-        <button type="button" onClick={onRetry} className="touch-target mt-3 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
-          3D 다시 켜기
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** 가구·문·창 말고 다른 곳을 눌렀을 때 받는 자리: 어디를 누르든 가장 뒤에서 맞음 */
 function behindAll(this: Group, _: Raycaster, hits: Intersection[]) {
   hits.push({ distance: 1e5, point: new Vector3(), object: this });
@@ -178,7 +143,21 @@ export function Scene3D() {
   const hidden = useUiStore((s) => s.view === '2d') && !showroom;
   const chosen = useUiStore((s) => s.quality);
   const setQuality = useUiStore((s) => s.setQuality);
-  const { round, light, broken, lost, broke, retry, trust } = useRevive();
+  // 실사 렌더 창: 열려 있고 장면을 얼린 뒤(frozen)에는 뒤의 실시간 화면을 쉬게 해 그래픽 장치를 넘겨 줌
+  const [studio, setStudio] = useState<{ width: number; height: number; frozen: boolean } | null>(null);
+  // 실내뷰: 고른 구도와, 그 뒤 손으로 시점을 바꿨는지
+  const [shot, setShot] = useState<{ preset: InsidePreset; nonce: number }>({ preset: 'corner1', nonce: 0 });
+  const [roaming, setRoaming] = useState(false);
+  const insideMemory = useRef<InsideMemory>({ here: null, kept: null });
+  const { canvasMountKey, isContextLost, light, broken, watch, remount, broke, retry, trust } = useCanvasRecovery({
+    hold: studio?.frozen ?? false,
+    // 걸어 다니던 자리를 새 캔버스로 넘김
+    beforeRemount: () => {
+      const pose = insideMemory.current.here?.() ?? null;
+      insideMemory.current.kept = pose;
+      if (!pose) setRoaming(false);
+    },
+  });
   const quality: Quality = light ? 'standard' : chosen;
   const phone = useIsPhone();
   const mobile = useIsMobile();
@@ -195,16 +174,14 @@ export function Scene3D() {
   useEffect(() => {
     if (!preparing || broken) useBootStore.setState({ scene: 'ready' });
   }, [preparing, broken]);
-  // 3D 화면이 사라지면 공유 재질·텍스처의 GPU 메모리 해제
-  useEffect(() => disposeSharedMaterials, []);
-  // 3D 화면을 새로 만들면 셰이더도 처음부터 다시 준비
-  useLayoutEffect(() => setCompiled(null), [round]);
+  // 3D 화면을 새로 만들면 셰이더도 처음부터 다시 준비. 사라진 화면이 쥐고 있던 공유 재질·텍스처는 놓아 줌
+  useLayoutEffect(() => {
+    setCompiled(null);
+    return disposeSharedMaterials;
+  }, [canvasMountKey]);
   const [view, setView] = useState<{ mode: OverviewMode; nonce: number }>({ mode: 'persp', nonce: 0 });
   const overview = useRef<OverviewMemory | null>(null);
 
-  // 실내뷰: 고른 구도와, 그 뒤 손으로 시점을 바꿨는지
-  const [shot, setShot] = useState<{ preset: InsidePreset; nonce: number }>({ preset: 'corner1', nonce: 0 });
-  const [roaming, setRoaming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [veil, cut] = useVeil();
   const pins = usePinBoard();
@@ -221,6 +198,7 @@ export function Scene3D() {
   const switchLook = (next: boolean) => {
     if (next === useUiStore.getState().inside) return;
     cut(() => {
+      insideMemory.current.kept = null;
       setRoaming(false);
       setInside(next);
     });
@@ -229,8 +207,6 @@ export function Scene3D() {
     setRoaming(false);
     setShot((s) => ({ preset, nonce: s.nonce + 1 }));
   };
-  // 실사 렌더 창: 열려 있고 장면을 얼린 뒤(frozen)에는 뒤의 실시간 화면을 쉬게 해 그래픽 장치를 넘겨 줌
-  const [studio, setStudio] = useState<{ width: number; height: number; frozen: boolean } | null>(null);
   const [RenderStudio, setRenderStudio] = useState(loadStudio);
   const openStudio = () => {
     const box = frame.current;
@@ -251,17 +227,17 @@ export function Scene3D() {
   };
 
   /** 고른 가구·액자의 조작 줄. 휴대폰 분할 화면에는 아래에 편집 줄이 이미 있음 */
-  const bar = (place: string) => (!mobile || only3d) && !preparing && !broken && !sheetBusy && <SelectionBar3D sizable={phone} className={place} />;
+  const bar = (place: string) => (!mobile || only3d) && !preparing && !broken && !isContextLost && !sheetBusy && <SelectionBar3D sizable={phone} className={place} />;
 
   return (
     <div ref={frame} className="relative h-full w-full overflow-hidden">
       <SkyBackdrop />
       {broken ? (
-        <BrokenNotice onRetry={retry} />
+        <Canvas3DNotice onReload={retry} />
       ) : (
-        <SafeBoundary key={round} fallback={<BrokenNotice onRetry={retry} />} onError={broke}>
+        <Canvas3DErrorBoundary key={canvasMountKey} onError={broke} onReload={retry}>
           <Canvas
-            frameloop={sheetBusy || !(hidden || preparing || studio?.frozen) ? 'always' : 'never'}
+            frameloop={!isContextLost && (sheetBusy || !(hidden || preparing || studio?.frozen)) ? 'always' : 'never'}
             shadows="soft"
             dpr={[1, maxDpr]}
             // preserveDrawingBuffer: 4컷 시트 캡처 시 드로잉 버퍼가 비워져 검은/빈 화면이 찍히는 것 방지
@@ -278,12 +254,7 @@ export function Scene3D() {
               camera.layers.enable(DECOR_LAYER);
               // 문·창 클릭 판정 상자: 화면엔 안 그리고 클릭 판정만
               raycaster.layers.enable(PICK_LAYER);
-              gl.domElement.addEventListener('webglcontextlost', (e) => {
-                // 화면을 닫을 때 일부러 끊는 것(R3F 정리 과정)은 무시
-                if (!gl.domElement.isConnected) return;
-                e.preventDefault();
-                lost();
-              });
+              watch(gl);
             }}
           >
             <group
@@ -339,7 +310,7 @@ export function Scene3D() {
             <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
             {inside ? (
               <>
-                <InteriorControls key={showroom ?? 'mine'} room={room} openings={openings} furniture={furniture} request={shot} onCut={cut} onMove={roam} />
+                <InteriorControls key={showroom ?? 'mine'} room={room} openings={openings} furniture={furniture} request={shot} memory={insideMemory} onCut={cut} onMove={roam} />
                 <InsideLoop high={quality === 'high'} />
               </>
             ) : showroom ? (
@@ -353,15 +324,29 @@ export function Scene3D() {
             <ShaderWarmup variant={quality} onReady={setCompiled} />
             {!preparing && <IdleWarmup effects={quality === 'high'} />}
           </Canvas>
-        </SafeBoundary>
+        </Canvas3DErrorBoundary>
       )}
       <div ref={veil} className="pointer-events-none absolute inset-0 bg-stone-100 opacity-0 transition-opacity" />
 
-      {preparing && !sheetBusy && !broken && (
+      {preparing && !sheetBusy && !broken && !isContextLost && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-live="polite">
           <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/90 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
             3D 화면 준비 중...
+          </div>
+        </div>
+      )}
+
+      {isContextLost && !sheetBusy && (
+        <div className="absolute inset-0 grid place-items-center bg-slate-50/90 p-4 backdrop-blur-sm" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm font-medium text-slate-700 shadow-sm">
+            <span className="flex items-center gap-2.5">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+              3D 화면을 복구하는 중입니다...
+            </span>
+            <button type="button" onClick={remount} className="touch-target rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">
+              지금 다시 불러오기
+            </button>
           </div>
         </div>
       )}
@@ -449,7 +434,7 @@ export function Scene3D() {
         ))}
       </div>
 
-      {showroom && !preparing && !broken && (
+      {showroom && !preparing && !broken && !isContextLost && (
         <>
           {/* 넓은 화면은 쇼룸 머리글에 있음. 3D 높이를 줄이지 않게 화질 버튼 아래에 띄움 */}
           <div className="slim absolute right-2 top-12 z-[5] max-md:[--touch:32px] md:right-3 md:top-[4.5rem] lg:hidden">
@@ -460,7 +445,7 @@ export function Scene3D() {
       )}
 
       {studio && (
-        <SafeBoundary
+        <ErrorBoundary
           onError={(e) => {
             console.error(e);
             // 인터넷이 끊겼거나 그사이 새 버전이 배포되어 파일이 바뀐 경우. 다음에 누르면 처음부터 다시 받음
@@ -479,7 +464,7 @@ export function Scene3D() {
           <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-sm font-medium text-white" role="status">실사 렌더 준비 중...</div>}>
             <RenderStudio view={studio} onFrozen={() => setStudio((s) => s && { ...s, frozen: true })} onClose={closeStudio} onPhoto={photoInstead} />
           </Suspense>
-        </SafeBoundary>
+        </ErrorBoundary>
       )}
 
       {/* 4컷 캡처 중에는 캔버스 버퍼 크기·시점이 잠시 바뀌므로 가림막 표시 */}

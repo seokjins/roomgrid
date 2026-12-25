@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import type { PerspectiveCamera } from 'three';
 import {
   PITCH,
@@ -40,12 +40,21 @@ const rawPitch = (pitch: number) => {
   return Math.sign(pitch) * limit * Math.atanh(Math.min(0.95, Math.abs(pitch) / limit));
 };
 
+/** 캔버스를 새로 만들 때 서 있던 자리를 넘겨 주는 곳 */
+export interface InsideMemory {
+  /** 지금 서 있는 자리. 실내뷰가 켜져 있는 동안만 */
+  here: (() => InsidePose | null) | null;
+  /** 새 캔버스가 이어받을 자리 (한 번 쓰고 비움) */
+  kept: InsidePose | null;
+}
+
 interface Props {
   room: Room;
   openings: Opening[];
   furniture: Furniture[];
   /** 고른 구도. 같은 구도를 다시 눌러도 움직이도록 nonce 를 올림 */
   request: { preset: InsidePreset; nonce: number };
+  memory: MutableRefObject<InsideMemory>;
   /** 키 큰 가구를 가로질러야 하는 이동: 화면을 잠깐 가린 사이 자리를 옮김 */
   onCut: (move: () => void) => void;
   /** 손으로 시점을 바꾸기 시작함 (고른 구도에서 벗어남) */
@@ -58,7 +67,7 @@ interface Props {
  *  - 휠·두 손가락 벌리기: 앞뒤로 걷기 / 오른쪽 드래그·두 손가락 끌기: 옆으로 걷기
  * 벽과 키 큰 가구는 뚫지 않는다.
  */
-export function InteriorControls({ room, openings, furniture, request, onCut, onMove }: Props) {
+export function InteriorControls({ room, openings, furniture, request, memory, onCut, onMove }: Props) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const gl = useThree((s) => s.gl);
@@ -86,19 +95,30 @@ export function InteriorControls({ room, openings, furniture, request, onCut, on
     }
   }).current;
 
-  // 구도 버튼 (처음에는 바로 그 자리에서 시작)
+  useLayoutEffect(() => {
+    const m = memory.current;
+    const here = () => view.current && { ...view.current.goal };
+    m.here = here;
+    return () => {
+      if (m.here === here) m.here = null;
+    };
+  }, [memory]);
+
+  // 구도 버튼 (처음에는 바로 그 자리에서 시작. 캔버스를 새로 만든 것이면 서 있던 자리에서)
   useLayoutEffect(() => {
     const l = latest.current;
     const aspect = l.size.width / Math.max(1, l.size.height);
-    const pose = insidePreset(request.preset, l.room, l.openings, l.furniture, aspect, useUiStore.getState().fov);
-    pose.pitch = rawPitch(pose.pitch);
+    const kept = view.current ? null : memory.current.kept;
+    memory.current.kept = null;
+    const pose = kept ?? insidePreset(request.preset, l.room, l.openings, l.furniture, aspect, useUiStore.getState().fov);
+    if (!kept) pose.pitch = rawPitch(pose.pitch);
     if (!view.current) {
       view.current = { now: { ...pose }, goal: { ...pose }, tween: null };
       aimInside(camera, { ...pose, pitch: softPitch(pose.pitch) }, useUiStore.getState().fov, aspect);
       return;
     }
     goTo(pose);
-  }, [request, camera, goTo]);
+  }, [request, camera, goTo, memory]);
 
   // 쇼룸 상품 바에서 고른 가구를 바라봄 (이미 고른 채로 실내뷰에 들어온 경우는 구도 그대로)
   const layout = useLayoutSource();

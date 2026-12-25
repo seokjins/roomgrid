@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useLayoutEffect, useState } from 'react';
 import { useCloudStore } from '../../store/cloudStore';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { useLook, useLookStore } from './look';
-import { SafeBoundary } from './SafeBoundary';
 
 /** 후처리 묶음은 첫 화면 용량에 넣지 않고 따로 불러옴 */
 export const loadPostEffects = () => import('./PostEffects');
@@ -29,10 +29,10 @@ export function PostStage({ enabled }: { enabled: boolean }) {
 
   if (!wanted) return null;
   return (
-    <SafeBoundary fallback={null} onError={fail}>
+    <ErrorBoundary fallback={null} onError={fail}>
       <Suspense fallback={null}>
         <PostEffects onFail={fail} />
       </Suspense>
-    </SafeBoundary>
+    </ErrorBoundary>
   );
 }

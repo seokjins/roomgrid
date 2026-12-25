@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { Canvas3DErrorBoundary } from './components/ErrorBoundary';
 import { LoadingScreen } from './components/loading/LoadingScreen';
 import { ShowroomBar, ShowroomHeader, useShowroomDialog } from './components/showroom/Showroom';
 import { ShowroomButton } from './components/layout/ShowroomButton';
@@ -137,8 +138,10 @@ export default function App() {
                 <EnvToolbar />
               </div>
             )}
-            <div className={showroom || phone ? 'min-h-0 w-full flex-1' : 'min-h-[300px] flex-1'}>
-              <Scene3D />
+            <div className={showroom || phone ? 'relative min-h-0 w-full flex-1' : 'relative min-h-[300px] flex-1'}>
+              <Canvas3DErrorBoundary>
+                <Scene3D />
+              </Canvas3DErrorBoundary>
             </div>
             {showroom && <ShowroomBar key={showroom} />}
           </LayoutScope.Provider>

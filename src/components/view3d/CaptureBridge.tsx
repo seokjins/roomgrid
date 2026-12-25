@@ -117,6 +117,8 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           await nextFrames(2);
           aim();
           draw();
+          // 찍는 사이에 그래픽 연결이 끊기면 빈 그림이 저장되지 않게
+          if (gl.getContext().isContextLost()) throw new Error('그래픽 장치 연결이 끊겼습니다.');
 
           const out = document.createElement('canvas');
           out.width = shot.width;

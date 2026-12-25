@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { AppErrorBoundary } from './components/ErrorBoundary';
 import { resumeLayout, watchForUpdate } from './lib/appUpdate';
 import { restoreAutosave, startAutosave } from './lib/autosave';
 import { useBootStore } from './store/bootStore';
@@ -15,6 +16,8 @@ window.addEventListener('beforeinstallprompt', (e) => e.preventDefault());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </StrictMode>,
 );
