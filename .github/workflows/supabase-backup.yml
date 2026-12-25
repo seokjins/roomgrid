@@ -45,6 +45,13 @@ jobs:
       - name: DB 깨우기 (Keep-Alive)
         if: steps.check.outputs.ready
         run: |
+          # 붙여 넣을 때 섞인 줄바꿈과 빈칸을 뺌. 정리한 값은 로그에서 자동으로 가려지지 않으므로 GITHUB_ENV 로 넘기지 않음
+          export SUPABASE_DB_URL="${SUPABASE_DB_URL//[[:space:]]/}"
+          # 모양이 틀린 주소를 그대로 쓰면 오류 문구에 비밀번호 일부가 찍힐 수 있어 먼저 막음
+          if ! [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^:/?#@]+:[^:/?#@]+@[A-Za-z0-9.-]+:[0-9]+/[A-Za-z0-9_]+(\?[^@]*)?$ ]]; then
+            echo "::error::SUPABASE_DB_URL 의 모양이 맞지 않습니다. docs/BACKUP_AND_RESTORE.md 의 주소 모양과 비교하세요. 비밀번호는 영문과 숫자만 쓰는 것이 안전합니다."
+            exit 1
+          fi
           docker run --rm -e SUPABASE_DB_URL -e PGSSLMODE "$PG_IMAGE" \
             sh -c 'psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from public.layouts"' > /dev/null
 
@@ -55,6 +62,7 @@ jobs:
           PRIVATE: ${{ steps.check.outputs.private }}
         run: |
           set -euo pipefail
+          export SUPABASE_DB_URL="${SUPABASE_DB_URL//[[:space:]]/}"
           if [ "$PRIVATE" != true ] && [ -z "$BACKUP_PASSPHRASE" ]; then
             echo "::error::공개 저장소에서는 BACKUP_PASSPHRASE Secret 이 있어야 백업합니다. 회원 이메일과 비밀글이 노출되지 않게 파일을 암호화하는 데 씁니다."
             exit 1
