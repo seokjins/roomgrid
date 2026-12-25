@@ -6,6 +6,7 @@ import { authMessage, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWit
 import { isNetworkError } from '../../lib/network';
 import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
 import { useAuthStore } from '../../store/authStore';
+import { ConsentList, hasConsent, NO_CONSENT, type Consent } from './ConsentList';
 import { PolicyLink } from './PolicyLinks';
 
 /** 걷히는 시간 (ms). 아래 duration-200 과 같게 */
@@ -36,6 +37,7 @@ function Notice({ kind, children }: { kind: 'error' | 'info'; children: string }
   );
 }
 
+const CONSENT_NEEDED = '필수 약관에 모두 동의해 주세요.';
 type Mode = 'login' | 'signup';
 const MODES: { id: Mode; label: string }[] = [
   { id: 'login', label: '로그인' },
@@ -48,11 +50,12 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
-  const [agreed, setAgreed] = useState(false);
+  const [consent, setConsent] = useState(NO_CONSENT);
   const [error, setError] = useState<string | null>(null);
   /** 인증 메일을 보낸 주소 */
   const [mailed, setMailed] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
 
   const pick = (next: Mode) => {
@@ -61,13 +64,23 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
     setMailed(null);
   };
 
+  /** 키보드로 제출해 아래쪽이 안 보일 때도 안내가 보이게 */
+  const fail = (message: string) => {
+    setError(message);
+    window.requestAnimationFrame(() => alert.current?.scrollIntoView({ block: 'nearest' }));
+  };
+  const agree = (next: Consent) => {
+    setConsent(next);
+    if (hasConsent(next) && error === CONSENT_NEEDED) setError(null);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy || !requireOnline()) return;
+    if (mode === 'signup' && !hasConsent(consent)) return fail(CONSENT_NEEDED);
     const address = email.trim();
-    if (!EMAIL.test(address)) return setError('이메일 주소 형식을 확인해 주세요');
-    if (password.length < MIN_PASSWORD) return setError(`비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요`);
-    if (mode === 'signup' && !agreed) return setError('이용약관과 개인정보처리방침에 동의해 주세요');
+    if (!EMAIL.test(address)) return fail('이메일 주소 형식을 확인해 주세요');
+    if (password.length < MIN_PASSWORD) return fail(`비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요`);
     setError(null);
     run(async () => {
       try {
@@ -75,7 +88,7 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
         else if (!(await signUpWithEmail(address, password))) setMailed(address);
       } catch (err) {
         if (isNetworkError(err)) showNetworkToast();
-        else setError(authMessage(err));
+        else fail(authMessage(err));
       }
     });
   };
@@ -126,19 +139,12 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
           {visible ? '숨기기' : '보기'}
         </button>
       </div>
-      {mode === 'signup' && (
-        <div className="flex items-start gap-2.5 py-1 text-sm leading-snug text-slate-700">
-          <input id="agree" type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-px h-5 w-5 shrink-0 accent-indigo-600" />
-          <p className="break-keep">
-            <label htmlFor="agree">[필수] 만 14세 이상이며 </label>
-            <PolicyLink id="terms">이용약관</PolicyLink>
-            <label htmlFor="agree"> 및 </label>
-            <PolicyLink id="privacy">개인정보처리방침</PolicyLink>
-            <label htmlFor="agree">에 동의합니다</label>
-          </p>
+      {mode === 'signup' && <ConsentList value={consent} onChange={agree} />}
+      {error && (
+        <div ref={alert}>
+          <Notice kind="error">{error}</Notice>
         </div>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
       <button type="submit" disabled={busy} className={`${BUTTON} bg-indigo-600 text-white hover:bg-indigo-700`}>
         {sending && <Spinner />}
         {mode === 'login' ? (sending ? '로그인하는 중...' : '로그인') : sending ? '가입하는 중...' : '회원가입'}
@@ -203,61 +209,66 @@ function GateCard({ leaving }: { leaving: boolean }) {
     <div
       data-auth-gate={menu ? 'menu' : 'entry'}
       onKeyDown={onKeyDown}
-      className={`fixed inset-0 z-50 flex overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] transition-opacity duration-200 ${
+      className={`fixed inset-0 z-50 transition-opacity duration-200 ${
         menu ? 'bg-black/40' : 'bg-[radial-gradient(60%_45%_at_50%_42%,#121d33_0%,#0e1626_100%)]'
       } ${leaving ? 'pointer-events-none opacity-0' : ''}`}
     >
-      <div ref={card} role="dialog" aria-modal="true" aria-label="RoomGrid 시작하기" tabIndex={-1} className="relative m-auto w-full max-w-[400px] animate-rise rounded-3xl bg-white px-5 pb-5 pt-7 shadow-2xl outline-none motion-reduce:animate-none sm:px-7">
-        {menu && (
-          <button type="button" onClick={close} aria-label="닫기" className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-lg text-slate-500 hover:bg-slate-100">
-            ✕
-          </button>
-        )}
-        <div className="flex flex-col items-center text-center">
-          <img src={APP_ICON} width={64} height={64} alt="" draggable={false} className="h-16 w-16 rounded-2xl shadow-md ring-1 ring-black/5" />
-          <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">RoomGrid</h2>
-          <p className="mt-1 break-keep text-sm text-slate-600">내 방 가구 배치, 3D로 미리 확인하세요</p>
-        </div>
-
-        {returning ? (
-          <p role="status" className="mt-7 flex min-h-32 items-center justify-center gap-2.5 text-sm font-medium text-slate-600">
-            <Spinner />
-            로그인하는 중...
-          </p>
-        ) : (
-          <div className="mt-6 flex flex-col gap-2.5">
-            {notice && <Notice kind="error">{notice}</Notice>}
-            <button type="button" onClick={google} disabled={busy} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
-              {leavingToGoogle ? <Spinner /> : <GoogleMark />}
-              {leavingToGoogle ? 'Google로 이동하는 중...' : 'Google 계정으로 계속하기'}
-            </button>
-            {emailOpen ? (
-              <EmailForm busy={busy} sending={busy && !leavingToGoogle} run={run} />
-            ) : (
-              <button type="button" onClick={() => setEmailOpen(true)} disabled={busy} className={`${BUTTON} border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>
-                이메일로 로그인 / 회원가입
+      {/* 휴대폰: 보이는 화면 높이(dvh)에 맞춰 안에서 스크롤하고, 끝까지 내리면 카드 아래가 하단 내비게이션 바보다 위에 오게 여백을 넉넉히 둠 */}
+      <div className="h-[100dvh] overflow-y-auto overscroll-contain md:h-full">
+        <div className="flex min-h-full px-4 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top))] md:pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div ref={card} role="dialog" aria-modal="true" aria-label="RoomGrid 시작하기" tabIndex={-1} className="relative m-auto w-full max-w-[400px] animate-rise rounded-3xl bg-white px-5 pb-5 pt-7 shadow-2xl outline-none motion-reduce:animate-none sm:px-7">
+            {menu && (
+              <button type="button" onClick={close} aria-label="닫기" className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-lg text-slate-500 hover:bg-slate-100">
+                ✕
               </button>
             )}
-            <div className="my-0.5 flex items-center gap-3 text-xs text-slate-400" aria-hidden="true">
-              <span className="h-px flex-1 bg-slate-200" />
-              또는
-              <span className="h-px flex-1 bg-slate-200" />
+            <div className="flex flex-col items-center text-center">
+              <img src={APP_ICON} width={64} height={64} alt="" draggable={false} className="h-16 w-16 rounded-2xl shadow-md ring-1 ring-black/5" />
+              <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">RoomGrid</h2>
+              <p className="mt-1 break-keep text-sm text-slate-600">내 방 가구 배치, 3D로 미리 확인하세요</p>
             </div>
-            <button type="button" onClick={startAsGuest} className={`${BUTTON} border-2 border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100`}>
-              로그인 없이 게스트로 시작하기
-            </button>
-            <p className="break-keep text-center text-xs [text-wrap:balance] leading-relaxed text-slate-500">게스트의 방은 이 기기에만 저장돼요. 로그인하면 휴대폰과 PC에서 이어서 쓸 수 있어요.</p>
-            <div className="text-center text-xs text-slate-500">
-              <p className="break-keep">계속하면 아래 문서에 동의하는 것으로 봅니다.</p>
-              <PolicyLink id="terms" className="min-h-9 px-2 font-medium text-slate-700 underline underline-offset-2">
-                이용약관
-              </PolicyLink>
-              <PolicyLink id="privacy" className="min-h-9 px-2 font-medium text-slate-700 underline underline-offset-2">
-                개인정보처리방침
-              </PolicyLink>
-            </div>
+
+            {returning ? (
+              <p role="status" className="mt-7 flex min-h-32 items-center justify-center gap-2.5 text-sm font-medium text-slate-600">
+                <Spinner />
+                로그인하는 중...
+              </p>
+            ) : (
+              <div className="mt-6 flex flex-col gap-2.5">
+                {notice && <Notice kind="error">{notice}</Notice>}
+                <button type="button" onClick={google} disabled={busy} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+                  {leavingToGoogle ? <Spinner /> : <GoogleMark />}
+                  {leavingToGoogle ? 'Google로 이동하는 중...' : 'Google 계정으로 계속하기'}
+                </button>
+                {emailOpen ? (
+                  <EmailForm busy={busy} sending={busy && !leavingToGoogle} run={run} />
+                ) : (
+                  <button type="button" onClick={() => setEmailOpen(true)} disabled={busy} className={`${BUTTON} border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>
+                    이메일로 로그인 / 회원가입
+                  </button>
+                )}
+                <div className="my-0.5 flex items-center gap-3 text-xs text-slate-400" aria-hidden="true">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  또는
+                  <span className="h-px flex-1 bg-slate-200" />
+                </div>
+                <button type="button" onClick={startAsGuest} className={`${BUTTON} border-2 border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100`}>
+                  로그인 없이 게스트로 시작하기
+                </button>
+                <p className="break-keep text-center text-xs [text-wrap:balance] leading-relaxed text-slate-500">게스트의 방은 이 기기에만 저장돼요. 로그인하면 휴대폰과 PC에서 이어서 쓸 수 있어요.</p>
+                <div className="text-center text-xs text-slate-500">
+                  <p className="break-keep">계속하면 아래 문서에 동의하는 것으로 봅니다.</p>
+                  <PolicyLink id="terms" className="min-h-9 px-2 font-medium text-slate-700 underline underline-offset-2">
+                    이용약관
+                  </PolicyLink>
+                  <PolicyLink id="privacy" className="min-h-9 px-2 font-medium text-slate-700 underline underline-offset-2">
+                    개인정보처리방침
+                  </PolicyLink>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>,
     document.body,
