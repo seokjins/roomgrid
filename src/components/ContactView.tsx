@@ -1,197 +1,224 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CONTACT_EMAIL } from '../data/policies';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
-import { copyText } from '../lib/clipboard';
-import { CATEGORIES, MAX_MESSAGE, MIN_MESSAGE, sendInquiry, type Category, type SendResult } from '../lib/inquiry';
-import { isOnline, NETWORK_MESSAGE } from '../lib/network';
+import { CATEGORIES, listInquiries, PAGE, storedPasskey, storePasskey, type Category, type InquiryRow, type Problem } from '../lib/inquiry';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { AdminLogin } from './board/AdminLogin';
+import { Badges, Choice, day, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './board/parts';
+import { PostDetail } from './board/PostDetail';
+import { WriteForm } from './board/WriteForm';
 
-const MAILTO = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('[RoomGrid 문의]')}`;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const OFFLINE = `인터넷 연결 후 문의를 보낼 수 있습니다. (${CONTACT_EMAIL})`;
-const PROBLEMS: Record<Exclude<SendResult, 'sent' | 'offline'>, string> = {
-  full: `지금 문의가 많아 접수하지 못했어요. ${CONTACT_EMAIL} 로 보내 주세요`,
-  failed: `문의를 보내지 못했어요. 잠시 후 다시 시도하거나 ${CONTACT_EMAIL} 로 보내 주세요`,
-};
-const BUTTON = 'flex min-h-11 items-center justify-center rounded-xl px-3 text-center text-sm font-semibold transition disabled:cursor-default disabled:opacity-60';
-// 16px 보다 작으면 iPhone 이 화면을 확대함
-const FIELD = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
-const LABEL = 'block text-sm font-semibold text-slate-800';
-
-interface Draft {
-  category: Category | null;
-  /** null 이면 아직 고치지 않은 것 (회원은 자기 이메일이 보임) */
-  email: string | null;
-  message: string;
-}
-const EMPTY: Draft = { category: null, email: null, message: '' };
-/** 창을 실수로 닫아도 쓰던 글이 남도록 보관. 보내면 비움 */
-let draft = EMPTY;
+type Screen = { name: 'list' } | { name: 'write' } | { name: 'post'; row: InquiryRow };
 
 interface Props {
-  /** 로그인한 회원의 이메일. 답변받을 이메일에 미리 채움 */
-  memberEmail?: string;
-  notify: (kind: 'success' | 'error' | 'info', text: string) => void;
+  isMember: boolean;
+  notify: Notify;
   /** 개인정보처리방침으로 가는 글자 (앱에서는 창, 페이지에서는 링크) */
   privacy: ReactNode;
-  /** 접수 뒤 이어서 할 일 */
-  after: ReactNode;
 }
 
-/** 문의하기. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
-export function ContactView({ memberEmail = '', notify, privacy, after }: Props) {
-  const [form, setForm] = useState(draft);
+/** 문의게시판. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
+export function ContactView({ isMember, notify, privacy }: Props) {
+  const [screen, setScreen] = useState<Screen>({ name: 'list' });
+  const [category, setCategory] = useState<Category | null>(null);
+  const [rows, setRows] = useState<InquiryRow[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const sending = useRef(false);
-  const done = useRef<HTMLDivElement>(null);
+  const [passkey, setPasskey] = useState(storedPasskey);
+  const [asking, setAsking] = useState(false);
   const online = useNetworkStatus();
-  const email = form.email ?? memberEmail;
+  const root = useRef<HTMLDivElement>(null);
+  const listTop = useRef(0);
+  const turn = useRef(0);
 
+  const leaveAdmin = useCallback(() => {
+    storePasskey(null);
+    setPasskey(null);
+  }, []);
+
+  const load = useCallback(
+    async (before: string | null) => {
+      const mine = ++turn.current;
+      setBusy(true);
+      setProblem(null);
+      const r = await listInquiries(category, passkey, before);
+      // 그사이 유형을 바꿨거나 창을 닫았으면 버림
+      if (mine !== turn.current) return;
+      setBusy(false);
+      if (!r.ok) return setProblem(r.error);
+      setRows((old) => (before && old ? [...old, ...r.data] : r.data));
+      setMore(r.data.length === PAGE);
+      // 패스키를 바꾼 뒤의 옛 탭
+      if (passkey && r.data[0] && !r.data[0].as_admin) {
+        leaveAdmin();
+        notify('info', PROBLEMS.denied);
+      }
+    },
+    [category, passkey, leaveAdmin, notify],
+  );
+
+  // notify 는 화면이 다시 그려질 때마다 바뀔 수 있어, 목록을 다시 받는 조건에서는 뺌
+  const latest = useRef(load);
+  latest.current = load;
   useEffect(() => {
-    if (sent) done.current?.focus();
-  }, [sent]);
+    if (!isSupabaseConfigured) return;
+    void latest.current(null);
+    return () => void turn.current++;
+  }, [category, passkey, isMember, online]);
 
-  const change = (part: Partial<Draft>) => {
-    draft = { ...form, ...part };
-    setForm(draft);
-    setError(null);
+  // 화면을 옮기면 맨 위부터, 목록으로 돌아오면 보던 자리로
+  const scroller = () => root.current?.closest('[role=dialog], [data-scroll]');
+  useLayoutEffect(() => {
+    scroller()?.scrollTo(0, screen.name === 'list' ? listTop.current : 0);
+  }, [screen]);
+  const go = (next: Screen) => {
+    if (screen.name === 'list') listTop.current = scroller()?.scrollTop ?? 0;
+    setScreen(next);
   };
+  const back = () => go({ name: 'list' });
 
-  const copy = () =>
-    void copyText(CONTACT_EMAIL).then(
-      () => notify('success', '이메일이 복사되었습니다'),
-      () => notify('error', '복사하지 못했어요. 주소를 길게 눌러 복사해 주세요'),
-    );
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (sending.current) return;
-    if (!isOnline()) return notify('info', NETWORK_MESSAGE);
-    const address = email.trim();
-    const message = form.message.trim();
-    if (!form.category) return setError('문의 유형을 골라 주세요');
-    if (address && !EMAIL.test(address)) return setError('답변받을 이메일 주소 형식을 확인해 주세요');
-    if (message.length < MIN_MESSAGE) return setError(`문의 내용을 ${MIN_MESSAGE}자 이상 적어 주세요`);
-    sending.current = true;
-    setBusy(true);
-    setError(null);
-    const result = await sendInquiry(form.category, address, message);
-    sending.current = false;
-    setBusy(false);
-    if (result === 'offline') return notify('info', NETWORK_MESSAGE);
-    if (result !== 'sent') return setError(PROBLEMS[result]);
-    draft = EMPTY;
-    setForm(EMPTY);
-    setSent(true);
-  };
-
-  if (sent) {
-    return (
-      <div ref={done} role="status" tabIndex={-1} className="flex flex-col items-center px-2 py-8 text-center outline-none">
-        <span className="grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700" aria-hidden="true">
-          ✓
-        </span>
-        <p className="mt-4 break-keep text-base font-bold leading-relaxed text-slate-900 [text-wrap:balance]">문의가 접수되었습니다. 빠르게 확인 후 답변드릴게요!</p>
-        <div className="mt-6 flex w-full max-w-xs flex-col gap-2">
-          {after}
-          <button type="button" onClick={() => setSent(false)} className={`${BUTTON} text-indigo-700 hover:bg-indigo-50`}>
-            다른 문의 보내기
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!isSupabaseConfigured) return <p className="py-8 text-center text-sm text-slate-600">지금은 문의게시판을 쓸 수 없어요.</p>;
 
   return (
-    <div className="pb-1">
-      <section className="rounded-xl bg-slate-50 p-3.5 ring-1 ring-slate-200">
-        <h3 className="text-sm font-semibold text-slate-800">개발자 문의 이메일</h3>
-        <p className="mt-0.5 select-all break-all text-base font-semibold text-slate-900">{CONTACT_EMAIL}</p>
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <button type="button" onClick={copy} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-100`}>
-            이메일 복사
+    <div ref={root} className="flex min-h-[52dvh] flex-col pb-1 md:min-h-[420px]">
+      {passkey && (
+        <div className="mb-3 flex items-center justify-between rounded-xl bg-indigo-50 py-1 pl-3 pr-1">
+          <span className="text-xs font-bold text-indigo-800">관리자 모드</span>
+          <button
+            type="button"
+            aria-label="관리자 로그아웃"
+            onClick={() => {
+              leaveAdmin();
+              setScreen({ name: 'list' });
+              notify('info', '관리자 모드를 껐어요');
+            }}
+            className="min-h-9 rounded-lg px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+          >
+            로그아웃
           </button>
-          <a href={MAILTO} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-100`}>
-            메일 앱으로 보내기
-          </a>
         </div>
-      </section>
+      )}
 
-      {isSupabaseConfigured && (
-        <form onSubmit={(e) => void submit(e)} noValidate className="mt-5 flex flex-col gap-4">
-          <fieldset>
-            <legend className={LABEL}>문의 유형</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={form.category === c}
-                  onClick={() => change({ category: c })}
-                  className={`min-h-11 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition ${
-                    form.category === c ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <label className={LABEL}>
-            답변받을 이메일 <span className="font-normal text-slate-500">(선택)</span>
-            <input
-              type="email"
-              name="email"
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={254}
-              placeholder="답변이 필요하면 적어 주세요"
-              value={email}
-              onChange={(e) => change({ email: e.target.value })}
-              className={`${FIELD} mt-2 min-h-12 font-normal`}
-            />
-          </label>
-          <div>
-            <div className="flex items-baseline justify-between">
-              <label htmlFor="inquiry" className={LABEL}>
-                문의 내용
-              </label>
-              <span id="inquiry-count" className="text-xs tabular-nums text-slate-500">
-                {form.message.length.toLocaleString()} / {MAX_MESSAGE.toLocaleString()}자
-              </span>
-            </div>
-            <textarea
-              id="inquiry"
-              rows={5}
-              required
-              aria-describedby="inquiry-count"
-              maxLength={MAX_MESSAGE}
-              placeholder={`${MIN_MESSAGE}자 이상 적어 주세요. 버그라면 어떤 화면에서 무엇을 눌렀는지 알려 주시면 빨리 고칠 수 있어요.`}
-              value={form.message}
-              onChange={(e) => change({ message: e.target.value })}
-              className={`${FIELD} mt-2 block min-h-32 resize-y py-3 leading-relaxed`}
-            />
+      {screen.name !== 'list' && (
+        <button type="button" onClick={back} className="-ml-2 mb-1 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
+          <span aria-hidden="true">←</span> 목록으로
+        </button>
+      )}
+
+      {screen.name === 'write' && (
+        <WriteForm
+          isMember={isMember}
+          notify={notify}
+          privacy={privacy}
+          onCancel={back}
+          onDone={() => {
+            listTop.current = 0;
+            setScreen({ name: 'list' });
+            if (category) setCategory(null);
+            else void load(null);
+          }}
+        />
+      )}
+
+      {screen.name === 'post' && (
+        <PostDetail
+          key={`${screen.row.id}${passkey ? 'a' : ''}`}
+          row={screen.row}
+          passkey={passkey}
+          notify={notify}
+          onChanged={() => void load(null)}
+          onBack={back}
+          onDenied={() => {
+            leaveAdmin();
+            back();
+            notify('error', PROBLEMS.denied);
+          }}
+        />
+      )}
+
+      {screen.name === 'list' && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="break-keep text-sm leading-snug text-slate-600">궁금한 점이나 불편한 점을 남겨 주세요.</p>
+            <button type="button" onClick={() => go({ name: 'write' })} className={`${PRIMARY} shrink-0`}>
+              글쓰기
+            </button>
           </div>
-          {!online && (
-            <p role="status" className="break-keep rounded-lg bg-amber-50 px-3 py-2 text-sm leading-snug text-amber-900">
-              {OFFLINE}
-            </p>
+          <div role="group" aria-label="문의 유형" className="mt-3 flex flex-wrap gap-1.5">
+            <Choice on={category === null} onClick={() => setCategory(null)}>
+              전체
+            </Choice>
+            {CATEGORIES.map((c) => (
+              <Choice key={c} on={category === c} onClick={() => setCategory(c)}>
+                {c}
+              </Choice>
+            ))}
+          </div>
+
+          <div aria-busy={busy} className="mt-3 flex flex-1 flex-col">
+            {problem && (
+              <div className="mb-3 flex flex-col items-center gap-3 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-700">
+                <p role="alert" className="break-keep">
+                  {problem === 'offline' ? '인터넷 연결 후 문의게시판을 볼 수 있습니다.' : '글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'}
+                </p>
+                <button type="button" onClick={() => void load(null)} className={PLAIN}>
+                  다시 시도
+                </button>
+              </div>
+            )}
+            {rows === null && !problem && (
+              <p role="status" className="flex flex-1 items-center justify-center gap-2 py-10 text-sm text-slate-600">
+                <Spinner />
+                글을 불러오는 중...
+              </p>
+            )}
+            {rows?.length === 0 && !busy && !problem && <p className="flex flex-1 items-center justify-center py-10 text-sm text-slate-600">아직 글이 없어요. 첫 글을 남겨 보세요.</p>}
+            <ul className={`flex flex-col gap-2 transition-opacity ${busy && rows ? 'opacity-60' : ''}`}>
+              {rows?.map((r) => (
+                <li key={r.id}>
+                  <button type="button" onClick={() => go({ name: 'post', row: r })} className="block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Badges category={r.category} replied={r.replied_at !== null} />
+                      {r.is_mine && <span className="text-xs font-semibold text-indigo-700">내 글</span>}
+                    </span>
+                    <span className="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">
+                      {r.is_secret && '🔒 '}
+                      {r.title}
+                    </span>
+                    <span className="mt-1 flex gap-1 text-xs text-slate-600">
+                      <span className="truncate">{r.author_name}</span>
+                      <span className="shrink-0">· {day(r.created_at)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {more && rows && !problem && (
+              <button type="button" disabled={busy} onClick={() => void load(rows[rows.length - 1].created_at)} className={`${PLAIN} mt-2 w-full`}>
+                {busy && <Spinner />}더 보기
+              </button>
+            )}
+          </div>
+
+          {!passkey && (
+            <button type="button" onClick={() => setAsking(true)} className="mt-3 min-h-9 self-end rounded-md px-2 text-[11px] text-slate-500 hover:text-slate-700">
+              관리자
+            </button>
           )}
-          {error && (
-            <p role="alert" className="break-keep rounded-lg bg-red-50 px-3 py-2 text-sm leading-snug text-red-700">
-              {error}
-            </p>
-          )}
-          <button type="submit" disabled={busy} className={`${BUTTON} min-h-12 gap-2 bg-indigo-600 text-[15px] text-white hover:bg-indigo-700`}>
-            {busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" aria-hidden="true" />}
-            {busy ? '보내는 중...' : '문의 보내기'}
-          </button>
-          <p className="break-keep text-xs leading-relaxed text-slate-500">문의 내용과 적어 주신 이메일, 브라우저 종류를 답변과 오류 확인에만 써요. {privacy}</p>
-        </form>
+        </>
+      )}
+
+      {asking && (
+        <AdminLogin
+          notify={notify}
+          onClose={() => setAsking(false)}
+          onPass={(key) => {
+            storePasskey(key);
+            setPasskey(key);
+            setAsking(false);
+            notify('success', '관리자 모드를 켰어요');
+          }}
+        />
       )}
     </div>
   );

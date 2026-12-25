@@ -1,4 +1,5 @@
--- RoomGrid: 앱 안에서 보낸 문의. 여러 번 실행해도 결과가 같다.
+-- RoomGrid: 앱 안에서 보낸 문의 (게시판이 되기 전 구조). 새 데이터베이스에서 이 파일 다음에 inquiry_board.sql 을 실행.
+-- inquiry_board.sql 을 실행한 뒤에는 다시 실행하지 말 것 (message 칸이 없어 아무것도 바꾸지 않고 멈춤)
 -- 누구나 보낼 수만 있고, 읽기·고치기·지우기는 앱에서 아무도 못 함. 내용은 Supabase 대시보드(Table Editor)에서만 봄
 
 begin;

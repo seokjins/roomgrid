@@ -33,10 +33,15 @@ export function Panel({ title, aside, wide = false, onClose, children }: Props) 
     };
   }, []);
 
-  // 누른 버튼이 사라지면(방 삭제 등) 포커스가 창 밖으로 빠져 Esc 가 듣지 않으므로 창으로 되돌림
+  // 누른 버튼이 사라지면(방 삭제, 화면 넘김 등) 포커스가 창 밖으로 빠져 Esc 가 듣지 않으므로 창으로 되돌림
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
-  });
+    const dialog = ref.current!;
+    const watch = new MutationObserver(() => {
+      if (document.activeElement === document.body) dialog.focus({ preventScroll: true });
+    });
+    watch.observe(dialog, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
 
   return createPortal(
     <div
