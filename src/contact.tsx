@@ -4,13 +4,13 @@ import { ContactView } from './components/ContactView';
 import { AppErrorBoundary } from './components/ErrorBoundary';
 import { ToastBubble, type ToastKind } from './components/layout/ToastBubble';
 import { APP_ICON } from './lib/appIcon';
-import { storedMember } from './lib/session';
+import { storedLogin } from './lib/session';
 import { startTheme } from './lib/theme';
 import './index.css';
 
 /** 브라우저에서 바로 여는 /contact. 3D 를 받지 않는 가벼운 페이지 (contact.html) */
 function ContactPage() {
-  const [isMember] = useState(() => storedMember() !== null);
+  const [isMember] = useState(() => storedLogin() !== null);
   const [toast, setToast] = useState<{ id: number; kind: ToastKind; text: string } | null>(null);
   const timer = useRef(0);
   const notify = useCallback((kind: ToastKind, text: string) => {
@@ -59,6 +59,9 @@ function ContactPage() {
     </div>
   );
 }
+
+// 필수 약관에 아직 동의하지 않은 가입자는 앱의 동의 화면부터 (로그인한 채 글을 쓰면 계정에 연결되므로)
+if (storedLogin()?.pending) window.location.replace('/');
 
 startTheme();
 createRoot(document.getElementById('root')!).render(

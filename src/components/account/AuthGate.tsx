@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { createPortal } from 'react-dom';
 import { useLock } from '../../hooks/useLock';
 import { APP_ICON } from '../../lib/appIcon';
-import { authMessage, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
+import { acceptConsent, authMessage, declineConsent, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
 import { isNetworkError } from '../../lib/network';
 import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
 import { useAuthStore } from '../../store/authStore';
+import { lazyPanel } from '../layout/lazyPanel';
 import { ConsentList, hasConsent, NO_CONSENT, type Consent } from './ConsentList';
 import { PolicyLink } from './PolicyLinks';
+
+const DeletePanel = lazyPanel(() => import('./AccountPanel').then((m) => m.DeletePanel));
 
 /** 걷히는 시간 (ms). 아래 duration-200 과 같게 */
 const FADE_MS = 200;
@@ -153,6 +156,66 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
   );
 }
 
+/** Google 로 처음 가입한 사람의 필수 동의. 마치기 전에는 회원으로 시작하지 않음 */
+function ConsentStep({ email }: { email: string }) {
+  const [consent, setConsent] = useState(NO_CONSENT);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, lock] = useLock();
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) alert.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
+
+  const accept = () => {
+    if (!hasConsent(consent)) return setError(CONSENT_NEEDED);
+    if (!requireOnline()) return;
+    setError(null);
+    void lock(() =>
+      acceptConsent().catch((e) => {
+        console.error(e);
+        setError('동의를 저장하지 못했어요. 인터넷 연결을 확인하고 잠시 후 다시 눌러 주세요');
+      }),
+    );
+  };
+  const decline = () => void lock(() => declineConsent().catch((e) => setError(authMessage(e))));
+
+  return (
+    <div className="mt-5 flex flex-col gap-2.5">
+      <div className="break-keep text-center">
+        <h3 className="text-base font-bold text-slate-900">약관에 동의하면 가입이 끝나요</h3>
+        <p className="mt-0.5 break-all text-sm text-slate-600">{email}</p>
+      </div>
+      <ConsentList
+        value={consent}
+        onChange={(next) => {
+          setConsent(next);
+          if (hasConsent(next)) setError(null);
+        }}
+      />
+      {error && (
+        <div ref={alert}>
+          <Notice kind="error">{error}</Notice>
+        </div>
+      )}
+      <button type="button" onClick={accept} disabled={busy} className={`${BUTTON} bg-indigo-600 text-white hover:bg-indigo-700`}>
+        {busy && <Spinner />}
+        {busy ? '잠시만 기다려 주세요...' : '동의하고 시작하기'}
+      </button>
+      <button type="button" onClick={decline} disabled={busy} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+        동의하지 않고 게스트로 시작하기
+      </button>
+      <p className="break-keep text-center text-xs leading-relaxed text-slate-500 [text-wrap:balance]">
+        게스트로 시작하면 로그아웃돼요. Google로 만들어진 계정은 남아 있으니, 원하지 않으면 아래에서 지울 수 있어요.
+      </p>
+      <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => requireOnline() && setDeleting(true)} className="min-h-11 self-center px-3 text-sm font-semibold text-red-700 underline underline-offset-2 disabled:opacity-60">
+        가입 취소하고 계정 삭제
+      </button>
+      {deleting && <DeletePanel email={email} onClose={() => setDeleting(false)} onDone={() => setDeleting(false)} />}
+    </div>
+  );
+}
+
 /**
  * 시작 화면: Google · 이메일 · 게스트. 로딩 화면과 같은 바탕이라 로딩이 끝나면 카드로 자연스럽게 이어짐.
  * 로그인한 사람과 공유 링크로 온 사람에게는 뜨지 않음 (lib/auth.ts 의 startAuth). 메뉴에서 열면 방 위에 떠서 닫을 수 있음
@@ -161,13 +224,19 @@ function GateCard({ leaving }: { leaving: boolean }) {
   const gate = useAuthStore((s) => s.gate);
   const returning = useAuthStore((s) => s.returning);
   const problem = useAuthStore((s) => s.problem);
+  // 동의를 마치고 걷히는 동안 로그인 버튼이 스치지 않게 마지막 모양을 유지
+  const waiting = useAuthStore((s) => s.pending);
+  const last = useRef(waiting);
+  if (!leaving) last.current = waiting;
+  const pending = last.current;
   const [emailOpen, setEmailOpen] = useState(false);
   const [busy, lock] = useLock();
   const [leavingToGoogle, setLeavingToGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const card = useRef<HTMLDivElement>(null);
   // 걷히는 동안 gate 는 이미 'closed' 이므로 열렸을 때의 모양을 유지
-  const [menu] = useState(gate === 'menu');
+  const [opened] = useState(gate === 'menu');
+  const menu = opened && !pending;
 
   useEffect(() => {
     const opener = document.activeElement;
@@ -233,6 +302,8 @@ function GateCard({ leaving }: { leaving: boolean }) {
                 <Spinner />
                 로그인하는 중...
               </p>
+            ) : pending ? (
+              <ConsentStep email={pending.email} />
             ) : (
               <div className="mt-6 flex flex-col gap-2.5">
                 {notice && <Notice kind="error">{notice}</Notice>}

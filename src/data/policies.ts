@@ -213,8 +213,11 @@ const terms: Policy = {
 };
 
 /** 회원가입의 [개인정보 수집 및 이용 동의] 요약. 위 개인정보처리방침과 어긋나지 않게 함께 고칠 것 */
-export const PRIVACY_SUMMARY: { title: string; text: string }[] = [
-  { title: '수집 항목', text: '이메일, 계정 식별자(UID), 저장된 방 배치 데이터' },
+export const PRIVACY_SUMMARY: { title: string; text: string | string[] }[] = [
+  {
+    title: '수집 항목',
+    text: ['이메일, 계정 식별자(UID)', '이메일 가입: 비밀번호(암호화)', 'Google 가입: 이름, 프로필 사진 주소', '저장된 방 배치 데이터(방 이름, 저장 시각 포함)', '가입·로그인 시각, IP 주소, 브라우저 종류'],
+  },
   { title: '이용 목적', text: '회원 인증 및 기기 간 동기화' },
   { title: '보유 기간', text: '회원 탈퇴 시 즉시 파기 (단, 사고 대비 백업 사본은 최대 30일 뒤 자동 삭제)' },
   { title: '동의 거부 권리', text: '동의를 거부할 수 있습니다. 다만 필수 항목이므로 거부하면 회원가입이 제한되며, 게스트로는 이용할 수 있습니다.' },

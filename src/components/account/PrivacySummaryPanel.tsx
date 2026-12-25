@@ -12,7 +12,17 @@ export function PrivacySummaryPanel({ onClose }: { onClose: () => void }) {
             <dt className="font-bold text-slate-900">
               {i + 1}. {title}
             </dt>
-            <dd className="mt-0.5 text-slate-700">{text}</dd>
+            <dd className="mt-0.5 text-slate-700">
+              {typeof text === 'string' ? (
+                text
+              ) : (
+                <ul className="list-disc pl-5 marker:text-slate-400">
+                  {text.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
           </div>
         ))}
       </dl>

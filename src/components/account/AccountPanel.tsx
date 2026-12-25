@@ -24,7 +24,7 @@ const Chevron = () => (
 const List = ({ children }: { children: ReactNode }) => <div className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">{children}</div>;
 
 /** 회원 탈퇴: 안내를 읽고 [계속], 한 번 더 확인하고 [영구 삭제] */
-function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () => void; onDone: () => void }) {
+export function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () => void; onDone: () => void }) {
   const [last, setLast] = useState(false);
   /** [계속]을 두 번 눌러 바로 지워지지 않게, 마지막 단계에서 직접 확인해야 버튼이 켜짐 */
   const [sure, setSure] = useState(false);

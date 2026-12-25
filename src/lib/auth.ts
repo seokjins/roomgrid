@@ -1,10 +1,11 @@
-import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { useAuthStore, type Member } from '../store/authStore';
 import { useBootStore } from '../store/bootStore';
 import { useCloudStore } from '../store/cloudStore';
+import { consentRecord, needsConsent } from './consent';
 import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
 import { isNetworkError, NETWORK_MESSAGE } from './network';
-import { storedMember } from './session';
+import { storedLogin } from './session';
 import { urlLayoutId } from './snapshot';
 import { getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
 
@@ -61,6 +62,20 @@ function setMember(next: Member | null) {
   void syncRooms();
 }
 
+/** 로그인 상태를 앱에 반영. 필수 약관에 동의하지 않은 첫 가입자는 회원으로 만들지 않고 동의 화면에 둠 (이 기기의 방은 게스트의 것으로 그대로) */
+function follow(user: User | null) {
+  const { member, pending } = useAuthStore.getState();
+  const next = user && { id: user.id, email: user.email ?? '' };
+  // 방금 동의한 사람에게 동의 전의 정보가 뒤늦게 와도 되돌리지 않음
+  if (user && needsConsent(user) && member?.id !== user.id) {
+    setRoomsOwner(null);
+    useAuthStore.setState({ member: null, pending: next, gate: 'entry', returning: false, problem: null });
+    return;
+  }
+  if (pending) useAuthStore.setState({ pending: null });
+  setMember(next);
+}
+
 let connected: Promise<void> | null = null;
 
 /** 로그인 상태가 바뀌는 것을 따라감 (다른 탭에서 로그아웃하거나 로그인이 만료된 경우 포함) */
@@ -70,9 +85,9 @@ function connect(): Promise<void> {
       db.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
         // 이 안에서 Supabase 를 바로 부르면 서로 기다리다 멈추므로 한 박자 뒤에
         window.setTimeout(() => {
-          if (session) setMember({ id: session.user.id, email: session.user.email ?? '' });
+          if (session) follow(session.user);
           // 인터넷이 없어 로그인을 갱신하지 못한 것은 로그아웃이 아님
-          else if (event === 'SIGNED_OUT') setMember(null);
+          else if (event === 'SIGNED_OUT') follow(null);
         });
       });
     },
@@ -95,7 +110,8 @@ function cleanUrl() {
 /** 켤 때 한 번. 화면을 그리기 전에 불러, 로그인한 사람과 공유 링크로 온 사람에게 시작 화면이 스치지 않게 함 */
 export function startAuth() {
   if (!isSupabaseConfigured) return;
-  const member = storedMember();
+  const login = storedLogin();
+  const member = login && !login.pending ? login.member : null;
   const hash = new URLSearchParams(window.location.hash.slice(1));
   const failure = [hash, new URLSearchParams(window.location.search)].find((p) => p.has('error'));
   const returning = hash.has('access_token');
@@ -104,6 +120,8 @@ export function startAuth() {
     setRoomsOwner(member.id);
     useAuthStore.setState({ member });
   }
+  // 새로고침하거나 공유 링크로 열어도 동의 화면부터
+  if (login?.pending) useAuthStore.setState({ pending: login.member, gate: 'entry' });
   if (failure) {
     const code = failure.get('error_code') ?? failure.get('error') ?? '';
     useAuthStore.setState({ gate: member ? 'closed' : 'entry', problem: MESSAGES[code] ?? '로그인을 마치지 못했어요. 다시 시도해 주세요' });
@@ -188,8 +206,30 @@ export async function signOut() {
   // 이 기기에서만 로그아웃. 인터넷이 없어도 기기의 로그인 정보는 지워짐
   const { error } = await (await getSupabase()).auth.signOut({ scope: 'local' });
   if (error) console.warn(error);
-  setMember(null);
+  follow(null);
   if (member) forgetRooms(member.id);
+}
+
+const LOGIN_EXPIRED = '로그인이 만료되었어요. 다시 로그인해 주세요';
+
+/** Google 첫 가입자의 필수 동의를 계정에 남기고 회원으로 시작. 남기지 못하면 이유를 던지고 동의 화면에 그대로 둠 */
+export async function acceptConsent() {
+  await connect();
+  const { data, error } = await (await getSupabase()).auth.updateUser({ data: consentRecord() });
+  if (error) {
+    if (error.name !== 'AuthSessionMissingError' && !['session_not_found', 'user_not_found', 'refresh_token_not_found'].includes(error.code ?? '')) throw error;
+    await signOut();
+    useAuthStore.setState({ problem: LOGIN_EXPIRED });
+    return;
+  }
+  if (needsConsent(data.user)) throw new Error('동의가 저장되지 않음');
+  follow(data.user);
+}
+
+/** 동의하지 않고 게스트로. 이 기기에서 로그아웃만 하고, 만들어진 계정은 지우지 않음 */
+export async function declineConsent() {
+  await signOut();
+  startAsGuest();
 }
 
 /** 회원 탈퇴: 서버에서 저장한 방과 계정을 지우고 이 기기에서도 지움. 지우지 못하면 이유를 던지고 아무것도 바꾸지 않음 */
