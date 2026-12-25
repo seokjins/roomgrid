@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useCloudStore } from '../../store/cloudStore';
-import { QRSharePanel } from './QRSharePanel';
+import { lazyPanel } from './lazyPanel';
+
+const QRSharePanel = lazyPanel(() => import('./QRSharePanel').then((m) => m.QRSharePanel));
 
 const btn =
   'touch-target inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3';

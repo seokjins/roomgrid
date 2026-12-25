@@ -26,15 +26,21 @@ async function isOutdated(): Promise<boolean> {
   return !!latest && latest !== running;
 }
 
+/** 지금 바로 서버의 버전과 비교. 새 버전이 있으면 안내를 띄움 */
+export function checkForUpdate() {
+  if (useUpdateStore.getState().ready) return;
+  isOutdated().then(
+    (ready) => ready && useUpdateStore.setState({ ready }),
+    () => {}, // 오프라인: 다음에 다시 확인
+  );
+}
+
 export function watchForUpdate() {
   let last = Date.now();
   const check = () => {
-    if (document.visibilityState !== 'visible' || useUpdateStore.getState().ready || Date.now() - last < CHECK_GAP_MS) return;
+    if (document.visibilityState !== 'visible' || Date.now() - last < CHECK_GAP_MS) return;
     last = Date.now();
-    isOutdated().then(
-      (ready) => ready && useUpdateStore.setState({ ready }),
-      () => {}, // 오프라인: 다음에 다시 확인
-    );
+    checkForUpdate();
   };
   document.addEventListener('visibilitychange', check);
   window.addEventListener('focus', check);

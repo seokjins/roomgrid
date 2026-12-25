@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AFFILIATE_FALLBACK, completeProducts, type AffiliateProduct } from '../data/affiliateCatalog';
-import { supabase } from '../lib/supabase';
+import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 
 export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
 
@@ -19,7 +19,8 @@ const freshCache = () => (cache && Date.now() - cache.at < FRESH_MS ? cache.prod
 function fetchProducts(): Promise<readonly AffiliateProduct[]> {
   pending ??= (async () => {
     try {
-      if (!supabase) return AFFILIATE_FALLBACK;
+      if (!isSupabaseConfigured) return AFFILIATE_FALLBACK;
+      const supabase = await getSupabase();
       const { data, error } = await supabase
         .from('affiliate_products')
         .select(COLUMNS)
@@ -57,15 +58,16 @@ export function useAffiliateProducts(): readonly AffiliateProduct[] | null {
 
 /** 클릭 기록. 기다리지 않고 보내며, 실패해도 링크 열기에는 영향이 없음 */
 export function trackAffiliateClick(click: { product: AffiliateProduct; furnitureType: string; source: AffiliateSource; roomSize: string }): void {
-  if (!supabase) return;
-  void supabase
-    .from('affiliate_clicks')
-    .insert({
-      product_id: click.product.id,
-      category_key: click.product.category_key,
-      furniture_type: click.furnitureType,
-      source: click.source,
-      room_size: click.roomSize,
-    })
-    .then(undefined, () => {});
+  if (!isSupabaseConfigured) return;
+  getSupabase()
+    .then((supabase) =>
+      supabase.from('affiliate_clicks').insert({
+        product_id: click.product.id,
+        category_key: click.product.category_key,
+        furniture_type: click.furnitureType,
+        source: click.source,
+        room_size: click.roomSize,
+      }),
+    )
+    .catch(() => {});
 }

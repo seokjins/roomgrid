@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { mixHex, rgbHex } from './srgb';
 import type { Facing, Opening, Wall, WindowOpening } from '../types/layout';
 
 /**
@@ -91,7 +91,7 @@ function kelvin(k: number): string {
   const t = k / 100;
   const g = 99.4708 * Math.log(t) - 161.1196;
   const b = 138.5177 * Math.log(t - 10) - 305.0448;
-  return `#${new Color(`rgb(255, ${Math.round(g)}, ${Math.round(b)})`).getHexString()}`;
+  return rgbHex(255, Math.round(g), Math.round(b));
 }
 
 function sunKelvin(h: number): number {
@@ -119,7 +119,7 @@ const KEYS = [
   { h: 24, sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
 ];
 
-const mix = (a: string, b: string, t: number) => `#${new Color(a).lerp(new Color(b), t).getHexString()}`;
+const mix = mixHex;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export interface Phase {

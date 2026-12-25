@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { Canvas3DErrorBoundary } from './components/ErrorBoundary';
 import { LoadingScreen } from './components/loading/LoadingScreen';
+import { SceneSkeleton } from './components/loading/SceneSkeleton';
 import { ShowroomBar, ShowroomHeader, useShowroomDialog } from './components/showroom/Showroom';
 import { ShowroomButton } from './components/layout/ShowroomButton';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
@@ -18,12 +19,29 @@ import { UpdateNotice } from './components/layout/UpdateNotice';
 import { ViewToggle } from './components/layout/ViewToggle';
 import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
-import { Scene3D } from './components/view3d/Scene3D';
 import { showroomStore } from './data/showrooms';
+import { checkForUpdate } from './lib/appUpdate';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
+import { useBootStore } from './store/bootStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * 3D 를 준비하기 시작해도 되는 때. 3D 준비는 한동안 화면을 붙잡으므로 로딩 화면이 걷히기 시작한 뒤에.
+ * 공유된 방을 받느라 로딩 화면이 떠 있으면 그동안 준비하고, 뒤에 있는 탭은 그려지지 않으므로 오래 기다리지 않음
+ */
+async function sceneTurn() {
+  await Promise.race([nextFrame().then(nextFrame), wait(200)]);
+  const free = () => useBootStore.getState().finished || ['loading', 'failed'].includes(useBootStore.getState().data);
+  if (!free()) await Promise.race([new Promise<void>((resolve) => useBootStore.subscribe(() => free() && resolve())), wait(500)]);
+  await Promise.race([nextFrame().then(() => wait(0)), wait(100)]);
+}
+/** 3D 칸. 3D 엔진이 앱에서 가장 무거우므로 화면 틀을 먼저 보인 뒤에 실행함 (내려받기는 index.html 의 modulepreload 로 함께 시작) */
+const loadScene = () => lazy(() => sceneTurn().then(() => import('./components/view3d/Scene3D')).then((m) => ({ default: m.Scene3D })));
 
 /** 화면 구성별 본문 그리드: 한쪽만 볼 때는 그 패널이 본문 높이를 꽉 채움 */
 const MAIN_GRID: Record<ViewMode, string> = {
@@ -49,6 +67,7 @@ export default function App() {
   const view = useUiStore((s) => s.view);
   const showroom = useUiStore((s) => s.showroom);
   const stage = useRef<HTMLElement>(null);
+  const [Scene3D, setScene3D] = useState(loadScene);
   useShowroomDialog(stage);
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   // 폭 768px 이하: 접히는 [+ 가구 / 인테리어] 서랍 + 1줄 선택 편집 바 (그보다 넓은 화면은 기존 배치 그대로)
@@ -139,9 +158,22 @@ export default function App() {
               </div>
             )}
             <div className={showroom || phone ? 'relative min-h-0 w-full flex-1' : 'relative min-h-[300px] flex-1'}>
-              <Canvas3DErrorBoundary>
-                <Scene3D />
+              <Canvas3DErrorBoundary
+                onError={(e) => {
+                  console.error(e);
+                  checkForUpdate();
+                }}
+                onReload={() => {
+                  // 3D 파일을 받지 못한 것일 수 있으므로 처음부터 다시 받음
+                  useBootStore.setState({ scene: 'waiting' });
+                  setScene3D(loadScene);
+                }}
+              >
+                <Suspense fallback={null}>
+                  <Scene3D />
+                </Suspense>
               </Canvas3DErrorBoundary>
+              <SceneSkeleton />
             </div>
             {showroom && <ShowroomBar key={showroom} />}
           </LayoutScope.Provider>

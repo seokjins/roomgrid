@@ -4,7 +4,11 @@ import plugin from 'tailwindcss/plugin';
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
-    extend: {},
+    extend: {
+      // 3D 준비 화면의 아이콘: 숨 쉬듯 은은하게
+      keyframes: { breathe: { '50%': { opacity: '0.72', transform: 'scale(0.94)' } } },
+      animation: { breathe: 'breathe 1.8s ease-in-out infinite' },
+    },
   },
   plugins: [
     // coarse: 손가락 터치 기기(태블릿·휴대폰)에서만 적용 (예: coarse:h-11 → 44px 터치 영역)

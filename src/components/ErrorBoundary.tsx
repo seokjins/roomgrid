@@ -69,7 +69,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }) {
 /** 3D 칸 안에만 뜨는 안내. 2D 편집·저장함·상품 찾기는 그대로 쓸 수 있음 */
 export function Canvas3DNotice({ onReload }: { onReload: () => void }) {
   const setQuality = useUiStore((s) => s.setQuality);
-  // 로딩 화면이 3D 를 더 기다리지 않게
+  // 준비 화면이 안내를 가리지 않게
   useEffect(() => useBootStore.setState({ scene: 'ready' }), []);
   return (
     <div className="absolute inset-0 grid place-items-center p-4" role="alert">

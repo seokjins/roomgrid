@@ -1,7 +1,6 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, type Object3D, type WebGLRenderer } from 'three';
-import { loadRenderStudio } from '../render/load';
 import { loadPostEffects } from './PostStage';
 import { lacquerMaps } from './materials';
 import { compileForEffects, whenReady } from './warm';
@@ -55,7 +54,6 @@ const IDLE_DELAY = 1500;
  *  - 바닥 재질 두 가지(코팅막 있는 포세린·대리석, 없는 나머지): 바닥재를 바꾸는 순간 끊기지 않게.
  *    쓰지 않는 쪽의 셰이더가 버려지지 않도록 견본을 계속 갖고 있음
  *  - 고화질이면 후처리 묶음과 후처리용 셰이더: 실내뷰에 처음 들어갈 때 바로 켜지게
- *  - 실사 렌더 창 파일: 새 버전이 배포되면 열어 둔 화면에서는 예전 파일을 더 받을 수 없으므로 미리
  */
 export function IdleWarmup({ effects }: { effects: boolean }) {
   const gl = useThree((s) => s.gl);
@@ -77,9 +75,6 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
         f.receiveShadow = true;
         gl.compile(f, camera, scene);
       }
-      loadRenderStudio().catch(() => {
-        /* 버튼을 누를 때 다시 시도 */
-      });
       if (!effects) return;
       compileForEffects(gl, sheer, camera, scene);
       compileForEffects(gl, louver, camera, scene);

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useLayoutStore } from '../../store/layoutStore';
-import { ShoppingListModal } from '../shopping/ShoppingListModal';
+import { lazyPanel } from './lazyPanel';
+
+const ShoppingListModal = lazyPanel(() => import('../shopping/ShoppingListModal').then((m) => m.ShoppingListModal));
 
 function BagIcon() {
   return (

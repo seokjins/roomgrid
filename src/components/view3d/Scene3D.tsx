@@ -1,11 +1,11 @@
 import { Canvas } from '@react-three/fiber';
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace, Vector3, type Group, type Intersection, type Raycaster } from 'three';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
 import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
-import { saveInteriorPhoto } from '../../lib/photo';
+import { fileMissing } from '../../lib/lateFile';
 import { computeSun } from '../../lib/sun';
 import { forgetTap, PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -170,10 +170,15 @@ export function Scene3D() {
   const touch = useTouchDevice();
   const shown = compiled ?? quality;
   const maxDpr = touch ? Math.max(1, Math.min(MAX_DPR[shown], Math.sqrt(TOUCH_PIXELS / (window.screen.width * window.screen.height)))) : MAX_DPR[shown];
-  // 로딩 화면에 알림: 3D 를 쓸 수 없는 기기면 안내를 볼 수 있게 끝난 것으로
-  useEffect(() => {
-    if (!preparing || broken) useBootStore.setState({ scene: 'ready' });
-  }, [preparing, broken]);
+  // 준비 화면(SceneSkeleton)은 첫 그림이 실제로 나온 뒤에 걷음. 3D 를 쓸 수 없거나 복구 안내가 떠 있으면 가리지 않게 바로
+  const booting = compiled === null && !broken && !isContextLost;
+  useLayoutEffect(() => {
+    if (booting) return useBootStore.setState({ scene: 'waiting' });
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => useBootStore.setState({ scene: 'ready' }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [booting]);
   // 3D 화면을 새로 만들면 셰이더도 처음부터 다시 준비. 사라진 화면이 쥐고 있던 공유 재질·텍스처는 놓아 줌
   useLayoutEffect(() => {
     setCompiled(null);
@@ -217,7 +222,8 @@ export function Scene3D() {
     const box = frame.current;
     if (!box || saving) return;
     setSaving(true);
-    await saveInteriorPhoto({ width: box.clientWidth, height: box.clientHeight });
+    const photo = await import('../../lib/photo').catch(fileMissing);
+    await photo?.saveInteriorPhoto({ width: box.clientWidth, height: box.clientHeight });
     setSaving(false);
   };
   /** 실사 렌더를 쓸 수 없을 때: 창을 닫고 일반 실내 사진으로 */
@@ -245,7 +251,6 @@ export function Scene3D() {
             gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true, toneMapping: ACESFilmicToneMapping, outputColorSpace: SRGBColorSpace }}
             camera={{ position: OVERVIEWS.persp.position, fov: OVERVIEW_FOV, near: 0.1, far: 100 }}
             onCreated={({ gl, camera, raycaster }) => {
-              if (useBootStore.getState().scene === 'waiting') useBootStore.setState({ scene: 'mounted' });
               gl.toneMapping = ACESFilmicToneMapping;
               gl.outputColorSpace = SRGBColorSpace;
               // 셰이더 오류 검사는 그래픽 장치의 답을 기다려야 해서, 재질이 처음 쓰일 때 화면이 끊길 수 있음 → 개발 중에만
@@ -328,7 +333,8 @@ export function Scene3D() {
       )}
       <div ref={veil} className="pointer-events-none absolute inset-0 bg-stone-100 opacity-0 transition-opacity" />
 
-      {preparing && !sheetBusy && !broken && !isContextLost && (
+      {/* 화질을 바꾸는 동안. 처음 준비할 때는 SceneSkeleton 이 덮고 있음 */}
+      {preparing && compiled !== null && !sheetBusy && !broken && !isContextLost && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-live="polite">
           <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white/90 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />

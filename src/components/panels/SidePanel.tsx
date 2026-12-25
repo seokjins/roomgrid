@@ -5,7 +5,7 @@ import { FrameInspector } from '../editor2d/FrameInspector';
 import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { OpeningInspector } from '../editor2d/OpeningInspector';
 import { Palette } from '../editor2d/Palette';
-import { InteriorSearch } from './InteriorSearch';
+import { InteriorSearch } from './LazyInteriorSearch';
 
 type Tab = 'furniture' | 'interior';
 
