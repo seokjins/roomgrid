@@ -129,11 +129,11 @@ export function ShowroomBar() {
   }, [key]);
 
   return (
-    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 max-md:pt-1.5 [@media(max-height:500px)]:pt-1">
+    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 max-md:pb-[max(0.375rem,env(safe-area-inset-bottom))] max-md:pt-1 [@media(max-height:500px)]:pt-1">
       <div className="px-safe [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
-        <AffiliateDisclosure variant="compact" className="font-medium" />
+        <AffiliateDisclosure variant="compact" inline className="md:text-xs" />
       </div>
-      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 max-md:no-scrollbar max-md:mt-1 max-md:pb-1.5 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 max-md:no-scrollbar max-md:mt-1 max-md:pb-1 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         {items.map((item) => (
           <li
             key={item.key}
@@ -177,7 +177,7 @@ export function ShowroomBar() {
           </li>
         ))}
       </ul>
-      <p className="px-safe break-keep text-[11px] leading-snug text-slate-600 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">{SECURITY_NOTICE}</p>
+      <p className="px-safe break-keep text-[11px] leading-snug text-slate-600 max-md:leading-tight [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">{SECURITY_NOTICE}</p>
     </section>
   );
 }

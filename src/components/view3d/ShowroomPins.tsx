@@ -8,6 +8,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { itemName } from '../../utils/affiliateMatcher';
 import type { Furniture, Room, WallFrame } from '../../types/layout';
+import { AffiliateDisclosure } from '../AffiliateDisclosure';
 import { KeywordCopy, ProductActions } from '../shopping/ProductParts';
 import { FLOOR_Y, M, toWorld } from './coords';
 
@@ -156,8 +157,8 @@ function ProductCard({ board, item, at, loading, roomSize, onClose }: { board: B
       tabIndex={-1}
       // 자리를 잡기 전 한 프레임은 투명하게 (visibility 로 숨기면 포커스를 받지 못함)
       style={{ opacity: 0 }}
-      // 3D 가 보이도록 꼭 필요한 것만 작게. 대가성 문구는 바로 아래 상품 바에 항상 보임
-      className="pointer-events-auto absolute left-0 top-0 z-10 max-h-[calc(100%-1rem)] w-[13.5rem] max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg outline-none"
+      // 3D 가 보이도록 꼭 필요한 것만 작게
+      className="pointer-events-auto absolute left-0 top-0 z-10 max-h-[calc(100%-1rem)] w-60 max-w-[calc(100%-1rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg outline-none"
     >
       <div className="-mr-1 -mt-1 flex items-center gap-1.5">
         {product?.badge && <span className="shrink-0 rounded bg-indigo-600 px-1 py-0.5 text-[10px] font-bold leading-none text-white">{product.badge}</span>}
@@ -178,6 +179,7 @@ function ProductCard({ board, item, at, loading, roomSize, onClose }: { board: B
       ) : (
         <KeywordCopy item={item} className="mt-1.5" />
       )}
+      <AffiliateDisclosure variant="compact" className="mt-1.5" />
     </div>
   );
 }
