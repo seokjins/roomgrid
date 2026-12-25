@@ -17,9 +17,10 @@ create table if not exists public.layouts (
 alter table public.layouts enable row level security;
 
 -- Data API에서 접근하려면 역할에 테이블 권한이 필요 (RLS와 별개)
-grant select, insert on table public.layouts to anon, authenticated;
--- 기본 권한으로 부여됐을 수 있는 수정/삭제 권한은 명시적으로 회수
-revoke update, delete, truncate, references, trigger on table public.layouts from anon, authenticated;
+-- 새 테이블에 기본으로 붙는 권한을 모두 회수하고 읽기와 추가만 허용 (id·created_at 은 서버가 정함)
+revoke all on table public.layouts from anon, authenticated;
+grant select on table public.layouts to anon, authenticated;
+grant insert (title, option_name, room_data) on table public.layouts to anon, authenticated;
 
 drop policy if exists "layouts are readable by anyone" on public.layouts;
 create policy "layouts are readable by anyone"
