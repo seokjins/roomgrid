@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { accentShownColor, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallShownColor } from '../data/interiorCatalog';
+import { accentShownColor, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallColors, wallShownColor } from '../data/interiorCatalog';
 import { getCoaching } from '../lib/coaching';
-import { FLOOR_COLORS, WALL_COLORS, colorLabel } from '../lib/colors';
+import { FLOOR_COLORS, colorLabel } from '../lib/colors';
 import { getConflicts } from '../lib/diagnostics';
 import { WALL_PLAN_LABEL, treatmentOf } from '../lib/openings';
 import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
@@ -46,11 +46,11 @@ function buildInfo(): SheetInfo {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
     finishes: [
       { text: `바닥 ${getFloor(interior.floorId).name} (${colorLabel(interior.floorColor, FLOOR_COLORS)})`, color: floorShownColor(interior) },
-      { text: `벽 ${getWall(interior.wallId).name} (${colorLabel(interior.wallColor, WALL_COLORS)})`, color: wallShownColor(interior) },
+      { text: `벽 ${getWall(interior.wallId).name} (${colorLabel(interior.wallColor, wallColors(interior.wallId))})`, color: wallShownColor(interior) },
       ...(accent
-        ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, WALL_COLORS)})`, color: accentShownColor(accent) }]
+        ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, wallColors(accent.wallId))})`, color: accentShownColor(accent) }]
         : []),
-      { text: `조명 ${getCeilingLight(interior.ceilingLight).short} ${getLight(interior.lightId).name}` },
+      { text: `조명 ${getCeilingLight(interior.ceilingLight).short}${interior.coveOn ? '·간접등' : ''} ${getLight(interior.lightId).name}` },
       ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}` }] : []),
     ],
     context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,

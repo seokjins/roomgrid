@@ -77,6 +77,9 @@ export const CPU_CANVAS: CanvasRenderingContext2DSettings = { willReadFrequently
 
 const cache = new Map<string, HTMLCanvasElement>();
 
+/** 다시 쓰지 않을 맵을 버림 */
+export const forgetRelief = (...keys: string[]) => keys.forEach((k) => cache.delete(k));
+
 function write(key: string, w: number, h: number, fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
   const hit = cache.get(key);
   if (hit) return hit;

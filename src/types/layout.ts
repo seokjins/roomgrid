@@ -134,8 +134,8 @@ export interface AccentWall {
   color?: string;
 }
 
-/** 천장 조명: 매입등(다운라이트) · 슬림 라인등 · 매입등 + 커튼박스 간접등 */
-export type CeilingLightType = 'downlight' | 'linear' | 'cove';
+/** 천장 조명: 매입등(다운라이트) · 슬림 라인등 */
+export type CeilingLightType = 'downlight' | 'linear';
 /** 천장 조명 전원: 자동은 19시~06시에 켜짐 */
 export type LightPower = 'auto' | 'on' | 'off';
 
@@ -147,6 +147,8 @@ export interface InteriorSettings {
   lightId: string;
   ceilingLight: CeilingLightType;
   lightPower: LightPower;
+  /** 커튼박스 간접조명. 천장 조명이 켜질 때 함께 켜짐 */
+  coveOn: boolean;
   /** 스탠드 조명 */
   lampOn: boolean;
   /** 직접 고른 바닥·벽 색 (#rrggbb). 없으면 마감재 기본 색 */

@@ -1,4 +1,4 @@
-import type { CeilingLightType, Opening, Room, Wall } from '../types/layout';
+import type { Opening, Room, Wall } from '../types/layout';
 import { mixColor } from './colors';
 import { offWall } from './interiorView';
 import { MIN_INCIDENCE, mainWindow, sunOnWall, type SunState } from './sun';
@@ -47,7 +47,7 @@ interface Input {
   floor: string;
   /** 벽 색. 햇살이 벽을 타고 오를 때 되튀는 빛에 섞임 */
   wall?: string;
-  type: CeilingLightType;
+  coveOn: boolean;
   /** 천장등이 켜진 정도 0~1 */
   level: number;
   /** 천장까지 닫힌 실내뷰인지 */
@@ -94,7 +94,7 @@ export function sunPatch(sun: SunState, room: Room, openings: Opening[]): { at: 
   return { at: patch, amount, up: smooth(LIFT, 0.7, patch[1]) };
 }
 
-export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', type, level, inside }: Input): RoomLight {
+export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', coveOn, level, inside }: Input): RoomLight {
   // 낮과 밤의 값을 해 질 무렵 천천히 이어 붙여, 재생할 때 밝기가 툭 바뀌지 않게 함
   const night = sun.nightAmount;
   const H = room.wallHeight / 100;
@@ -106,7 +106,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   // 밤에 불을 끄면 간접광도 함께 어두워짐
   const dim = mix(1, 0.4 + 0.6 * level, night);
   const environment = sun.envIntensity * dim;
-  const spot = 1.45 * scale * level * (type === 'cove' ? 0.85 : 1);
+  const spot = 1.45 * scale * level * (coveOn ? 0.9 : 1);
 
   if (!inside) {
     return {

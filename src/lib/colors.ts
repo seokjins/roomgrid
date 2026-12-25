@@ -30,6 +30,18 @@ export const WALL_COLORS: readonly ColorPreset[] = [
   { value: '#2E3136', label: '딥 차콜' },
 ];
 
+/** 템바보드 추천 색: 원목 톤 위주 */
+export const LOUVER_COLORS: readonly ColorPreset[] = [
+  { value: '#D3B48C', label: '라이트 오크' },
+  { value: '#C8A27A', label: '내추럴 오크' },
+  { value: '#A9774A', label: '허니 티크' },
+  { value: '#76523A', label: '월넛' },
+  { value: '#4A3428', label: '다크 월넛' },
+  { value: '#F3F1EC', label: '화이트' },
+  { value: '#CFC6B8', label: '그레이지' },
+  { value: '#2E3136', label: '딥 차콜' },
+];
+
 /** 바닥 추천 색 */
 export const FLOOR_COLORS: readonly ColorPreset[] = [
   { value: '#DFCBB2', label: '라이트 애쉬' },

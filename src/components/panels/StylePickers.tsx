@@ -77,14 +77,13 @@ function CeilingIcon({ type }: { type: CeilingLightType }) {
         </>
       ) : (
         <>
-          {type === 'cove' && <path d="M27 2h6.5v15.5H30z" fill={GLOW} fillOpacity="0.55" stroke="none" />}
-          {(type === 'cove' ? [7, 18] : [10, 26]).map((x) => (
+          {[10, 26].map((x) => (
             <g key={x}>
               <path d={`M${x - 2.5} 4h5l3 13.5h-11z`} fill={GLOW} fillOpacity="0.35" stroke="none" />
               <path d={`M${x - 2.6} 4.2h5.2`} strokeWidth="2.6" stroke={GLOW} />
             </g>
           ))}
-          {type === 'cove' ? <path d="M2 3h24.5v3.4M34 1v16.5" /> : <path d="M2 3h32" />}
+          <path d="M2 3h32" />
         </>
       )}
     </svg>
@@ -135,11 +134,44 @@ const TREATMENT_CHOICES: Choice<WindowTreatment>[] = WINDOW_TREATMENTS.map((t) =
   icon: <TreatmentIcon type={t.id} />,
 }));
 
-/** 천장 조명 종류 3가지 */
+/** 천장 조명 종류 2가지 + 커튼박스 간접조명 켜고 끄기 (한 줄) */
 export function CeilingTypePicker() {
   const value = useLayoutStore((s) => s.interior.ceilingLight);
   const setInterior = useLayoutStore((s) => s.setInterior);
-  return <Choices label="천장 조명 종류" value={value} options={CEILING_CHOICES} columns="grid-cols-3" onChange={(ceilingLight) => setInterior({ ceilingLight })} />;
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      <div className="col-span-2">
+        <Choices label="천장 조명 종류" value={value} options={CEILING_CHOICES} columns="grid-cols-2" onChange={(ceilingLight) => setInterior({ ceilingLight })} />
+      </div>
+      <CoveToggle />
+    </div>
+  );
+}
+
+/** 커튼박스 간접조명(LED) ON/OFF. 켜 두면 천장 조명과 함께 켜짐 */
+function CoveToggle() {
+  const on = useLayoutStore((s) => s.interior.coveOn);
+  const setInterior = useLayoutStore((s) => s.setInterior);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="천장 간접조명 (커튼박스 LED)"
+      title="천장 간접조명: 커튼박스 속 LED 가 벽 위쪽을 은은하게 비춰요. 천장 조명이 켜질 때 함께 켜져요"
+      onClick={() => setInterior({ coveOn: !on })}
+      className={`flex min-h-8 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border px-0.5 py-1 transition coarse:min-h-11 ${
+        on ? 'border-amber-400 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:bg-slate-50'
+      }`}
+    >
+      <svg viewBox="0 0 36 18" className="h-[18px] w-9 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden>
+        {on && <path d="M24 2h9.5v15.5H29z" fill={GLOW} fillOpacity="0.6" stroke="none" />}
+        <path d="M2 6.5h21V2.6h11M34 2.6v15" />
+        {on && <path d="M25.5 5.4h5" strokeWidth="2.2" stroke={GLOW} />}
+      </svg>
+      <span className="block w-full truncate text-center text-[11px] font-semibold leading-tight tracking-tight">간접등 {on ? 'ON' : 'OFF'}</span>
+    </button>
+  );
 }
 
 /** 천장 조명 전원: 자동(시간 연동) · 켜기 · 끄기 */

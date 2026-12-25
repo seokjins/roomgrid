@@ -1,14 +1,21 @@
+import type { WallPattern } from '../data/interiorCatalog';
 import { isFloorDecor } from '../data/furnitureCatalog';
 import type { DoorOpening, Furniture, Opening, Room, Wall, WallFrame } from '../types/layout';
-import { footprint, hingeAtStart } from './geometry';
+import { wallSpan } from './wallSpan';
+import { footprintParts } from './footprints';
+import { hingeAtStart } from './geometry';
 import { treatmentOf, wallLength } from './openings';
+import { CASING, WAINSCOT, wainscotPlan, type WallRect } from './wallRelief';
 
 /**
- * 벽에 붙는 작은 건축 요소(조명 스위치·콘센트)의 자동 배치.
- * 도면·충돌·저장과 무관한 순수 장식이며, 가구를 옮기면 가려지지 않는 자리로 다시 잡는다. (순수 함수, 단위 cm)
+ * 벽 설비(조명 스위치 · 온도조절기 · 콘센트)의 자동 배치.
+ * 실제 집처럼 자리는 문·창문만 보고 정해져 있고, 가구가 가리는 것만 그 자리에서 숨긴다.
+ * 도면·충돌 진단·저장과 무관한 순수 장식. (순수 함수, 단위 cm)
  */
+export type FixtureKind = 'switch' | 'thermostat' | 'outlet';
+
 export interface Fixture {
-  kind: 'switch' | 'outlet';
+  kind: FixtureKind;
   wall: Wall;
   /** 벽 시작점에서 판 가운데까지 (문·창문 offset 과 같은 기준) */
   along: number;
@@ -17,89 +24,114 @@ export interface Fixture {
 }
 
 /** 판 크기 */
-export const PLATE = { switch: { w: 7.4, h: 11.8 }, outlet: { w: 12.2, h: 7.6 } } as const;
-const SWITCH_HEIGHT = 120;
-const OUTLET_HEIGHT = 30;
+export const PLATE: Record<FixtureKind, { w: number; h: number }> = {
+  switch: { w: 7.2, h: 11.6 },
+  thermostat: { w: 8.8, h: 8.8 },
+  outlet: { w: 12, h: 7.4 },
+};
+const HEIGHT: Record<FixtureKind, number> = { switch: 110, thermostat: 138, outlet: 30 };
 /** 스위치를 문틀에서 띄우는 거리 후보 */
-const FROM_DOOR = [14, 18, 24, 32];
-/** 콘센트를 가구 옆에서 띄우는 거리 후보 */
-const FROM_ITEM = [10, 18, 28];
-/** 등 뒤의 벽이 이보다 멀면 벽에 붙인 가구가 아님 */
-const NEAR_WALL = 40;
-/** 이보다 가까운 두 번째 콘센트는 만들지 않음 */
-const APART = 60;
+const FROM_DOOR = [20, 22, 18, 25];
+/** 웨인스코팅에서는 액자 몰딩의 아래 테두리를 피해 스위치를 이만큼까지 올려 봄 */
+const RAISE = [0, 4, 7, 10];
+/** 콘센트를 두는 자리 후보 (벽 길이에 대한 비율) */
+const OUTLET_AT = [0.68, 0.32, 0.76, 0.24, 0.6, 0.4, 0.5, 0.85, 0.15];
+const OUTLETS = { min: 2, max: 3 };
+/** 이만큼 앞까지 가구가 있으면 가려진 것으로 봄 */
+const COVERED = 15;
 
-const BACK: Wall[] = ['N', 'E', 'S', 'W'];
+const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 
-/** 벽 위에서 판을 놓을 수 없는 사각형 */
-interface Blocked {
-  wall: Wall;
-  from: number;
-  to: number;
-  low: number;
-  high: number;
+const plateRect = ({ kind, along, height }: Fixture): WallRect => {
+  const { w, h } = PLATE[kind];
+  return { u0: along - w / 2, u1: along + w / 2, v0: height - h / 2, v1: height + h / 2 };
+};
+const overlaps = (a: WallRect, b: WallRect, pad = 0) => a.u0 < b.u1 + pad && a.u1 > b.u0 - pad && a.v0 < b.v1 + pad && a.v1 > b.v0 - pad;
+
+const openingRect = (o: Opening): WallRect => {
+  // 활짝 연 커튼은 창 바깥까지 바닥 가까이 드리움
+  if (o.kind === 'window' && treatmentOf(o) === 'chiffon') return { u0: o.offset - 20, u1: o.offset + o.width + 20, v0: 0, v1: 400 };
+  return o.kind === 'door' ? { u0: o.offset, u1: o.offset + o.width, v0: 0, v1: o.height } : { u0: o.offset, u1: o.offset + o.width, v0: o.sillHeight, v1: o.sillHeight + o.height };
+};
+
+/** 웨인스코팅 몰딩에 걸치면 판이 비뚤게 뜨므로 몰딩 사이 평평한 자리만 */
+function onMolding(rect: WallRect, wall: Wall, room: Room, openings: Opening[]): boolean {
+  const length = wallLength(wall, room);
+  const flip = wall === 'S' || wall === 'W';
+  const local = (r: WallRect): WallRect => {
+    const [u0, u1] = wallSpan(r.u0, r.u1 - r.u0, length, flip);
+    return { ...r, u0, u1 };
+  };
+  const holes = openings
+    .filter((o) => o.wall === wall)
+    .map((o) => local(o.kind === 'door' ? openingRect(o) : { u0: o.offset, u1: o.offset + o.width, v0: o.sillHeight, v1: o.sillHeight + o.height }))
+    .sort((a, b) => a.u0 - b.u0);
+  const { frames, rails } = wainscotPlan(length, room.wallHeight, holes);
+  const r = local(rect);
+  const m = WAINSCOT.molding;
+  const { rail, railWidth } = WAINSCOT;
+  return (
+    frames.some((f) => overlaps(r, f, 0.5) && !(r.u0 > f.u0 + m && r.u1 < f.u1 - m && r.v0 > f.v0 + m && r.v1 < f.v1 - m)) ||
+    rails.some(([a, b]) => overlaps(r, { u0: a, u1: b, v0: rail - railWidth / 2, v1: rail + railWidth / 2 }, 0.5))
+  );
 }
 
-/** 가구와 네 벽 사이의 거리 · 그 벽을 따라 차지하는 구간 */
-function against(item: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rotation'>, wall: Wall, room: Room) {
-  const r = footprint(item as Furniture);
-  const gap = { N: r.y, S: room.depth - r.y - r.h, W: r.x, E: room.width - r.x - r.w }[wall];
-  const [from, to] = wall === 'N' || wall === 'S' ? [r.x, r.x + r.w] : [r.y, r.y + r.h];
-  return { gap, from, to };
-}
-
-/** 다리만 있어 아래가 훤히 보이는 가구 */
-const seeThrough = (f: Furniture) => f.type === 'desk' || f.type === 'cornerDesk';
-
-function obstacles(room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[]): Blocked[] {
-  const out: Blocked[] = [];
-  for (const o of openings) {
-    const drawn = o.kind === 'window' && treatmentOf(o) === 'chiffon';
-    const [side, low, high] = o.kind === 'door' ? [8, 0, o.height + 8] : drawn ? [20, 0, room.wallHeight] : [9, o.sillHeight - 9, o.sillHeight + o.height + 9];
-    out.push({ wall: o.wall, from: o.offset - side, to: o.offset + o.width + side, low, high });
-  }
-  for (const f of furniture) {
-    if (isFloorDecor(f.type)) continue;
-    for (const wall of BACK) {
-      const { gap, from, to } = against(f, wall, room);
-      if (gap <= 30) out.push({ wall, from, to, low: seeThrough(f) ? f.h - 8 : 0, high: f.h });
-    }
-  }
-  for (const f of frames) out.push({ wall: f.wall, from: f.offset - 3, to: f.offset + f.width + 3, low: f.mountHeight - 3, high: f.mountHeight + f.height + 3 });
-  return out;
-}
-
-export function pickFixtures(room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[]): Fixture[] {
-  const blocked = obstacles(room, openings, furniture, frames);
-  const free = ({ kind, wall, along, height }: Fixture) => {
-    const { w, h } = PLATE[kind];
-    const [a, b] = [along - w / 2, along + w / 2];
-    if (a < 4 || b > wallLength(wall, room) - 4) return false;
-    return !blocked.some((o) => o.wall === wall && o.from < b && o.to > a && o.low < height + h / 2 && o.high > height - h / 2);
+/** 문·창문만 보고 정한 설비 자리 */
+function plan(room: Room, openings: Opening[], patternOf: (wall: Wall) => WallPattern): Fixture[] {
+  const fits = (f: Fixture) => {
+    const r = plateRect(f);
+    if (r.u0 < 4 || r.u1 > wallLength(f.wall, room) - 4) return false;
+    if (openings.some((o) => o.wall === f.wall && overlaps(r, openingRect(o), CASING.width + 2))) return false;
+    return patternOf(f.wall) !== 'wainscot' || !onMolding(r, f.wall, room, openings);
   };
   const out: Fixture[] = [];
 
-  // 스위치: 문이 열리는 쪽(손잡이 쪽) 벽. 막혀 있으면 경첩 쪽
+  // 문이 열리는 쪽(손잡이 쪽) 벽에 스위치, 그 위에 온도조절기 하나. 벽이 모자라면 경첩 쪽
   for (const door of openings.filter((o): o is DoorOpening => o.kind === 'door')) {
     const after = hingeAtStart(door);
-    const spots = [after, !after].flatMap((end) => FROM_DOOR.map((d): Fixture => ({ kind: 'switch', wall: door.wall, along: end ? door.offset + door.width + d : door.offset - d, height: SWITCH_HEIGHT })));
-    const spot = spots.find(free);
-    if (spot) out.push(spot);
+    const raise = patternOf(door.wall) === 'wainscot' ? RAISE : [0];
+    const spots = [after, !after].flatMap((end) =>
+      raise.flatMap((up) =>
+        FROM_DOOR.map((d): Fixture => ({ kind: 'switch', wall: door.wall, along: end ? door.offset + door.width + CASING.width + d : door.offset - CASING.width - d, height: HEIGHT.switch + up })),
+      ),
+    );
+    const spot = spots.find(fits);
+    if (!spot || out.some((o) => o.wall === spot.wall && overlaps(plateRect(o), plateRect(spot), 20))) continue;
+    out.push(spot);
+    const above: Fixture = { ...spot, kind: 'thermostat', height: HEIGHT.thermostat };
+    if (!out.some((o) => o.kind === 'thermostat') && fits(above)) out.push(above);
   }
 
-  // 콘센트: 침대(협탁)와 책상 등 뒤의 벽, 가구 바로 옆에서 눈에 보이는 자리
-  const bedside = furniture.find((f) => f.type === 'nightstand') ?? furniture.find((f) => f.type === 'bed' || f.type === 'mattress' || f.type === 'sofabed');
-  const desk = furniture.find(seeThrough);
-  for (const item of [bedside, desk]) {
-    if (!item) continue;
-    const back = BACK[(((item.rotation / 90) % 4) + 4) % 4];
-    const wall = [back, ...BACK].find((w) => against(item, w, room).gap <= NEAR_WALL);
-    if (!wall) continue;
-    const { from, to } = against(item, wall, room);
-    const beside = FROM_ITEM.flatMap((d) => [to + d, from - d]);
-    const under = seeThrough(item) ? [to - 22, from + 22, (from + to) / 2] : [];
-    const spot = [...beside, ...under].map((along): Fixture => ({ kind: 'outlet', wall, along, height: OUTLET_HEIGHT })).find(free);
-    if (spot && !out.some((o) => o.kind === 'outlet' && o.wall === spot.wall && Math.abs(o.along - spot.along) < APART)) out.push(spot);
+  // 콘센트: 문·창문이 없는 벽마다 하나. 그런 벽이 하나뿐이면 다른 벽에서 보탬
+  const plain = WALLS.filter((w) => !openings.some((o) => o.wall === w));
+  let count = 0;
+  for (const wall of [...plain, ...WALLS.filter((w) => !plain.includes(w))]) {
+    if (count >= (plain.includes(wall) ? OUTLETS.max : OUTLETS.min)) break;
+    const spot = OUTLET_AT.map((k): Fixture => ({ kind: 'outlet', wall, along: wallLength(wall, room) * k, height: HEIGHT.outlet })).find((f) => fits(f) && !out.some((o) => o.wall === wall && overlaps(plateRect(o), plateRect(f), 10)));
+    if (!spot) continue;
+    out.push(spot);
+    count++;
   }
   return out;
+}
+
+/** 가구(3D 상자)가 설비와 겹치거나 바로 앞을 가리는지 */
+function coveredBy(f: Fixture, item: Furniture, room: Room): boolean {
+  if (isFloorDecor(item.type)) return false;
+  const r = plateRect(f);
+  if (r.v0 >= item.h) return false;
+  return footprintParts(item).some((p) => {
+    const gap = { N: p.y, S: room.depth - p.y - p.h, W: p.x, E: room.width - p.x - p.w }[f.wall];
+    const [from, to] = f.wall === 'N' || f.wall === 'S' ? [p.x, p.x + p.w] : [p.y, p.y + p.h];
+    return gap <= COVERED && from < r.u1 && to > r.u0;
+  });
+}
+
+/** 지금 보여 줄 설비: 가구나 액자가 가리는 것만 빠지고, 치우면 제자리에 다시 나타남 */
+export function pickFixtures(room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], patternOf: (wall: Wall) => WallPattern): Fixture[] {
+  return plan(room, openings, patternOf).filter((f) => {
+    const r = plateRect(f);
+    if (frames.some((p) => p.wall === f.wall && overlaps(r, { u0: p.offset, u1: p.offset + p.width, v0: p.mountHeight, v1: p.mountHeight + p.height }, 3))) return false;
+    return !furniture.some((item) => coveredBy(f, item, room));
+  });
 }

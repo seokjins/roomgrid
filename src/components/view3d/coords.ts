@@ -35,7 +35,4 @@ export function wallTransform(wall: Wall, room: Room) {
   }
 }
 
-/** 2D offset/width → 벽 로컬 u 구간 (cm) */
-export function wallSpan(offset: number, width: number, length: number, flip: boolean): [number, number] {
-  return flip ? [length - offset - width, length - offset] : [offset, offset + width];
-}
+export { wallSpan } from '../../lib/wallSpan';

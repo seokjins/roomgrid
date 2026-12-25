@@ -5,6 +5,7 @@ import {
   CEILING_LIGHTS,
   LAMP_KEYWORDS,
   LIGHT_POWERS,
+  MAIN_WALLS,
   TREATMENT_KEYWORDS,
   WINDOW_TREATMENTS,
   accentShownColor,
@@ -14,15 +15,18 @@ import {
   getWall,
   matchesQuery,
   searchPresets,
+  wallColors,
   wallShownColor,
   type FinishPreset,
   type InteriorCategory,
   type LightPreset,
 } from '../../data/interiorCatalog';
-import { FLOOR_COLORS, WALL_COLORS, colorLabel } from '../../lib/colors';
+import { FLOOR_COLORS, colorLabel } from '../../lib/colors';
+import { WALLS } from '../../lib/openings';
 import { readyThumb, requestThumb } from '../../lib/finishes';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { AccentWall } from '../../types/layout';
+import { accentStart, wallNotes } from '../../lib/wallNotes';
+import type { AccentWall, Wall } from '../../types/layout';
 import { SwatchBar } from '../editor2d/ColorBar';
 import { WallPicker } from '../editor2d/WallControls';
 import { CeilingCaption, CeilingTypePicker, LightColorPicker, PowerPicker, TreatmentCaption, TreatmentPicker } from './StylePickers';
@@ -63,15 +67,17 @@ interface FinishPickerProps {
   color: string | undefined;
   wide: boolean;
   label: string;
+  /** 가로로 넓을 때 한 줄에 놓을 칸 (Tailwind) */
+  wideColumns?: string;
   onPick: (id: string) => void;
 }
 
 const nameOf = (p: FinishPreset, full: boolean) => (full ? p.name : (p.short ?? p.name));
 
 /** 마감재 그리드 */
-function FinishGrid({ items, activeId, color, wide, label, onPick }: FinishPickerProps) {
+function FinishGrid({ items, activeId, color, wide, label, wideColumns = 'grid-cols-4 min-[600px]:grid-cols-8', onPick }: FinishPickerProps) {
   return (
-    <div role="radiogroup" aria-label={label} className={`grid gap-1.5 ${wide ? 'grid-cols-4 min-[600px]:grid-cols-8' : 'grid-cols-2'}`}>
+    <div role="radiogroup" aria-label={label} className={`grid gap-1.5 ${wide ? wideColumns : 'grid-cols-2'}`}>
       {items.map((p) => {
         const active = p.id === activeId;
         return (
@@ -150,10 +156,17 @@ function FloorSection({ items, wide }: { items: FinishPreset[]; wide: boolean })
   );
 }
 
-function WallSection({ items, wide }: { items: FinishPreset[]; wide: boolean }) {
+/** 벽 고르기 버튼에 적을 이름. 가구를 끄는 동안에도 이름이 바뀔 때만 다시 그림 */
+function useWallNotes() {
+  const key = useLayoutStore((s) => WALLS.map((w) => wallNotes(s.room, s.openings, s.furniture)[w]).join());
+  return useMemo(() => Object.fromEntries(key.split(',').map((note, i) => [WALLS[i], note])) as Record<Wall, string>, [key]);
+}
+
+function WallSection({ items, wide, searching }: { items: FinishPreset[]; wide: boolean; searching: boolean }) {
   const interior = useLayoutStore((s) => s.interior);
   const setInterior = useLayoutStore((s) => s.setInterior);
   const { accentWall: accent } = interior;
+  const notes = useWallNotes();
   // 껐다 다시 켜도 고르던 포인트월이 그대로 돌아오게
   const lastAccent = useRef<AccentWall | null>(null);
   if (accent) lastAccent.current = accent;
@@ -169,29 +182,36 @@ function WallSection({ items, wide }: { items: FinishPreset[]; wide: boolean }) 
   const toggle = (on: boolean) => {
     if (on === !!accent) return;
     setTarget('accent');
-    const first: AccentWall = { wall: 'N', wallId: interior.wallId === 'wall-tambour' ? 'wall-stucco' : 'wall-tambour' };
+    const { room, furniture } = useLayoutStore.getState();
+    const first: AccentWall = { wall: accentStart(room, furniture), wallId: interior.wallId === 'wall-tambour' ? 'wall-limewash' : 'wall-tambour' };
     setInterior({ accentWall: on ? (lastAccent.current ?? first) : null });
   };
 
   const active = onAccent
     ? { id: accent.wallId, color: accent.color, shown: accentShownColor(accent) }
     : { id: interior.wallId, color: interior.wallColor, shown: wallShownColor(interior) };
+  const colors = wallColors(active.id);
+
+  // 자주 쓰는 6종만 먼저. 나머지를 쓰고 있거나 검색 중이면 펼쳐서
+  const [more, setMore] = useState(false);
+  const open = searching || more || items.findIndex((p) => p.id === active.id) >= MAIN_WALLS;
+  const shown = open ? items : items.slice(0, MAIN_WALLS);
 
   return (
     <section className="flex flex-col gap-1.5">
-      <SectionTitle category="wall" count={items.length} now={`${nameOf(getWall(active.id), wide)} · ${colorLabel(active.color, WALL_COLORS)}`} />
+      <SectionTitle category="wall" count={items.length} now={`${nameOf(getWall(active.id), wide)} · ${colorLabel(active.color, colors)}`} />
       <Segment
         label="포인트월"
         value={accent ? 'accent' : 'same'}
         options={[
           { id: 'same', label: '전체 벽 동일' },
-          { id: 'accent', label: '포인트월 1면 지정' },
+          { id: 'accent', label: '포인트 벽 적용' },
         ]}
         onChange={(v) => toggle(v === 'accent')}
       />
       {accent && (
         <div className={`grid gap-1.5 ${wide ? 'grid-cols-2' : ''}`}>
-          <WallPicker compact wall={accent.wall} label="포인트월을 적용할 벽면" onChange={(wall) => setAccent({ wall })} />
+          <WallPicker compact notes={notes} wall={accent.wall} label="포인트월을 적용할 벽면" onChange={(wall) => setAccent({ wall })} />
           <Segment
             label="꾸밀 벽"
             value={target}
@@ -204,16 +224,22 @@ function WallSection({ items, wide }: { items: FinishPreset[]; wide: boolean }) 
         </div>
       )}
       <FinishGrid
-        items={items}
+        items={shown}
+        wideColumns="grid-cols-3 min-[600px]:grid-cols-6"
         activeId={active.id}
         color={active.color}
         wide={wide}
         label={onAccent ? '포인트월 마감재' : '벽면 마감재'}
         onPick={(wallId) => (onAccent ? setAccent({ wallId }) : setInterior({ wallId }))}
       />
+      {!open && (
+        <button type="button" onClick={() => setMore(true)} className="touch-target self-center rounded-full px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100">
+          마감재 더 보기 ({items.length - MAIN_WALLS})
+        </button>
+      )}
       <SwatchBar
         key={onAccent ? 'accent' : 'base'}
-        colors={WALL_COLORS}
+        colors={colors}
         color={active.color}
         shown={active.shown}
         part={onAccent ? '포인트월 색' : '벽 색'}
@@ -332,7 +358,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
       )}
 
       {floors.length > 0 && <FloorSection items={floors} wide={wide} />}
-      {walls.length > 0 && <WallSection items={walls} wide={wide} />}
+      {walls.length > 0 && <WallSection items={walls} wide={wide} searching={query.trim() !== ''} />}
       {(showCeiling || lights.length > 0) && <LightSection ceiling={showCeiling} colors={lights} wide={wide} />}
 
       {showLamp && (

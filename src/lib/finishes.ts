@@ -1,9 +1,10 @@
 import type { FinishPreset, FloorPattern, WallPattern } from '../data/interiorCatalog';
-import { CPU_CANVAS, anisoNoise, fbm, grayCanvas, normalCanvas, type Field } from './relief';
+import { CPU_CANVAS, anisoNoise, fbm, forgetRelief, grayCanvas, normalCanvas, type Field } from './relief';
 import {
   SIZE,
   drawWeave,
   fieldOf,
+  forgetTexture,
   makeSpec,
   paintTone,
   rng,
@@ -19,7 +20,7 @@ import {
 } from './textures';
 
 /**
- * 벽·바닥 마감재 16종의 절차적 PBR 텍스처 (512px 캔버스, 외부 이미지 없음). 원목 마루 3종은 고화질에서 1024px 로 그린다.
+ * 벽·바닥 마감재 18종의 절차적 PBR 텍스처 (512px 캔버스, 외부 이미지 없음). 원목 마루와 주요 벽 마감은 고화질에서 1024px 로 그린다.
  * 색 맵에는 흰 바탕에 명암과 무늬(나뭇결·줄눈·돌 칩…)만 그리고, 실제 색은 재질 색으로 곱한다.
  * 그래서 색을 바꿔도 텍스처를 다시 그리지 않고, 무늬·요철·광택이 그대로 남는다.
  */
@@ -31,13 +32,13 @@ interface Finish {
   bump: number;
   /** 무늬를 돌려 까는 각도 (rad) */
   turn?: number;
-  /** 바닥에서 한 번만 깔고, 텍스처보다 높은 곳은 맨 윗줄 그대로 이어짐 (웨인스코팅) */
-  once?: boolean;
   draw: Draw;
   relief: (key: string) => ReliefCanvases;
   /** 목록 미리보기에 담을 폭 (m) 과 무늬가 옅은 마감의 대비 배율 */
   view: number;
   contrast?: number;
+  /** 입체 형상이 무늬를 대신하는 마감(템바보드·웨인스코팅)의 미리보기용 그림 */
+  thumb?: { tile: [number, number]; draw: Draw };
 }
 
 type Rgb = [number, number, number];
@@ -67,6 +68,19 @@ function paintRgb(ctx: CanvasRenderingContext2D, w: number, h: number, at: (out:
     }
   }
   ctx.putImageData(img, 0, 0);
+}
+
+/** 색 그림과 요철이 같은 층을 두 번 계산하지 않게 나눠 씀. 요철까지 만들고 나면 놓아 줌 */
+function share<T>(make: () => T) {
+  let kept: T | undefined;
+  return {
+    get: () => (kept ??= make()),
+    take: () => {
+      const v = kept ?? make();
+      kept = undefined;
+      return v;
+    },
+  };
 }
 
 const maps = (key: string, height: Field, rough: Field, kx: number, ky = kx, size = SIZE): ReliefCanvases => ({
@@ -450,9 +464,10 @@ function terrazzoRelief(key: string, seed: number): ReliefCanvases {
   );
 }
 
-/** 넓은 흙손 자국: 겹쳐 지나간 완만한 호. 회색(0.5)을 기준으로 밝고 어두운 띠 */
-function trowelField(seed: number, count: number, width: [number, number], alpha: number): Field {
-  return fieldOf(SIZE, SIZE, (ctx, w, h) => {
+/** 넓은 흙손 자국: 겹쳐 지나간 완만한 호. 회색(0.5)을 기준으로 밝고 어두운 띠. 폭·반지름은 512px 기준 */
+function trowelField(seed: number, count: number, width: [number, number], alpha: number, size = SIZE): Field {
+  const k = size / SIZE;
+  return fieldOf(size, size, (ctx, w, h) => {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, w, h);
     const rand = rng(seed);
@@ -460,16 +475,17 @@ function trowelField(seed: number, count: number, width: [number, number], alpha
     for (let i = 0; i < count; i++) {
       const x = rand() * w;
       const y = rand() * h;
-      const r = 50 + rand() * 150;
+      const r = (50 + rand() * 150) * k;
       const from = rand() * Math.PI * 2;
       const to = from + 0.4 + rand() * 0.9;
-      ctx.lineWidth = width[0] + rand() * (width[1] - width[0]);
+      ctx.lineWidth = (width[0] + rand() * (width[1] - width[0])) * k;
       ctx.strokeStyle = rand() > 0.5 ? '#ffffff' : '#000000';
       ctx.globalAlpha = alpha * (0.4 + rand() * 0.6);
       // 경계를 넘는 자국은 반대편에서 이어지게
+      const reach = r + 50 * k;
       for (const dx of [-w, 0, w]) {
         for (const dy of [-h, 0, h]) {
-          if (x + dx < -r - 50 || x + dx > w + r + 50 || y + dy < -r - 50 || y + dy > h + r + 50) continue;
+          if (x + dx < -reach || x + dx > w + reach || y + dy < -reach || y + dy > h + reach) continue;
           ctx.beginPath();
           ctx.arc(x + dx, y + dy, r, from, to);
           ctx.stroke();
@@ -573,21 +589,106 @@ function drawCarpet(ctx: CanvasRenderingContext2D, w: number, h: number, seed: n
 
 /* ---------- 벽 ---------- */
 
-/** 매트 실크 벽지: 가는 실을 엮은 듯한 엠보싱 */
-const silkField = (seed: number) => {
-  const weave = weaveField(SIZE, 4, seed);
-  const slubX = anisoNoise(SIZE, 14, 128, seed + 3);
-  const slubY = anisoNoise(SIZE, 128, 14, seed + 4);
-  return field((i) => weave[i] * 0.42 + slubX[i] * 0.29 + slubY[i] * 0.29);
-};
+/** 한국 실크 벽지 한 폭 (m). 이 간격마다 이음새가 생김 */
+const SILK_M = 1.06;
 
-/** 유럽 미장: 겹쳐 바른 흙손 자국 + 모래알 요철 */
-const stuccoField = (seed: number) => {
-  const strokes = trowelField(seed, 420, [6, 34], 0.16);
-  const wave = fbm(SIZE, 6, 4, seed + 1);
-  const grit = fbm(SIZE, 110, 2, seed + 2);
-  return field((i) => strokes[i] * 0.5 + wave[i] * 0.38 + grit[i] * 0.12);
-};
+/** 실크 벽지: 가는 실을 엮은 듯한 린넨 엠보싱 + 폭과 폭이 만나는 자리의 아주 옅은 이음새(seam 0~1) */
+function silkLayers(seed: number, size: number) {
+  const weave = weaveField(size, 4, seed);
+  const slubX = anisoNoise(size, 28, 256, seed + 3);
+  const slubY = anisoNoise(size, 256, 28, seed + 4);
+  const k = size / SIZE;
+  return {
+    cloth: field((i) => weave[i] * 0.42 + slubX[i] * 0.29 + slubY[i] * 0.29, size),
+    seam: field((_, x) => Math.exp(-((Math.min(x, size - x) / (0.7 * k)) ** 2)), size),
+  };
+}
+
+/** 회벽 미장: 고운 석고 입자 + 넓게 번진 구름결 */
+const PLASTER_M = 2;
+const plasterField = (seed: number, size: number) => ({
+  cloud: fbm(size, 3, 5, seed),
+  sweep: trowelField(seed + 5, 150, [16, 60], 0.09, size),
+  grit: fbm(size, size > SIZE ? 256 : 160, 2, seed + 2),
+});
+
+/** 라임워시: 이리저리 엇갈려 바른 넓은 붓자국. 붓털 자국까지 한 획씩 그려 방향과 농담이 살아 있음 */
+const LIME_M = 2.4;
+/** 붓 한 획의 그림 (밝은 획·어두운 획): 붓털마다 시작·끝과 진하기가 다름. 한 획씩 그리지 않고 도장처럼 찍어 빠르게 */
+function brushStamps(rand: () => number): HTMLCanvasElement[] {
+  return Array.from({ length: 10 }, (_, n) => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [128, 32];
+    const ctx = c.getContext('2d', CPU_CANVAS)!;
+    const v = n % 2 ? 255 : 0;
+    for (let y = 0; y < 32; ) {
+      const thick = 1 + rand() * 3;
+      const [from, to] = [rand() * 0.16, 0.84 + rand() * 0.16];
+      // 붓 가장자리는 옅게
+      const strong = (0.3 + rand() * 0.7) * Math.min(1, 0.35 + Math.min(y, 31 - y) / 7);
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(from, `rgba(${v},${v},${v},0)`);
+      g.addColorStop(from + 0.14, `rgba(${v},${v},${v},${strong})`);
+      g.addColorStop(to - 0.24, `rgba(${v},${v},${v},${strong * 0.7})`);
+      g.addColorStop(to, `rgba(${v},${v},${v},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, 128, thick);
+      y += thick;
+    }
+    return c;
+  });
+}
+function brushField(seed: number, size: number): Field {
+  const px = size / LIME_M;
+  return fieldOf(size, size, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    const rand = rng(seed);
+    const stamps = brushStamps(rand);
+    for (let i = 0; i < 620; i++) {
+      const [x, y] = [rand() * w, rand() * h];
+      const len = (0.22 + rand() * 0.34) * px;
+      const wide = (0.07 + rand() * 0.07) * px;
+      // 위아래로 비스듬한 X 자 붓질
+      const turn = (rand() > 0.5 ? 1 : -1) * (0.45 + rand() * 0.85);
+      const stamp = stamps[Math.floor(rand() * stamps.length)];
+      ctx.globalAlpha = 0.07 + rand() * 0.12;
+      const reach = len / 2 + wide;
+      for (const dx of [-w, 0, w]) {
+        for (const dy of [-h, 0, h]) {
+          if (x + dx < -reach || x + dx > w + reach || y + dy < -reach || y + dy > h + reach) continue;
+          ctx.save();
+          ctx.translate(x + dx, y + dy);
+          ctx.rotate(turn);
+          ctx.drawImage(stamp, -len / 2, -wide / 2, len, wide);
+          ctx.restore();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+const limeLayers = (seed: number, size: number) => ({ brush: brushField(seed, size), cloud: fbm(size, 3, 4, seed + 1), grit: fbm(size, 200, 2, seed + 2) });
+
+/** 벽 마이크로시멘트: 겹쳐 민 흙손 자국 + 바늘구멍 같은 기공 */
+const CEMENT_M = 2.4;
+function cementLayers(seed: number, size: number) {
+  const k = size / SIZE;
+  const rand = rng(seed + 9);
+  const pores = fieldOf(size, size, (ctx, w, h) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 620; i++) {
+      ctx.globalAlpha = 0.2 + rand() * 0.7;
+      ctx.beginPath();
+      ctx.arc(3 + rand() * (w - 6), 3 + rand() * (h - 6), (0.28 + rand() ** 5 * 0.55) * k, 0, 7);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+  return { pores, strokes: trowelField(seed, 300, [10, 46], 0.1, size), cloud: fbm(size, 3, 5, seed + 1), fine: fbm(size, 90, 2, seed + 2) };
+}
 
 /** 패브릭 벽지: 굵기가 고르지 않은 가로·세로 실의 엠보싱 */
 const linenField = (seed: number) => {
@@ -596,39 +697,27 @@ const linenField = (seed: number) => {
   return field((i) => a[i] * 0.5 + b[i] * 0.5);
 };
 
-/** 템바보드: 폭 3cm 반원 슬랫. -1~1 로 정규화한 슬랫 안 위치에서 높이(0~1) */
+/** 템바보드 루버의 나뭇결 (m). 반원 모양은 진짜 형상(WallRelief)이 만들고, 여기서는 세로로 흐르는 결만 그림 */
+const LOUVER_TILE: [number, number] = [0.6, 1.2];
+const louverLayers = (seed: number, size: number) => ({
+  grain: anisoNoise(size, 128, 3, seed),
+  fine: anisoNoise(size, 256, 10, seed + 1),
+  figure: anisoNoise(size, 26, 2, seed + 2),
+});
+
+/** 목록 미리보기의 루버 */
 const SLATS = 16;
-const slatProfile = (x: number) => {
-  const pitch = SIZE / SLATS;
+const slatProfile = (x: number, w: number) => {
+  const pitch = w / SLATS;
   const t = ((((x % pitch) + 0.5) / pitch) * 2 - 1) / 0.92;
   return Math.abs(t) >= 1 ? 0 : 0.18 + 0.82 * Math.sqrt(1 - t * t);
 };
-
-/** 템바보드 색: 슬랫별 나무색 차이 + 세로 결 + 슬랫 사이 골의 깊은 그늘(AO) */
-function drawTambour(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const rand = rng(99);
-  const tones = Array.from({ length: SLATS }, () => (rand() - 0.5) * 0.16);
+function drawLouverThumb(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const grain = anisoNoise(w, 128, 3, 17);
-  const fine = anisoNoise(w, 250, 8, 18);
-  paintTone(ctx, w, h, '#d8d8d8', (i, x) => {
-    const p = slatProfile(x);
-    const ao = 0.22 + 0.78 * Math.min(1, Math.pow(p, 0.8) * 1.12);
-    return ao * (1.06 + tones[Math.floor((x / w) * SLATS)] + (grain[i] - 0.5) * 0.22 + (fine[i] - 0.5) * 0.16);
-  });
+  paintTone(ctx, w, h, '#d8d8d8', (i, x) => (0.22 + 0.78 * Math.min(1, slatProfile(x, w) ** 0.8 * 1.12)) * (1.06 + (grain[i] - 0.5) * 0.22));
 }
 
-function tambourRelief(key: string): ReliefCanvases {
-  const grain = anisoNoise(SIZE, 128, 3, 17);
-  return maps(
-    key,
-    field((i, x) => slatProfile(x) + grain[i] * 0.03),
-    field((i, x) => (slatProfile(x) < 0.3 ? 0.95 : 0.5 + (grain[i] - 0.5) * 0.25)),
-    9,
-    1,
-  );
-}
-
-/** 웨인스코팅 한 칸(폭 70cm)과 높이 1m. 프레임 사이 간격은 10cm */
+/** 목록 미리보기의 웨인스코팅 한 칸(폭 70cm)과 높이 1m. 실제 벽의 몰딩은 진짜 형상(WallRelief) */
 const WAINSCOT: [number, number] = [0.7, 1];
 /** 사각 몰딩 폭 (m) */
 const MOLDING = 0.034;
@@ -862,46 +951,107 @@ const FINISHES: Record<FloorPattern | WallPattern, (seed: number, size: number) 
     draw: (ctx, w, h) => drawCarpet(ctx, w, h, seed),
     relief: (key) => weaveRelief(key, seed, 8, 3.2),
   }),
-  silk: (seed) => ({
-    tile: [0.55, 0.55],
-    bump: 0.55,
+  silk: (seed, size, once = share(() => silkLayers(seed, size))) => ({
+    tile: [SILK_M, SILK_M],
+    bump: 0.6,
     view: 0.12,
     contrast: 2,
     draw: (ctx, w, h) => {
-      const f = silkField(seed);
-      paintTone(ctx, w, h, '#ffffff', (i) => 0.945 + f[i] * 0.075);
+      const { cloth, seam } = once.get();
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.945 + cloth[i] * 0.075 - seam[i] * 0.022);
     },
     relief: (key) => {
-      const f = silkField(seed);
-      return maps(key, f, f.map((v) => 0.92 - v * 0.22), 1.6);
+      const { cloth, seam } = once.take();
+      return maps(key, field((i) => cloth[i] - seam[i] * 0.35, size), field((i) => 0.88 - cloth[i] * 0.1, size), 1.6, 1.6, size);
     },
   }),
-  stucco: (seed) => ({
-    tile: [1.5, 1.5],
+  plaster: (seed, size, once = share(() => plasterField(seed, size))) => ({
+    tile: [PLASTER_M, PLASTER_M],
     bump: 0.8,
     view: 0.9,
-    contrast: 2,
+    contrast: 2.4,
     draw: (ctx, w, h) => {
-      const f = stuccoField(seed);
-      paintTone(ctx, w, h, '#ffffff', (i) => 0.93 + (f[i] - 0.5) * 0.2);
+      const { cloud, sweep, grit } = once.get();
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.93 + (cloud[i] - 0.5) * 0.15 + (sweep[i] - 0.5) * 0.1 + (grit[i] - 0.5) * 0.05);
     },
     relief: (key) => {
-      const f = stuccoField(seed);
-      return maps(key, f, f.map((v) => 0.98 - v * 0.14), 4.4);
+      const { cloud, sweep, grit } = once.take();
+      const k = (3.4 * size) / SIZE;
+      return maps(key, field((i) => cloud[i] * 0.55 + sweep[i] * 0.5 + grit[i] * 0.2, size), field((i) => 0.94 - grit[i] * 0.06 - cloud[i] * 0.03, size), k, k, size);
     },
   }),
-  tambour: () => ({ tile: [0.48, 1.2], bump: 1, view: 0.4, draw: drawTambour, relief: tambourRelief }),
-  wainscot: (seed) => ({
-    tile: WAINSCOT,
-    once: true,
-    bump: 1,
+  limewash: (seed, size, once = share(() => limeLayers(seed, size))) => ({
+    tile: [LIME_M, LIME_M],
+    bump: 0.8,
+    view: 1.5,
+    contrast: 1.4,
+    draw: (ctx, w, h) => {
+      const { brush, cloud, grit } = once.get();
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.87 + (brush[i] - 0.5) * 0.4 + (cloud[i] - 0.5) * 0.14 + (grit[i] - 0.5) * 0.035);
+    },
+    relief: (key) => {
+      const { brush, grit } = once.take();
+      const k = (3 * size) / SIZE;
+      return maps(key, field((i) => brush[i] + grit[i] * 0.14, size), field((i) => 0.93 - (brush[i] - 0.5) * 0.16, size), k, k, size);
+    },
+  }),
+  cement: (seed, size, once = share(() => cementLayers(seed, size))) => ({
+    tile: [CEMENT_M, CEMENT_M],
+    bump: 0.6,
+    view: 1.6,
+    contrast: 1.3,
+    draw: (ctx, w, h) => {
+      const { pores, strokes, cloud, fine } = once.get();
+      paintTone(ctx, w, h, '#f5f4f2', (i) => 0.86 + (strokes[i] - 0.5) * 0.3 + (cloud[i] - 0.5) * 0.22 + (fine[i] - 0.5) * 0.05 - pores[i] * 0.2);
+    },
+    relief: (key) => {
+      const { pores, strokes, cloud, fine } = once.take();
+      const k = (3 * size) / SIZE;
+      return maps(
+        key,
+        field((i) => strokes[i] * 0.6 + cloud[i] * 0.3 + fine[i] * 0.08 - pores[i] * 0.35, size),
+        field((i) => 0.72 + (cloud[i] - 0.5) * 0.2 - (strokes[i] - 0.5) * 0.3 + pores[i] * 0.15, size),
+        k,
+        k,
+        size,
+      );
+    },
+  }),
+  tambour: (seed, size, once = share(() => louverLayers(seed, size))) => ({
+    tile: LOUVER_TILE,
+    bump: 0.7,
+    view: 0.4,
+    draw: (ctx, w, h) => {
+      const { grain, fine, figure } = once.get();
+      paintRgb(ctx, w, h, (c, i) => {
+        // 결이 짙은 자리는 붉은 기가 더 돎
+        const dark = clamp01((grain[i] - 0.42) * 0.55 + (fine[i] - 0.5) * 0.3 + (figure[i] - 0.4) * 0.3);
+        c[0] = 0.93 - dark * 0.36;
+        c[1] = 0.93 - dark * 0.4;
+        c[2] = 0.93 - dark * 0.43;
+      });
+    },
+    relief: (key) => {
+      const { grain, fine } = once.take();
+      return maps(key, field((i) => grain[i] * 0.5 + fine[i] * 0.5, size), field((i) => 0.54 + (grain[i] - 0.5) * 0.22, size), 1.1, 0.6, size);
+    },
+    thumb: { tile: [0.48, 1.2], draw: drawLouverThumb },
+  }),
+  wainscot: (seed, size) => ({
+    tile: [0.9, 0.9],
+    bump: 0.5,
     view: 1.5,
     contrast: 1.3,
-    draw: (ctx, w, h) => drawWainscot(ctx, w, h, seed),
-    relief: (key) => {
-      const wave = fbm(SIZE, 60, 2, seed);
-      return maps(key, field((i, x, y) => wainscotAt(x, y)[0] + wave[i] * 0.015), field((i) => 0.5 + (wave[i] - 0.5) * 0.12), 5.2, 3.8);
+    draw: (ctx, w, h) => {
+      const wave = fbm(size, 8, 3, seed);
+      paintTone(ctx, w, h, '#ffffff', (i) => 0.965 + (wave[i] - 0.5) * 0.03);
     },
+    relief: (key) => {
+      // 붓과 롤러로 칠한 도장면의 옅은 요철
+      const skin = fbm(size, 90, 2, seed + 1);
+      return maps(key, skin, field((i) => 0.56 + (skin[i] - 0.5) * 0.14, size), 1, 1, size);
+    },
+    thumb: { tile: WAINSCOT, draw: (ctx, w, h) => drawWainscot(ctx, w, h, seed) },
   }),
   brick: (seed) => ({ tile: BRICK_TILE, bump: 1, view: 0.62, draw: (ctx, w, h) => drawBrick(ctx, w, h, seed), relief: (key) => brickRelief(key, seed) }),
   concrete: (seed) => ({
@@ -936,7 +1086,6 @@ const FINISHES: Record<FloorPattern | WallPattern, (seed: number, size: number) 
 export interface FinishSpec extends TextureSpec {
   bump: number;
   turn: number;
-  once: boolean;
   /** 색 맵의 평균 밝기 (선형 RGB). 고른 색을 이 값으로 나눠 곱하면 벽·바닥의 평균색이 고른 색과 같아짐 */
   mean: Rgb;
   view: number;
@@ -958,18 +1107,37 @@ function meanOf(canvas: HTMLCanvasElement): Rgb {
 
 const specs = new Map<string, FinishSpec>();
 
-/** 가까이에서 결까지 보이는 원목 마루 */
-const WOODS = new Set<string>(['planks', 'herringbone', 'widePlank'] satisfies FloorPattern[]);
+/** 가까이에서 결까지 보여 고화질에서 1024px 로 그리는 마감 */
+const FINE = new Set<string>([
+  ...(['planks', 'herringbone', 'widePlank'] satisfies FloorPattern[]),
+  ...(['silk', 'plaster', 'limewash', 'tambour', 'wainscot', 'cement'] satisfies WallPattern[]),
+]);
 
-/** 마감재 텍스처. 한 번만 그려 두고 항상 같은 객체를 돌려줌. fine = 원목 마루를 두 배 해상도로 (고화질) */
+/** 1024px 그림은 한 벌에 수십 MB 라, 마감재를 여러 번 바꿔 봐도 최근에 쓴 것(벽 · 포인트월 · 바닥 + 여유 하나)만 갖고 있음 */
+const KEEP_FINE = 4;
+const recent: string[] = [];
+function keepRecent(key: string) {
+  const at = recent.indexOf(key);
+  if (at >= 0) recent.splice(at, 1);
+  recent.push(key);
+  while (recent.length > KEEP_FINE) {
+    const old = recent.shift()!;
+    specs.delete(old);
+    forgetTexture(old);
+    forgetRelief(`${old}-n`, `${old}-r`);
+  }
+}
+
+/** 마감재 텍스처. 한 번만 그려 두고 항상 같은 객체를 돌려줌. fine = 결이 보이는 마감을 두 배 해상도로 (고화질) */
 export function finishSpec(p: FinishPreset, fine = false): FinishSpec {
-  const size = fine && WOODS.has(p.pattern) ? FINE_SIZE : SIZE;
+  const size = fine && FINE.has(p.pattern) ? FINE_SIZE : SIZE;
   const key = size === SIZE ? p.id : `${p.id}@${size}`;
+  if (size > SIZE) keepRecent(key);
   const hit = specs.get(key);
   if (hit) return hit;
-  const { tile, bump, turn = 0, once = false, draw, relief, view, contrast = 1 } = FINISHES[p.pattern](seedOf(p.id), size);
+  const { tile, bump, turn = 0, draw, relief, view, contrast = 1 } = FINISHES[p.pattern](seedOf(p.id), size);
   const base = makeSpec(key, [size, size], tile, draw, () => relief(key));
-  const s: FinishSpec = { ...base, bump, turn, once, mean: meanOf(base.canvas), view, contrast };
+  const s: FinishSpec = { ...base, bump, turn, mean: meanOf(base.canvas), view, contrast };
   specs.set(key, s);
   return s;
 }
@@ -981,9 +1149,17 @@ const THUMB_W = 192;
 const THUMB_H = 96;
 const thumbs = new Map<string, string>();
 
+function thumbSpec(p: FinishPreset): FinishSpec {
+  const s = finishSpec(p);
+  const { thumb } = FINISHES[p.pattern](seedOf(p.id), SIZE);
+  if (!thumb) return s;
+  const base = makeSpec(`${p.id}-thumb`, [SIZE, SIZE], thumb.tile, thumb.draw);
+  return { ...s, ...base, mean: meanOf(base.canvas) };
+}
+
 /** 무늬만 담은 흰 바탕 미리보기. 화면에서 배경색을 곱해(multiply) 고른 색을 바로 보여 줌 */
 function drawThumb(p: FinishPreset): string {
-  const s = finishSpec(p);
+  const s = thumbSpec(p);
   const canvas = document.createElement('canvas');
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
@@ -1004,7 +1180,6 @@ function drawThumb(p: FinishPreset): string {
   }
   const pattern = ctx.createPattern(src, 'repeat');
   if (!pattern) return '';
-  // 한 번만 까는 마감은 맨 위(허리 몰딩)부터 보이게
   const m = new DOMMatrix();
   if (s.turn) m.rotateSelf((-s.turn * 180) / Math.PI);
   m.scaleSelf(sx, sy);

@@ -93,7 +93,7 @@ function CornerShade({ length, from, to, height, inset, material }: { length: nu
 
 /** 조명 밝기·색에 따라 바뀌는 재질 (서서히 켜지는 동안에도 재질만 바꿔 형상은 다시 만들지 않음) */
 function useCeilingMaterials() {
-  const { color, cove } = useCeilingLight();
+  const { color, cove, coveOn } = useCeilingLight();
   const fx = useLookStore((s) => s.fx);
   const kit = useMemo(() => {
     const spot = createTexture(softSpotTexture());
@@ -140,14 +140,14 @@ function useCeilingMaterials() {
       kit.lens.emissive.set(color);
       kit.lens.emissiveIntensity = 0.04 + 5.2 * level;
       kit.cove.emissive.set(cove);
-      kit.cove.emissiveIntensity = 1.5 * level;
+      kit.cove.emissiveIntensity = coveOn ? 1.5 * level : 0;
       kit.box.emissive.set(cove);
-      kit.box.emissiveIntensity = 0.35 * level;
+      kit.box.emissiveIntensity = coveOn ? 0.35 * level : 0;
       kit.halo.color.set(color);
       kit.halo.opacity = (fx ? 0.1 : 0.2) * level;
       kit.shade.opacity = fx ? 0.05 : 0.15;
     },
-    [kit, color, cove, fx],
+    [kit, color, cove, coveOn, fx],
   );
   return kit;
 }
@@ -225,10 +225,11 @@ function LineLight({ line, kit, fx }: { line: NonNullable<CeilingPlan['line']>; 
 export function Ceiling({ room, openings }: { room: Room; openings: Opening[] }) {
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
-  const { type } = useCeilingLight();
-  // 창을 같은 벽 안에서 옮기는 동안에는 천장을 다시 만들지 않도록 간접등을 두는 벽만 비교
-  const coveKey = type === 'cove' ? coveWalls(room, openings).join('') : '';
-  const plan = useMemo(() => ceilingPlan(room, openings, type), [room, type, coveKey]);
+  const { type, coveOn } = useCeilingLight();
+  // 창을 같은 벽 안에서 옮기는 동안에는 천장을 다시 만들지 않도록 커튼박스를 두는 벽만 비교
+  const coveKey = coveWalls(room, openings, coveOn).join('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => ceilingPlan(room, openings, type, coveOn), [room, type, coveOn, coveKey]);
   const kit = useCeilingMaterials();
   const board = useGeometry(() => boardGeometry(plan), [plan]);
   const H = M(room.wallHeight);

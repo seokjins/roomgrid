@@ -202,10 +202,10 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   const furniture = useLayoutStore((s) => s.furniture);
   const openings = useLayoutStore((s) => s.openings);
   const inside = useLook() === 'inside';
-  const { type, color: light, cove } = useCeilingLight();
+  const { type, color: light, cove, coveOn } = useCeilingLight();
   const floor = floorShownColor(interior);
   const wall = wallShownColor(interior);
-  const slots = useMemo(() => lightSlots(ceilingPlan(room, openings, type)), [room, openings, type]);
+  const slots = useMemo(() => lightSlots(ceilingPlan(room, openings, type, coveOn)), [room, openings, type, coveOn]);
 
   const sunRef = useRef<DirectionalLight>(null);
   const [sunTarget] = useState(() => new Object3D());
@@ -218,7 +218,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   useSceneEnvironment(inside);
   useDaylight(
     ({ hour, sun, level }) => {
-      const fill = roomLight({ sun, room, openings, light, cove, floor, wall, type, level, inside });
+      const fill = roomLight({ sun, room, openings, light, cove, floor, wall, coveOn, level, inside });
       const golden = MathUtils.smoothstep(hour, 15.5, 17.5) * (1 - sun.nightAmount);
       gl.toneMappingExposure = sun.exposure * (inside ? indoorExposure(golden) : 1);
       scene.environmentIntensity = fill.environment;
@@ -248,7 +248,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       key.intensity = frame ? sun.sunIntensity * (inside ? indoorSun(golden) : 1) : 0;
       if (frame) fitShadowMap(key, frame, size, inside);
     },
-    [gl, scene, room, openings, light, cove, floor, wall, type, inside, mapSize],
+    [gl, scene, room, openings, light, cove, floor, wall, coveOn, inside, mapSize],
   );
 
   // 화질을 바꾸거나 실내뷰를 드나들면 그림자 맵의 칸 수·범위가 달라짐

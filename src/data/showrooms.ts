@@ -154,7 +154,6 @@ export const SHOWROOMS: readonly Showroom[] = [
         wallId: 'wall-stucco',
         wallColor: '#EFE6D6',
         lightId: 'light-3000',
-        ceilingLight: 'cove',
         lampOn: true,
         accentWall: { wall: 'N', wallId: 'wall-stucco', color: '#A9B596' },
       }),

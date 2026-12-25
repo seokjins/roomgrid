@@ -3,7 +3,9 @@ import { useEffect } from 'react';
 import { BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, type Object3D, type WebGLRenderer } from 'three';
 import { loadRenderStudio } from '../render/load';
 import { loadPostEffects } from './PostStage';
+import { lacquerMaps } from './materials';
 import { compileForEffects, whenReady } from './warm';
+import { sampleLouver } from './WallRelief';
 import { plainCloth, sheerMaterial } from './WindowTreatment3D';
 
 /** 이 시간이 지나도 준비가 안 되면 기다리지 않고 그리기 시작 (ms) */
@@ -48,6 +50,7 @@ const IDLE_DELAY = 1500;
 /**
  * 첫 화면이 뜬 뒤 여유 있을 때, 나중에 처음 쓸 셰이더를 뒤에서 준비해 둔다.
  *  - 커튼·롤스크린의 반투명 천: 창문 스타일을 바꾸는 순간 끊기지 않게
+ *  - 템바보드 루버: 벽 마감을 바꾸는 순간 끊기지 않게
  *  - 고화질이면 후처리 묶음과 후처리용 셰이더: 실내뷰에 처음 들어갈 때 바로 켜지게
  *  - 실사 렌더 창 파일: 새 버전이 배포되면 열어 둔 화면에서는 예전 파일을 더 받을 수 없으므로 미리
  */
@@ -57,16 +60,20 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
+    let louver: ReturnType<typeof sampleLouver> | null = null;
     let sheer: Mesh<BufferGeometry, ReturnType<typeof sheerMaterial>> | null = null;
     const timer = window.setTimeout(() => {
       // 재질을 해제하면 셰이더도 버려지므로 화면이 닫힐 때까지 갖고 있음
       sheer = new Mesh(plainCloth(new PlaneGeometry(0.01, 0.01)), sheerMaterial('chiffon'));
       gl.compile(sheer, camera, scene);
+      louver = sampleLouver(new MeshStandardMaterial({ ...lacquerMaps(), roughness: 1 }));
+      gl.compile(louver, camera, scene);
       loadRenderStudio().catch(() => {
         /* 버튼을 누를 때 다시 시도 */
       });
       if (!effects) return;
       compileForEffects(gl, sheer, camera, scene);
+      compileForEffects(gl, louver, camera, scene);
       compileForEffects(gl, scene, camera);
       loadPostEffects().catch(() => {
         /* 실내뷰에 들어갈 때 다시 시도 */
@@ -74,6 +81,8 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
     }, IDLE_DELAY);
     return () => {
       window.clearTimeout(timer);
+      (louver?.material as MeshStandardMaterial | undefined)?.dispose();
+      louver?.dispose();
       sheer?.geometry.dispose();
       sheer?.material.emissiveMap?.dispose();
       sheer?.material.dispose();

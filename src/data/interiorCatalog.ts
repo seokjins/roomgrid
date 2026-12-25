@@ -1,4 +1,4 @@
-import { normalizeColor } from '../lib/colors';
+import { LOUVER_COLORS, WALL_COLORS, normalizeColor, type ColorPreset } from '../lib/colors';
 import type { AccentWall, CeilingLightType, InteriorSettings, LightPower, Wall, WindowTreatment } from '../types/layout';
 
 /**
@@ -25,7 +25,7 @@ interface PresetBase {
 }
 
 export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'terrazzo' | 'microcement' | 'marble' | 'carpet';
-export type WallPattern = 'silk' | 'stucco' | 'tambour' | 'wainscot' | 'brick' | 'concrete' | 'subway' | 'linen';
+export type WallPattern = 'silk' | 'plaster' | 'limewash' | 'tambour' | 'wainscot' | 'cement' | 'brick' | 'concrete' | 'subway' | 'linen';
 
 export interface FloorPreset extends PresetBase {
   category: 'floor';
@@ -134,14 +134,18 @@ export const FLOOR_PRESETS: FloorPreset[] = [
   },
 ];
 
-/** 벽면 8종. wall-white · wall-beige · wall-tambour 는 이전 저장본과 같은 ID (wall-sage 는 LEGACY_ACCENT 참고) */
+/**
+ * 벽면 10종. 앞의 MAIN_WALLS 개는 늘 보이고 나머지는 '더 보기'로 펼침.
+ * wall-white · wall-stucco · wall-beige · wall-tambour 등은 이전 저장본과 같은 ID (wall-sage 는 LEGACY_ACCENT 참고)
+ */
+export const MAIN_WALLS = 6;
 export const WALL_PRESETS: WallPreset[] = [
   {
     id: 'wall-white',
     category: 'wall',
-    name: '매트 실크 벽지',
+    name: '실크 벽지',
     short: '실크 벽지',
-    description: '미세 직조 엠보싱, 가장 넓어 보이는 기본 벽',
+    description: '린넨 직조 엠보싱과 부드러운 저광택, 아파트 표준 벽지',
     pattern: 'silk',
     base: '#F6F6F4',
     keywords: ['실크', '벽지', '화이트', '흰색', '하얀', '기본', '깔끔', '넓어', 'white', 'silk'],
@@ -149,32 +153,47 @@ export const WALL_PRESETS: WallPreset[] = [
   {
     id: 'wall-stucco',
     category: 'wall',
-    name: '유럽 미장 스타코',
-    short: '미장 스타코',
-    description: '손으로 바른 회벽의 자연스러운 요철',
-    pattern: 'stucco',
+    name: '회벽 미장',
+    description: '고운 석고 입자와 은은한 구름결의 무광 회벽',
+    pattern: 'plaster',
     base: '#F3F1ED',
-    keywords: ['유럽', '미장', '스타코', '회벽', '세이지', '포인트월', '화이트', 'stucco', 'plaster'],
+    keywords: ['유럽', '미장', '스타코', '회벽', '석고', '무광', '세이지', '포인트월', '화이트', 'stucco', 'plaster'],
+  },
+  {
+    id: 'wall-limewash',
+    category: 'wall',
+    name: '라임워시',
+    description: '붓이 지나간 방향대로 농담이 흐르는 유럽 미장',
+    pattern: 'limewash',
+    base: '#DDCFBC',
+    keywords: ['라임워시', '유럽', '미장', '붓터치', '웜베이지', '베이지', '포인트월', '포인트', 'limewash', 'lime'],
   },
   {
     id: 'wall-tambour',
     category: 'wall',
-    name: '세로 템바보드',
-    short: '템바보드',
-    description: '규칙적인 세로 입체 음영의 우드 루버',
+    name: '템바보드',
+    description: '반원형 원목 루버를 세로로 이어 붙인 입체 벽',
     pattern: 'tambour',
-    base: '#B88E62',
+    base: '#BB9A74',
     keywords: ['템바보드', '우드', '나무', '포인트월', '포인트', '루버', '슬랫', 'tambour', 'wood'],
   },
   {
     id: 'wall-wainscot',
     category: 'wall',
-    name: '클래식 웨인스코팅',
-    short: '웨인스코팅',
-    description: '벽 하단 사각 몰딩 프레임',
+    name: '웨인스코팅',
+    description: '허리선과 위아래 사각 몰딩을 입체로 두른 벽',
     pattern: 'wainscot',
     base: '#F1EEE8',
     keywords: ['웨인스코팅', '몰딩', '클래식', '프렌치', '화이트', 'wainscoting', 'molding'],
+  },
+  {
+    id: 'wall-microcement',
+    category: 'wall',
+    name: '마이크로시멘트',
+    description: '흙손 자국과 미세 기공이 남은 그레이 미장',
+    pattern: 'cement',
+    base: '#C3BFB8',
+    keywords: ['마이크로시멘트', '시멘트', '미장', '콘크리트', '노출', '그레이', '회색', '모던', '스튜디오', '포인트월', 'microcement', 'cement'],
   },
   {
     id: 'wall-brick',
@@ -265,7 +284,6 @@ export interface ChoiceOption<T extends string> {
 export const CEILING_LIGHTS: ChoiceOption<CeilingLightType>[] = [
   { id: 'downlight', label: '미니멀 매입등', short: '매입등', description: '방 크기에 맞춰 4구·6구 자동 배치' },
   { id: 'linear', label: '모던 슬림 라인등', short: '라인등', description: '천장을 가로지르는 직선 바 조명' },
-  { id: 'cove', label: '매입등 + 커튼박스 간접등', short: '간접등', description: '창가 벽과 커튼을 타고 흐르는 빛' },
 ];
 
 export const LIGHT_POWERS: ChoiceOption<LightPower>[] = [
@@ -299,12 +317,15 @@ export const DEFAULT_INTERIOR: InteriorSettings = {
   lightId: 'light-4000',
   ceilingLight: 'downlight',
   lightPower: 'auto',
+  coveOn: true,
   lampOn: false,
   accentWall: null,
 };
 
 export const getFloor = (id: string) => FLOOR_PRESETS.find((p) => p.id === id) ?? FLOOR_PRESETS[0];
 export const getWall = (id: string) => WALL_PRESETS.find((p) => p.id === id) ?? WALL_PRESETS[0];
+/** 이 벽 마감에 어울리는 추천 색 */
+export const wallColors = (id: string): readonly ColorPreset[] => (getWall(id).pattern === 'tambour' ? LOUVER_COLORS : WALL_COLORS);
 export const getLight = (id: string) =>
   LIGHT_PRESETS.find((p) => p.id === id) ?? LIGHT_PRESETS.find((p) => p.id === DEFAULT_INTERIOR.lightId)!;
 
@@ -365,8 +386,10 @@ export function normalizeInterior(v: unknown): InteriorSettings {
     floorId: pick(o.floorId, FLOOR_PRESETS, DEFAULT_INTERIOR.floorId),
     wallId: legacy?.wallId ?? (o.wallId === 'wall-sage' ? 'wall-stucco' : pick(o.wallId, WALL_PRESETS, DEFAULT_INTERIOR.wallId)),
     lightId: pick(LEGACY_LIGHT[o.lightId as string] ?? o.lightId, LIGHT_PRESETS, DEFAULT_INTERIOR.lightId),
+    // 간접등이 천장 조명의 한 종류이던 저장본('cove')은 매입등 + 간접조명 켬으로 이어짐
     ceilingLight: CEILING_LIGHTS.find((c) => c.id === o.ceilingLight)?.id ?? DEFAULT_INTERIOR.ceilingLight,
     lightPower: LIGHT_POWERS.find((p) => p.id === o.lightPower)?.id ?? DEFAULT_INTERIOR.lightPower,
+    coveOn: typeof o.coveOn === 'boolean' ? o.coveOn : DEFAULT_INTERIOR.coveOn,
     lampOn: typeof o.lampOn === 'boolean' ? o.lampOn : DEFAULT_INTERIOR.lampOn,
     ...(floorColor && { floorColor }),
     ...(wallColor && { wallColor }),

@@ -13,10 +13,12 @@ interface WallPickerProps {
   onChange: (w: Wall) => void;
   /** 화살표와 방위만 한 줄로 (좁은 패널) */
   compact?: boolean;
+  /** 방위 대신 적을 이름 (예: 침대 · 창문) */
+  notes?: Record<Wall, string>;
 }
 
 /** 문·창문·액자를 놓을 벽, 포인트월을 적용할 벽 고르기 */
-export function WallPicker({ wall, label, onChange, compact = false }: WallPickerProps) {
+export function WallPicker({ wall, label, onChange, compact = false, notes }: WallPickerProps) {
   const facing = useLayoutStore((s) => s.facing);
   return (
     <div role="radiogroup" aria-label={label} className="grid grid-cols-4 gap-1">
@@ -28,10 +30,10 @@ export function WallPicker({ wall, label, onChange, compact = false }: WallPicke
             type="button"
             role="radio"
             aria-checked={active}
-            aria-label={`${WALL_PLAN_LABEL[w]} (${FACING_LABEL[wallFacing(w, facing)]})`}
+            aria-label={`${notes ? `${notes[w]} 쪽 · ` : ''}${WALL_PLAN_LABEL[w]} (${FACING_LABEL[wallFacing(w, facing)]})`}
             onClick={() => onChange(w)}
             title={compact ? WALL_PLAN_LABEL[w] : undefined}
-            className={`flex min-w-0 items-center justify-center rounded-md border px-0.5 py-1 leading-none transition coarse:min-h-11 ${compact ? 'min-h-8 gap-1' : 'min-h-[40px] flex-col'} ${
+            className={`flex min-w-0 items-center justify-center rounded-md border px-0.5 py-1 leading-none transition coarse:min-h-11 ${compact ? `min-h-8 gap-1 ${notes ? 'coarse:flex-col' : ''}` : 'min-h-[40px] flex-col'} ${
               active
                 ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/50'
@@ -39,7 +41,7 @@ export function WallPicker({ wall, label, onChange, compact = false }: WallPicke
           >
             <span className="text-[13px] font-bold">{WALL_ARROW[w]}</span>
             {compact ? (
-              <span className="text-[11px] font-semibold">{FACING_SHORT[wallFacing(w, facing)]}</span>
+              <span className="whitespace-nowrap text-[11px] font-semibold">{notes?.[w] ?? FACING_SHORT[wallFacing(w, facing)]}</span>
             ) : (
               <span className="mt-0.5 truncate text-[10px] font-semibold tracking-tighter coarse:tracking-normal">
                 {WALL_SHORT[w]}

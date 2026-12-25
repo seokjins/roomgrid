@@ -7,7 +7,10 @@ import { curtainOver, type Sides } from '../../lib/treatments';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
+import { footprint } from '../../lib/geometry';
+import { reliefPush } from '../../lib/wallRelief';
 import { toWorld } from './coords';
+import { usePatternOf } from './wallPattern';
 import { FurnitureModel } from './FurnitureModels';
 import { useLookStore } from './look';
 import { Rug3D } from './Rug3D';
@@ -25,7 +28,9 @@ interface Props {
 const NO_CURTAIN: Sides = [0, 0, 0, 0];
 
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
-  const [x, z] = toWorld(item.x, item.y, room);
+  // 루버·몰딩이 튀어나온 벽에 붙인 가구는 3D 에서만 그 두께만큼 앞에 섬 (도면 위치는 그대로)
+  const push = reliefPush(footprint(item), room, usePatternOf());
+  const [x, z] = toWorld(item.x + push.x, item.y + push.y, room);
   // 2D 시계방향 회전 = 위에서 볼 때 시계방향 = Y축 음의 회전
   const rotY = (-item.rotation * Math.PI) / 180;
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);

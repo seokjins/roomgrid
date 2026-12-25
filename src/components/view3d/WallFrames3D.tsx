@@ -3,6 +3,7 @@ import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, MeshStandardMa
 import { drawArtwork } from '../../lib/artwork';
 import { frameColor } from '../../lib/colors';
 import { canvasTexture, createTexture, softSpotTexture } from '../../lib/textures';
+import { wallLift } from '../../lib/wallRelief';
 import type { ArtStyle, Room, WallFrame } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
 import { useLookStore } from './look';
@@ -11,6 +12,7 @@ import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide } from './parts';
 import { useGeometry } from './pieces';
 import { SelectedOutline, WallGuide, WallPick, type Hole } from './wallMarks';
+import { usePatternOf } from './wallPattern';
 
 /** 벽면에서 띄운 거리 · 프레임 두께 (m) */
 const LIFT = 0.005;
@@ -135,17 +137,20 @@ interface Props {
 /** 벽걸이 액자들. 벽이 잘려 안 보일 때는 문·창문처럼 자리만 반투명 가이드로 보이고 눌러서 선택할 수 있음 */
 export function WallFrames3D({ room, frames, selectedId, onSelect, showGuides }: Props) {
   const marks = useLookStore((s) => s.marks);
+  const patternOf = usePatternOf();
   return (
     <>
       {frames.map((f) => {
         const t = wallTransform(f.wall, room);
         const [u0, u1] = wallSpan(f.offset, f.width, t.length, t.flip);
+        // 루버·몰딩이 있는 벽에서는 그 앞에 걸림
+        const lift = M(wallLift(patternOf(f.wall)));
         const hole: Hole = { u0, u1, v0: f.mountHeight, v1: f.mountHeight + f.height };
         return (
           <group key={f.id}>
             <WallSide position={t.position} rotationY={t.rotationY}>
               <DecorLayer>
-                <group position={[M((u0 + u1) / 2), M((hole.v0 + hole.v1) / 2), 0]}>
+                <group position={[M((u0 + u1) / 2), M((hole.v0 + hole.v1) / 2), lift]}>
                   <FrameBody frame={f} />
                 </group>
               </DecorLayer>

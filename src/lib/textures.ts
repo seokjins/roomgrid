@@ -65,6 +65,12 @@ export function makeSpec(key: string, size: [number, number], tile: [number, num
   });
 }
 
+/** 다시 쓰지 않을 그림을 버림 (화면에 쓰는 중이면 그 텍스처가 갖고 있는 것은 그대로) */
+export function forgetTexture(key: string) {
+  canvasCache.delete(key);
+  specCache.delete(key);
+}
+
 /** 임시 캔버스에 그린 뒤 밝기(0~1)만 읽어 높이·거칠기 값으로 사용 */
 export function fieldOf(w: number, h: number, draw: Draw): Field {
   const canvas = document.createElement('canvas');

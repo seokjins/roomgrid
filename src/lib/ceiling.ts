@@ -7,9 +7,11 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 /** 천장 테두리 마이너스 몰딩: 벽과 천장판 사이에 비워 두는 틈 */
 export const SHADOW_GAP = 0.012;
+/** 간접조명 LED 의 색: 웜화이트 2850K */
+export const COVE_COLOR = '#ffc07c';
 /** 커튼박스(간접등 홈)가 벽에서 나온 폭 · 천장 위로 파인 깊이 */
 export const COVE_DEPTH = 0.2;
-export const COVE_RISE = 0.12;
+export const COVE_RISE = 0.13;
 /** 매입등: 타공 반지름 · 베젤 바깥 반지름 · 디퓨저 반지름 · 들어간 깊이 (m) */
 export const HOLE = 0.048;
 export const BEZEL = 0.058;
@@ -38,10 +40,10 @@ export function ceilingLevel(power: LightPower, hour: number): number {
 /** 장스탠드·탁상 조명이 켜진 정도. 천장등보다 조금 먼저 켜져 노을에서 밤으로 이어 줌 */
 export const lampLevel = (on: boolean, hour: number): number => (on ? 1 : dusk(hour, 18.3, 19.3));
 
-/** 간접등 홈(커튼박스)을 두는 벽: 창이 있는 벽, 창이 없으면 문이 없는 가장 긴 벽 */
-export function coveWalls(room: Room, openings: Opening[]): Wall[] {
+/** 커튼박스를 매입하는 벽: 창이 있는 벽. 창이 없는 방은 간접조명을 켰을 때만 문이 없는 가장 긴 벽 */
+export function coveWalls(room: Room, openings: Opening[], coveOn: boolean): Wall[] {
   const withWindow = [...new Set(openings.filter((o) => o.kind === 'window').map((o) => o.wall))];
-  if (withWindow.length) return withWindow;
+  if (withWindow.length || !coveOn) return withWindow;
   const doors = new Set(openings.filter((o) => o.kind === 'door').map((o) => o.wall));
   const length = (w: Wall) => (w === 'N' || w === 'S' ? room.width : room.depth);
   const free = (['N', 'S', 'W', 'E'] as Wall[]).filter((w) => !doors.has(w)).sort((a, b) => length(b) - length(a));
@@ -76,8 +78,8 @@ export interface CeilingPlan {
 }
 
 /** 방 크기에 맞춘 천장 조명 배치: 작은 방 4구, 긴 변 4.2m 이상이거나 13㎡ 이상이면 6구 */
-export function ceilingPlan(room: Room, openings: Opening[], type: CeilingLightType): CeilingPlan {
-  const coves = type === 'cove' ? coveWalls(room, openings) : [];
+export function ceilingPlan(room: Room, openings: Opening[], type: CeilingLightType, coveOn: boolean): CeilingPlan {
+  const coves = coveWalls(room, openings, coveOn);
   const board = ceilingBoard(room, coves);
   const [bw, bd] = [board.x1 - board.x0, board.z1 - board.z0];
   const [cx, cz] = [(board.x0 + board.x1) / 2, (board.z0 + board.z1) / 2];

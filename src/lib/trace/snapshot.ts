@@ -5,6 +5,7 @@ import {
   Vector2,
   Vector3,
   type BufferGeometry,
+  type InstancedMesh,
   type Material,
   type MeshPhysicalMaterial,
   type MeshStandardMaterial,
@@ -14,10 +15,10 @@ import {
   type PointLight,
 } from 'three';
 import { FLOOR_Y, M, wallTransform } from '../../components/view3d/coords';
+import { expandInstances } from '../../components/view3d/WallRelief';
 import { floorShownColor, getLight } from '../../data/interiorCatalog';
 import type { Facing, InteriorSettings, Opening, Room } from '../../types/layout';
-import { COVE_DEPTH, LENS, LINE_RECESS, LINE_W, RECESS, ceilingLevel, ceilingPlan } from '../ceiling';
-import { mixColor } from '../colors';
+import { COVE_COLOR, COVE_DEPTH, LENS, LINE_RECESS, LINE_W, RECESS, ceilingLevel, ceilingPlan } from '../ceiling';
 import { WINDOW_GAIN, roomLight } from '../roomLight';
 import { computeSun } from '../sun';
 import { GLOW, KIND, LIGHT } from './kernel';
@@ -103,7 +104,9 @@ function collect(live: Object3D) {
     const m = mesh.material;
     if (!m.colorWrite || mesh.layers.mask & PICK_MASK || (m.transparent && !tagOf(m))) return;
     if (!surfaces.has(m)) surfaces.set(m, toSurface(m));
-    const copy = new Mesh(mesh.geometry, m);
+    // 템바보드 루버는 낱개로 펼쳐 담음
+    const many = mesh as unknown as InstancedMesh;
+    const copy = new Mesh(many.isInstancedMesh ? expandInstances(many) : mesh.geometry, m);
     copy.matrixAutoUpdate = false;
     copy.matrix.copy(mesh.matrixWorld);
     scene.add(copy);
@@ -152,7 +155,7 @@ const COVE_STRIP = { y: 0.07, height: 0.05, glow: 26 };
 /** 천장 조명: 기구 자리마다 디퓨저 크기 그대로의 면광원. candela = 실시간 화면의 천장 광원 네 개를 합친 세기 */
 function ceilingLamps({ room, openings, interior }: RoomLayout, level: number, candela: number): Lamp[] {
   if (level <= 0) return [];
-  const plan = ceilingPlan(room, openings, interior.ceilingLight);
+  const plan = ceilingPlan(room, openings, interior.ceilingLight, interior.coveOn);
   const light = getLight(interior.lightId).color;
   const H = M(room.wallHeight) + FLOOR_Y;
   const lamps: Lamp[] = [];
@@ -176,8 +179,8 @@ function ceilingLamps({ room, openings, interior }: RoomLayout, level: number, c
       v: new Vector3(0, 0, alongX ? LINE_W : length),
     });
   }
-  const glow = new Color(mixColor(light, '#ffbe7d', 0.6)).multiplyScalar(COVE_STRIP.glow * level);
-  for (const wall of plan.coves) {
+  const glow = new Color(COVE_COLOR).multiplyScalar(COVE_STRIP.glow * level);
+  for (const wall of interior.coveOn ? plan.coves : []) {
     const { position, rotationY, length } = wallTransform(wall, room);
     const along = new Vector3(Math.cos(rotationY), 0, -Math.sin(rotationY));
     const inward = new Vector3(Math.sin(rotationY), 0, Math.cos(rotationY));
@@ -215,7 +218,7 @@ export function takeSnapshot(live: Object3D, camera: PerspectiveCamera, layout: 
   const sun = computeSun(hour, facing);
   const level = Math.round(ceilingLevel(interior.lightPower, hour) * 50) / 50;
   const light = getLight(interior.lightId).color;
-  const { spot } = roomLight({ sun, room, openings, light, cove: light, floor: floorShownColor(interior), type: interior.ceilingLight, level, inside: true });
+  const { spot } = roomLight({ sun, room, openings, light, cove: light, floor: floorShownColor(interior), coveOn: interior.coveOn, level, inside: true });
   // 창마다 하늘빛을 그대로: 커튼·블라인드는 진짜로 빛을 가림
   const daylight = new Color(sun.sky).multiplyScalar(sun.windowIntensity * WINDOW_GAIN).add(MOON);
   const outward = windows.map((o) => axis(o, 2).negate());
