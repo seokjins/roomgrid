@@ -5,15 +5,22 @@ import {
   CEILING_LIGHTS,
   LAMP_KEYWORDS,
   LIGHT_POWERS,
+  MAIN_FLOORS,
   MAIN_WALLS,
+  MOOD_PRESETS,
   TREATMENT_KEYWORDS,
   WINDOW_TREATMENTS,
   accentShownColor,
+  floorColorLabel,
+  floorColors,
   floorShownColor,
   getFloor,
   getLight,
   getWall,
+  isMood,
+  keepFloorColor,
   matchesQuery,
+  moodPatch,
   searchPresets,
   wallColors,
   wallShownColor,
@@ -21,7 +28,7 @@ import {
   type InteriorCategory,
   type LightPreset,
 } from '../../data/interiorCatalog';
-import { FLOOR_COLORS, colorLabel } from '../../lib/colors';
+import { colorLabel } from '../../lib/colors';
 import { WALLS } from '../../lib/openings';
 import { readyThumb, requestThumb } from '../../lib/finishes';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -48,13 +55,13 @@ const CEILING_WORDS = [CATEGORY_LABEL.light, ...CEILING_KEYWORDS, ...CEILING_LIG
 const TREATMENT_WORDS = [CATEGORY_LABEL.window, ...TREATMENT_KEYWORDS, ...WINDOW_TREATMENTS.flatMap((t) => [t.label, t.description])];
 
 /** 마감재 미리보기: 흰 바탕 무늬에 색을 곱해 지금 고른 색으로 보여 줌 (3D 와 같은 방식) */
-function Thumb({ preset, color }: { preset: FinishPreset; color: string }) {
+function Thumb({ preset, color, className = 'h-10 rounded-[5px]' }: { preset: FinishPreset; color: string; className?: string }) {
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const url = readyThumb(preset.id);
   useEffect(() => (url ? undefined : requestThumb(preset, refresh)), [preset, url]);
   return (
     <span
-      className="block h-10 w-full rounded-[5px] bg-cover bg-center"
+      className={`block w-full bg-cover bg-center ${className}`}
       style={{ backgroundColor: color, backgroundImage: url && `url(${url})`, backgroundBlendMode: 'multiply' }}
     />
   );
@@ -63,8 +70,8 @@ function Thumb({ preset, color }: { preset: FinishPreset; color: string }) {
 interface FinishPickerProps {
   items: FinishPreset[];
   activeId: string;
-  /** 직접 고른 색. 있으면 모든 카드를 그 색으로 미리 보여 주고, 마감재를 바꿔도 색을 유지 */
-  color: string | undefined;
+  /** 이 마감재로 바꿨을 때 이어질, 직접 고른 색 (없으면 기본 색으로 미리 보여 줌) */
+  colorOf: (id: string) => string | undefined;
   wide: boolean;
   label: string;
   /** 가로로 넓을 때 한 줄에 놓을 칸 (Tailwind) */
@@ -75,7 +82,7 @@ interface FinishPickerProps {
 const nameOf = (p: FinishPreset, full: boolean) => (full ? p.name : (p.short ?? p.name));
 
 /** 마감재 그리드 */
-function FinishGrid({ items, activeId, color, wide, label, wideColumns = 'grid-cols-4 min-[600px]:grid-cols-8', onPick }: FinishPickerProps) {
+function FinishGrid({ items, activeId, colorOf, wide, label, wideColumns = 'grid-cols-4 min-[600px]:grid-cols-8', onPick }: FinishPickerProps) {
   return (
     <div role="radiogroup" aria-label={label} className={`grid gap-1.5 ${wide ? wideColumns : 'grid-cols-2'}`}>
       {items.map((p) => {
@@ -93,7 +100,7 @@ function FinishGrid({ items, activeId, color, wide, label, wideColumns = 'grid-c
               active ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-300' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'
             }`}
           >
-            <Thumb preset={p} color={color ?? p.base} />
+            <Thumb preset={p} color={colorOf(p.id) ?? p.base} />
             <span className={`mt-1 block truncate text-[11px] font-semibold leading-tight tracking-tight ${active ? 'text-indigo-700' : 'text-slate-600'}`}>
               {nameOf(p, false)}
             </span>
@@ -137,15 +144,79 @@ function Segment<T extends string>({ label, value, options, onChange }: { label:
   );
 }
 
-function FloorSection({ items, wide }: { items: FinishPreset[]; wide: boolean }) {
+/** 자주 쓰는 마감재만 먼저. 나머지를 쓰고 있거나 검색 중이면 펼쳐서 */
+function useMainFirst(items: FinishPreset[], main: number, activeId: string, searching: boolean) {
+  const [more, setMore] = useState(false);
+  const open = searching || more || items.findIndex((p) => p.id === activeId) >= main;
+  const shown = open ? items : items.slice(0, main);
+  return { shown, rest: items.length - shown.length, expand: () => setMore(true) };
+}
+
+function MoreButton({ rest, onClick }: { rest: number; onClick: () => void }) {
+  if (rest <= 0) return null;
+  return (
+    <button type="button" onClick={onClick} className="touch-target self-center rounded-full px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100">
+      마감재 더 보기 ({rest})
+    </button>
+  );
+}
+
+/** 추천 무드 프리셋: 한 번 눌러 벽·바닥·간접등을 함께 바꿈. 되돌리기 한 번이면 원래대로 */
+function MoodSection({ wide }: { wide: boolean }) {
   const interior = useLayoutStore((s) => s.interior);
   const setInterior = useLayoutStore((s) => s.setInterior);
   return (
     <section className="flex flex-col gap-1.5">
-      <SectionTitle category="floor" count={items.length} now={`${nameOf(getFloor(interior.floorId), wide)} · ${colorLabel(interior.floorColor, FLOOR_COLORS)}`} />
-      <FinishGrid items={items} activeId={interior.floorId} color={interior.floorColor} wide={wide} label="바닥 마감재" onPick={(floorId) => setInterior({ floorId })} />
+      <p className="px-0.5 text-[11px] font-semibold tracking-wider text-slate-400">추천 무드</p>
+      <div role="group" aria-label="추천 무드 프리셋" className={`grid gap-1.5 ${wide ? 'grid-cols-4' : 'grid-cols-2'}`}>
+        {MOOD_PRESETS.map((m) => {
+          const active = isMood(interior, m);
+          const wall = m.accent ?? m.look;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={active}
+              aria-label={`${m.name}: ${m.description}`}
+              title={m.description}
+              onClick={() => {
+                const { room, furniture } = useLayoutStore.getState();
+                setInterior(moodPatch(m, accentStart(room, furniture)));
+              }}
+              className={`min-w-0 rounded-lg border p-1 text-center transition ${
+                active ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-300' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'
+              }`}
+            >
+              <Thumb preset={getWall(wall.wallId)} color={('color' in wall ? wall.color : m.look.wallColor) ?? getWall(wall.wallId).base} className="h-5 rounded-t-[5px]" />
+              <Thumb preset={getFloor(m.look.floorId)} color={m.look.floorColor ?? getFloor(m.look.floorId).base} className="h-4 rounded-b-[5px]" />
+              <span className={`mt-1 block truncate text-[11px] font-semibold leading-tight tracking-tight ${active ? 'text-indigo-700' : 'text-slate-600'}`}>{m.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function FloorSection({ items, wide, searching }: { items: FinishPreset[]; wide: boolean; searching: boolean }) {
+  const interior = useLayoutStore((s) => s.interior);
+  const setInterior = useLayoutStore((s) => s.setInterior);
+  const { shown, rest, expand } = useMainFirst(items, MAIN_FLOORS, interior.floorId, searching);
+  return (
+    <section className="flex flex-col gap-1.5">
+      <SectionTitle category="floor" count={items.length} now={`${nameOf(getFloor(interior.floorId), wide)} · ${floorColorLabel(interior)}`} />
+      <FinishGrid
+        items={shown}
+        wideColumns="grid-cols-5"
+        activeId={interior.floorId}
+        colorOf={(id) => keepFloorColor(interior, id)}
+        wide={wide}
+        label="바닥 마감재"
+        onPick={(floorId) => setInterior({ floorId, floorColor: keepFloorColor(interior, floorId) })}
+      />
+      <MoreButton rest={rest} onClick={expand} />
       <SwatchBar
-        colors={FLOOR_COLORS}
+        colors={floorColors(interior.floorId)}
         color={interior.floorColor}
         shown={floorShownColor(interior)}
         part="바닥 색"
@@ -192,10 +263,7 @@ function WallSection({ items, wide, searching }: { items: FinishPreset[]; wide: 
     : { id: interior.wallId, color: interior.wallColor, shown: wallShownColor(interior) };
   const colors = wallColors(active.id);
 
-  // 자주 쓰는 6종만 먼저. 나머지를 쓰고 있거나 검색 중이면 펼쳐서
-  const [more, setMore] = useState(false);
-  const open = searching || more || items.findIndex((p) => p.id === active.id) >= MAIN_WALLS;
-  const shown = open ? items : items.slice(0, MAIN_WALLS);
+  const { shown, rest, expand } = useMainFirst(items, MAIN_WALLS, active.id, searching);
 
   return (
     <section className="flex flex-col gap-1.5">
@@ -227,16 +295,12 @@ function WallSection({ items, wide, searching }: { items: FinishPreset[]; wide: 
         items={shown}
         wideColumns="grid-cols-3 min-[600px]:grid-cols-6"
         activeId={active.id}
-        color={active.color}
+        colorOf={() => active.color}
         wide={wide}
         label={onAccent ? '포인트월 마감재' : '벽면 마감재'}
         onPick={(wallId) => (onAccent ? setAccent({ wallId }) : setInterior({ wallId }))}
       />
-      {!open && (
-        <button type="button" onClick={() => setMore(true)} className="touch-target self-center rounded-full px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100">
-          마감재 더 보기 ({items.length - MAIN_WALLS})
-        </button>
-      )}
+      <MoreButton rest={rest} onClick={expand} />
       <SwatchBar
         key={onAccent ? 'accent' : 'base'}
         colors={colors}
@@ -306,6 +370,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
 
   return (
     <div className="flex flex-col gap-3">
+      <MoodSection wide={wide} />
       <div className={wide ? 'flex items-center gap-2' : 'flex flex-col gap-2'}>
         <div className="relative min-w-0 flex-1">
           <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">⌕</span>
@@ -357,7 +422,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
         </div>
       )}
 
-      {floors.length > 0 && <FloorSection items={floors} wide={wide} />}
+      {floors.length > 0 && <FloorSection items={floors} wide={wide} searching={query.trim() !== ''} />}
       {walls.length > 0 && <WallSection items={walls} wide={wide} searching={query.trim() !== ''} />}
       {(showCeiling || lights.length > 0) && <LightSection ceiling={showCeiling} colors={lights} wide={wide} />}
 
@@ -375,7 +440,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
 
       {showWindow && <WindowSection wide={wide} />}
 
-      <p className="text-[11px] leading-relaxed text-slate-400">고르면 3D와 2D 바닥에 바로 반영되고, 클라우드 저장 시 함께 저장돼요.</p>
+      <p className="text-[11px] leading-relaxed text-slate-400">고르면 3D와 2D 바닥에 바로 반영되고 걸레받이는 벽 색을 따라가요. 클라우드 저장 시 함께 저장돼요.</p>
     </div>
   );
 }

@@ -9,18 +9,16 @@ import {
   paintTone,
   rng,
   seedOf,
-  shade,
   speckle,
   weaveField,
   weaveRelief,
-  woodGrain,
   type Draw,
   type ReliefCanvases,
   type TextureSpec,
 } from './textures';
 
 /**
- * 벽·바닥 마감재 18종의 절차적 PBR 텍스처 (512px 캔버스, 외부 이미지 없음). 원목 마루와 주요 벽 마감은 고화질에서 1024px 로 그린다.
+ * 벽·바닥 마감재 19종의 절차적 PBR 텍스처 (512px 캔버스, 외부 이미지 없음). 주요 바닥재와 벽 마감은 고화질에서 1024px 로 그린다.
  * 색 맵에는 흰 바탕에 명암과 무늬(나뭇결·줄눈·돌 칩…)만 그리고, 실제 색은 재질 색으로 곱한다.
  * 그래서 색을 바꿔도 텍스처를 다시 그리지 않고, 무늬·요철·광택이 그대로 남는다.
  */
@@ -40,6 +38,25 @@ interface Finish {
   /** 입체 형상이 무늬를 대신하는 마감(템바보드·웨인스코팅)의 미리보기용 그림 */
   thumb?: { tile: [number, number]; draw: Draw };
 }
+
+/** 바닥 표면의 반사 (MeshPhysicalMaterial). shine = 표면 반사 세기, coat = 얇은 코팅막. 과한 플라스틱 광택 대신 새틴·세미매트로 */
+export interface FloorGloss {
+  shine: number;
+  coat: number;
+  coatRoughness: number;
+}
+const bare = (shine: number): FloorGloss => ({ shine, coat: 0, coatRoughness: 0 });
+export const FLOOR_GLOSS: Record<FloorPattern, FloorGloss> = {
+  planks: bare(0.75),
+  herringbone: bare(0.75),
+  widePlank: bare(0.75),
+  porcelain: { shine: 0.45, coat: 0.12, coatRoughness: 0.42 },
+  vinyl: bare(0.55),
+  terrazzo: bare(1),
+  microcement: bare(0.65),
+  marble: { shine: 0.6, coat: 0.2, coatRoughness: 0.26 },
+  carpet: bare(0.3),
+};
 
 type Rgb = [number, number, number];
 
@@ -90,7 +107,7 @@ const maps = (key: string, height: Field, rough: Field, kx: number, ky = kx, siz
 
 /* ---------- 원목 마루 ---------- */
 
-/** 고화질 원목 마루의 해상도 (px). 아래 함수들의 size 는 512 또는 이 값, k = size / 512 */
+/** 고화질 마감의 해상도 (px). 아래 함수들의 size 는 512 또는 이 값, k = size / 512 */
 export const FINE_SIZE = 1024;
 
 /** 판재 한 장 (px). upright 면 세로로 놓여 x 방향 폭이 hgt, y 방향 길이가 len */
@@ -107,18 +124,16 @@ interface Board {
   seed: number;
 }
 
-/** 마루 한 장이 덮는 크기 (m): 결 방향으로 길게 잡아 같은 무늬가 자주 반복되지 않게 */
-const PLANK_TILE: [number, number] = [1.92, 0.96];
-
-/** 나란히 깐 판재 배치: 색·높이·거칠기 맵이 같은 배치를 공유해 이음새와 결이 정확히 겹침 */
-function plankLayout(seed: number, rows: number, size: number, wide = false): Board[] {
+/** 와이드 플랭크 한 장이 덮는 크기 (m): 결 방향으로 길게 잡아 같은 무늬가 자주 반복되지 않게. 0.96m 에 4줄 → 판재 폭 24cm */
+const WIDE_TILE: [number, number] = [1.92, 0.96];
+const WIDE_ROWS = 4;
+function wideLayout(seed: number, size: number): Board[] {
   const rand = rng(seed);
-  const hgt = size / rows;
+  const hgt = size / WIDE_ROWS;
   const out: Board[] = [];
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < WIDE_ROWS; r++) {
     // 줄마다 시작점을 어긋나게, 판재들이 한 바퀴를 정확히 채우도록 (좌우 반복 시 이음새 없음)
-    const few = rand() > 0.5;
-    const cuts = wide ? (few ? [0] : [0, 0.42 + rand() * 0.16]) : few ? [0, 0.36 + rand() * 0.28] : [0, 0.28 + rand() * 0.1, 0.62 + rand() * 0.12];
+    const cuts = rand() > 0.5 ? [0] : [0, 0.42 + rand() * 0.16];
     const start = rand() * size;
     cuts.forEach((c, i) => {
       const next = i + 1 < cuts.length ? cuts[i + 1] : 1;
@@ -128,210 +143,210 @@ function plankLayout(seed: number, rows: number, size: number, wide = false): Bo
   return out;
 }
 
+/** 광폭 강마루: 폭 15cm × 길이 120cm 판재를 줄마다 1/3 씩 어긋나게. 9줄 × 2장 = 서로 다른 판재 18장이 2.4 × 1.35m 를 덮음 */
+const OAK_ROWS = 9;
+const OAK_TILE: [number, number] = [2.4, 1.35];
+function oakLayout(seed: number, size: number): Board[] {
+  const rand = rng(seed);
+  const at = (v: number) => Math.round(v * size);
+  return Array.from({ length: OAK_ROWS * 2 }, (_, i) => {
+    const row = i >> 1;
+    const y = at(row / OAK_ROWS);
+    return {
+      x: at((((row % 3) / 3 + (i % 2)) / 2) % 1),
+      y,
+      len: size / 2,
+      hgt: at((row + 1) / OAK_ROWS) - y,
+      upright: false,
+      tone: rand() - 0.5,
+      gloss: rand(),
+      seed: rand() * 1e6,
+    };
+  });
+}
+
 /** 헤링본: 폭 9cm × 길이 45cm 판재가 계단처럼 맞물림. 45° 돌려 깔면 V 자 무늬가 됨 */
 const HERRING = 10;
 const HERRING_TILE = 0.9;
 function herringLayout(seed: number, size: number): Board[] {
   const rand = rng(seed);
-  const u = size / HERRING;
-  const board = (x: number, y: number, upright: boolean): Board => ({
-    x: ((x + HERRING) % HERRING) * u,
-    y: y * u,
-    len: 5 * u,
-    hgt: u,
-    upright,
-    // 결 방향이 다른 두 줄은 빛을 다르게 받아 V 자가 또렷해 보임
-    tone: (rand() - 0.5) * 0.9 + (upright ? -0.28 : 0.12),
-    gloss: rand(),
-    seed: rand() * 1e6,
-  });
+  const at = (v: number) => Math.round((v * size) / HERRING);
+  const board = (x: number, y: number, upright: boolean): Board => {
+    const u = (x + HERRING) % HERRING;
+    const [along, across] = upright ? [y, u] : [u, y];
+    return {
+      x: at(u),
+      y: at(y),
+      len: at(along + 5) - at(along),
+      hgt: at(across + 1) - at(across),
+      upright,
+      // 결 방향이 다른 두 줄은 빛을 다르게 받아 V 자가 또렷해 보임
+      tone: (rand() - 0.5) * 0.8 + (upright ? -0.22 : 0.14),
+      gloss: rand(),
+      seed: rand() * 1e6,
+    };
+  };
   return Array.from({ length: HERRING }, (_, i) => [board(i, i, false), board(i - 1, i, true)]).flat();
 }
 
-/** 판재마다 (0,0)-(len,hgt) 좌표로 그림. 경계에 걸친 판재는 반대편에도 그림 */
-function eachBoard(ctx: CanvasRenderingContext2D, boards: Board[], size: number, draw: (b: Board) => void) {
-  for (const b of boards) {
-    const w = b.upright ? b.hgt : b.len;
-    const h = b.upright ? b.len : b.hgt;
-    for (const dx of b.x + w > size + 0.01 ? [0, -size] : [0]) {
-      for (const dy of b.y + h > size + 0.01 ? [0, -size] : [0]) {
-        ctx.save();
-        ctx.translate(b.x + dx + (b.upright ? b.hgt : 0), b.y + dy);
-        if (b.upright) ctx.rotate(Math.PI / 2);
-        draw(b);
-        ctx.restore();
-      }
-    }
-  }
+/** 판재 한 장의 무늬결 (단위 m): 나이테 중심(u0, v0), 결 방향으로 늘어난 정도, 나이테 간격, 옹이 자리 */
+interface Grain {
+  v0: number;
+  u0: number;
+  stretch: number;
+  ring: number;
+  knot: { u: number; v: number; r: number } | null;
 }
 
-/** 판재 한 장의 결. 판재마다 결이 조금씩 기울고(±1.5°) 절반은 반대로 뒤집혀, 같은 무늬가 나란히 보이지 않음 */
-function boardGrain(ctx: CanvasRenderingContext2D, b: Board, base: string, dark: string, k: number) {
-  const rand = rng(b.seed + 7);
-  const lean = (rand() - 0.5) * 0.052;
-  const flip = rand() > 0.5 ? -1 : 1;
-  const over = (Math.abs(lean) * b.len) / 2 + 2;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, b.len, b.hgt);
-  ctx.clip();
-  ctx.translate(b.len / 2, b.hgt / 2);
-  ctx.scale(flip, 1);
-  ctx.rotate(lean);
-  woodGrain(ctx, -b.len / 2 - over, -b.hgt / 2 - over, b.len + over * 2, b.hgt + over * 2, base, dark, rng(b.seed), k);
-  ctx.restore();
-}
+const wideGrain = (rand: () => number): Grain => ({
+  v0: -0.05 + rand() * 0.34,
+  u0: rand() * 1.9,
+  stretch: 0.05 + rand() * 0.05,
+  ring: 0.011 + rand() * 0.007,
+  knot: rand() > 0.55 ? { u: 0.2 + rand() * 0.7, v: 0.05 + rand() * 0.14, r: 1 } : null,
+});
 
-/** 판재별 바탕색 (흰 바탕 기준): 명도 차이에 더해 붉은 기가 도는 판과 차분한 판을 섞음 */
-function boardTone(b: Board, light: number, spread: number) {
-  const hue = (rng(b.seed + 19)() - 0.5) * 0.075;
-  const v = light * (1 + b.tone * spread);
-  return `rgb(${[1 + hue, 1, 1 - hue * 1.5].map((c) => Math.round(Math.min(255, 255 * v * c))).join()})`;
-}
-
-/** 이음새 줄 두께 (px): 판재의 긴 변 · 짧은 변 */
-const seam = (k: number) => (k > 1 ? [2, 1.4] : [1.4, 1.2]);
-
-/** 원목 마루: 판재별 색 차이 + 나뭇결 + 줄눈(이음새). dark = 결의 색 (흰 바탕 기준) */
-function drawBoards(ctx: CanvasRenderingContext2D, boards: Board[], dark: string, seed: number, size: number, outline = false) {
-  const k = size / SIZE;
-  const [long, short] = seam(k);
-  eachBoard(ctx, boards, size, (b) => {
-    boardGrain(ctx, b, boardTone(b, 0.855, 0.24), dark, k);
-    ctx.fillStyle = shade(dark, -0.35);
-    // V 자 홈의 어깨: 이음새 양옆으로 옅게 번지는 그늘
-    ctx.globalAlpha = 0.16;
-    ctx.fillRect(0, long, b.len, long * 0.8);
-    ctx.fillRect(0, b.hgt - long * 0.8, b.len, long * 0.8);
-    ctx.fillRect(b.len - short * 2, 0, short, b.hgt);
-    ctx.globalAlpha = 0.72;
-    ctx.fillRect(b.len - short, 0, short, b.hgt);
-    ctx.fillRect(0, 0, b.len, long);
-    if (outline) {
-      ctx.fillRect(0, 0, k, b.hgt);
-      ctx.fillRect(0, b.hgt - k, b.len, k);
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.1;
-    ctx.fillRect(0, 0, k, b.hgt);
-    ctx.fillRect(0, long * 1.8, b.len, 1);
-    ctx.globalAlpha = 1;
-  });
-  speckle(ctx, size, size, rng(seed + 1), 5000 * k * k, [dark, '#ffffff'], [0.02, 0.06]);
-}
+/** 좁은 판재: 산 모양 무늬결과 곧은결을 섞고, 몇 장에만 작은 옹이 */
+const boardGrain = (len: number, hgt: number) => (rand: () => number): Grain => {
+  const straight = rand() < 0.42;
+  return {
+    v0: straight ? (rand() > 0.5 ? -0.1 - rand() * 0.15 : hgt + 0.1 + rand() * 0.15) : hgt * (0.15 + rand() * 0.7),
+    u0: rand() * len,
+    stretch: straight ? 0.02 + rand() * 0.04 : 0.045 + rand() * 0.06,
+    ring: 0.007 + rand() * 0.008,
+    knot: rand() > 0.72 ? { u: len * (0.15 + rand() * 0.7), v: hgt * (0.25 + rand() * 0.5), r: 0.45 + rand() * 0.35 } : null,
+  };
+};
 
 /**
- * 마루 노멀·거칠기: 결은 얕게, 이음새는 V 자로 깊게. 이음새 홈은 거칠고(0.95 이상), 마루 면은 결을 따라 반무광으로 오르내리며
- * 판재마다 광택이 조금씩 달라, 창을 마주 보고 서면 창빛이 판재를 따라 훑고 지나간다. across = 짧은 변 쪽 픽셀 비율
+ * 원목 판재의 무늬결(0 = 밝은 결, 1 = 짙은 나이테)과 이음새까지의 거리(mm).
+ * 통나무를 세로로 켠 단면처럼, 판재마다 다른 중심선을 둘러싼 나이테가 산 모양(캐서드럴)이나 곧은결로 흐른다.
+ * 색·노멀·거칠기 맵이 같은 값을 나눠 써서 결과 이음새가 정확히 겹친다.
  */
-function boardRelief(key: string, boards: Board[], seed: number, size: number, roughness: number, across: number, slope: number): ReliefCanvases {
-  const k = size / SIZE;
-  const [long, short] = seam(k);
-  const height = fieldOf(size, size, (ctx) =>
-    eachBoard(ctx, boards, size, (b) => {
-      boardGrain(ctx, b, shade('#c4c4c4', b.tone * 0.06), k > 1 ? '#808080' : '#6a6a6a', k);
-      // 모따기: 이음새로 갈수록 세 단으로 낮아지는 경사 → 줄눈(깊은 홈)
-      ctx.fillStyle = 'rgba(0,0,0,0.13)';
-      for (const step of [2.6, 1.7, 0.8]) {
-        const [y, x] = [step * k, step * k * across];
-        ctx.fillRect(0, 0, b.len, long + y);
-        ctx.fillRect(0, b.hgt - y * 0.7, b.len, y * 0.7);
-        ctx.fillRect(b.len - short - x, 0, short + x, b.hgt);
-        ctx.fillRect(0, 0, x * 0.7, b.hgt);
-      }
-      ctx.fillStyle = '#141414';
-      ctx.fillRect(0, 0, b.len, long);
-      ctx.fillRect(b.len - short, 0, short, b.hgt);
-    }),
-  );
-  const smudge = fbm(size, 5, 3, seed + 9);
-  const rough = fieldOf(size, size, (ctx) =>
-    eachBoard(ctx, boards, size, (b) => {
-      const g = Math.round(255 * clamp01(roughness - 0.08 + b.gloss * 0.16));
-      ctx.fillStyle = `rgb(${g},${g},${g})`;
-      ctx.fillRect(0, 0, b.len, b.hgt);
-      ctx.fillStyle = '#f2f2f2';
-      ctx.fillRect(0, 0, b.len, long * 1.6);
-      ctx.fillRect(b.len - short * 1.6, 0, short * 1.6, b.hgt);
-    }),
-  );
-  for (let i = 0; i < rough.length; i++) rough[i] += (smudge[i] - 0.5) * 0.12 + (0.74 - height[i]) * 0.42;
-  return maps(key, height, rough, slope * across * k, slope * k, size);
-}
-
-/** 와이드 플랭크: 0.96m 에 4줄 → 판재 폭 24cm */
-const WIDE_ROWS = 4;
-
-/**
- * 넓은 원목 판재의 무늬결(0 = 밝은 결, 1 = 짙은 나이테)과 이음새까지의 거리(px).
- * 통나무를 세로로 켠 단면처럼, 판재마다 다른 중심선을 둘러싼 나이테가 산 모양(캐서드럴)으로 흐른다.
- */
-function wideFigure(seed: number, size: number) {
-  const k = size / SIZE;
-  const boards = plankLayout(seed, WIDE_ROWS, size, true).map((b) => {
-    const rand = rng(b.seed);
-    return { ...b, v0: -0.05 + rand() * 0.34, u0: rand() * 1.9, stretch: 0.05 + rand() * 0.05, ring: 0.011 + rand() * 0.007, knot: rand() > 0.55 ? { u: 0.2 + rand() * 0.7, v: 0.05 + rand() * 0.14 } : null };
-  });
+function woodFigure(seed: number, size: number, tile: [number, number], boards: Board[], grain: (rand: () => number) => Grain) {
   const warp = fbm(size, 4, 4, seed + 31);
-  const pores = anisoNoise(size, 10, 256 * k, seed + 32);
-  const [mx, my] = [PLANK_TILE[0] / size, PLANK_TILE[1] / size];
+  const pores = anisoNoise(size, 10, (256 * size) / SIZE, seed + 32);
+  const [mx, my] = [tile[0] / size, tile[1] / size];
   const figure = new Float32Array(size * size);
-  const tone = new Float32Array(size * size);
-  const gloss = new Float32Array(size * size);
   const edge = new Float32Array(size * size);
-  for (const b of boards) {
-    for (let ly = 0; ly < b.hgt; ly++) {
-      for (let lx = 0; lx < b.len; lx++) {
-        const x = Math.floor(b.x + lx) % size;
-        const i = (b.y + ly) * size + x;
-        const u = lx * mx;
-        const v = ly * my;
-        const n = warp[i] - 0.5;
-        let r = Math.hypot(v - b.v0 + n * 0.035, (u - b.u0) * b.stretch);
+  const board = new Uint8Array(size * size);
+  boards.forEach((b, n) => {
+    const g = grain(rng(b.seed));
+    const pick = rng(b.seed + 3);
+    const rings = Float32Array.from({ length: 256 }, pick);
+    const [mu, mv] = b.upright ? [my, mx] : [mx, my];
+    for (let q = 0; q < b.hgt; q++) {
+      for (let p = 0; p < b.len; p++) {
+        const x = Math.floor(b.x + (b.upright ? q : p)) % size;
+        const y = Math.floor(b.y + (b.upright ? p : q)) % size;
+        const i = y * size + x;
+        const u = p * mu;
+        const v = q * mv;
+        const wave = warp[i] - 0.5;
+        let r = Math.hypot(v - g.v0 + wave * 0.035, (u - g.u0) * g.stretch);
         let knot = 0;
-        if (b.knot) {
-          const d2 = ((u - b.knot.u) / 1.6) ** 2 + (v - b.knot.v) ** 2;
-          knot = Math.exp(-d2 / 0.00006);
-          r += 0.02 * Math.exp(-d2 / 0.0011);
+        if (g.knot) {
+          const d2 = (((u - g.knot.u) / 1.6) ** 2 + (v - g.knot.v) ** 2) / g.knot.r ** 2;
+          if (d2 < 0.012) {
+            knot = Math.exp(-d2 / 0.00006);
+            r += 0.02 * g.knot.r * Math.exp(-d2 / 0.0011);
+          }
         }
-        const t = r / b.ring + n * 1.4;
-        const f = t - Math.floor(t);
-        figure[i] = Math.min(1, f * f * 0.62 * (f > 0.93 ? (1 - f) / 0.07 : 1) + pores[i] * 0.34 + knot * 0.9);
-        tone[i] = b.tone;
-        gloss[i] = b.gloss;
-        // 가로 1px 이 세로 1px 의 두 배 길이라 세로 기준으로 맞춤 (512px 일 때의 픽셀 단위)
-        edge[i] = Math.min(lx * 2, (b.len - lx) * 2, ly, b.hgt - ly) / k;
+        const t = r / g.ring + wave * 1.4;
+        const n0 = Math.floor(t);
+        const f = t - n0;
+        // 나이테마다 진하기가 달라 빗살처럼 고르게 보이지 않게
+        const bold = 0.3 + 0.7 * rings[n0 & 255];
+        const pore = pores[b.upright ? x * size + y : i];
+        figure[i] = Math.min(1, f * f * 0.66 * bold * (f > 0.86 ? (1 - f) / 0.14 : 1) + pore * 0.36 + knot * 0.8);
+        edge[i] = Math.min(u, b.len * mu - u, v, b.hgt * mv - v) * 1000;
+        board[i] = n;
       }
     }
-  }
-  return { figure, tone, gloss, edge };
+  });
+  return { figure, edge, board, boards };
 }
+type Wood = ReturnType<typeof woodFigure>;
 
 const WALNUT: Rgb = [0.496, 0.459, 0.393];
+const OAK: Rgb = [0.6, 0.5, 0.39];
 
-function drawWide(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
-  const { figure, tone, gloss, edge } = wideFigure(seed, w);
+/** 판재마다 명도·붉은 기·채도가 조금씩 다름. depth = 결의 진하기, gap = 이음새 그늘이 번지는 폭 (mm) */
+function drawWood(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number, { figure, edge, board, boards }: Wood, dark: Rgb, depth: number, spread: number, gap: [number, number]) {
+  const tints = boards.map((b) => {
+    const hue = (b.gloss - 0.5) * 0.05;
+    const dull = (rng(b.seed + 19)() - 0.5) * spread * 0.22;
+    return [1 + hue + dull, 1, 1 - hue - dull * 1.6].map((c) => c * (0.88 + b.tone * spread));
+  });
   paintRgb(ctx, w, h, (c, i) => {
-    const k = (0.88 + tone[i] * 0.22) * (0.42 + 0.58 * ramp(0, 2.2, edge[i]));
-    // 판재마다 붉은 기가 조금씩 다름
-    const hue = (gloss[i] - 0.5) * 0.05;
-    for (let n = 0; n < 3; n++) c[n] = Math.min(1, k * (1 + (1 - n) * hue) * (1 + (WALNUT[n] - 1) * figure[i] * 0.72));
+    const seam = 0.42 + 0.58 * ramp(gap[0], gap[1], edge[i]);
+    const tint = tints[board[i]];
+    for (let n = 0; n < 3; n++) c[n] = Math.min(1, tint[n] * seam * (1 + (dark[n] - 1) * figure[i] * depth));
   });
   speckle(ctx, w, h, rng(seed + 1), (4000 * w * w) / (SIZE * SIZE), ['#6d6556', '#ffffff'], [0.02, 0.06]);
 }
 
-function wideRelief(key: string, seed: number, size: number): ReliefCanvases {
-  const { figure, gloss, edge } = wideFigure(seed, size);
+/**
+ * 좁은 판재 마루의 노멀·거칠기: 결은 얕게, 이음새는 V 자로 깊게.
+ * 홈은 무광(0.92), 마루 면은 결을 따라 0.42~0.58 로 오르내리며 판재마다 조금씩 달라, 창빛이 판재를 타고 미끄러진다.
+ */
+function plankRelief(key: string, seed: number, size: number, { figure, edge, board, boards }: Wood, kx: number, ky: number): ReliefCanvases {
+  const k = size / SIZE;
+  const smudge = fbm(size, 5, 3, seed + 9);
+  return maps(
+    key,
+    field((i) => ramp(-0.5, 5.5, edge[i]) * 0.8 - figure[i] * (k > 1 ? 0.11 : 0.16), size),
+    field((i) => {
+      if (edge[i] < 1.5) return 0.92;
+      const b = boards[board[i]];
+      return Math.min(0.58, Math.max(0.42, 0.42 + b.gloss * 0.06 + (b.upright ? 0.03 : 0) + figure[i] * 0.14 + (smudge[i] - 0.5) * 0.1));
+    }, size),
+    kx * k,
+    ky * k,
+    size,
+  );
+}
+
+function wideRelief(key: string, size: number, { figure, edge, board, boards }: Wood): ReliefCanvases {
   const k = size / SIZE;
   return maps(
     key,
-    field((i) => ramp(-1, 4, edge[i]) * 0.8 - figure[i] * (k > 1 ? 0.13 : 0.2), size),
-    field((i) => (edge[i] < 1.6 ? 0.97 : 0.4 + gloss[i] * 0.14 + figure[i] * 0.24), size),
+    field((i) => ramp(-1.9, 7.5, edge[i]) * 0.8 - figure[i] * (k > 1 ? 0.13 : 0.2), size),
+    field((i) => (edge[i] < 3 ? 0.97 : 0.4 + boards[board[i]].gloss * 0.14 + figure[i] * 0.24), size),
     1.3 * k,
     2.6 * k,
     size,
   );
 }
+
+/** 매트 장판: 이음새 없이 이어지는 옅은 나무 무늬 시트. 잔 엠보싱이 빛을 흩어 광택이 거의 없음 */
+const vinylLayers = (seed: number, size: number) => ({
+  grain: anisoNoise(size, 3, 150, seed),
+  band: anisoNoise(size, 2, 22, seed + 1),
+  cloud: fbm(size, 3, 4, seed + 2),
+  emboss: fbm(size, (120 * size) / SIZE, 2, seed + 3),
+});
+type Vinyl = ReturnType<typeof vinylLayers>;
+
+function drawVinyl(ctx: CanvasRenderingContext2D, w: number, h: number, { grain, band, cloud, emboss }: Vinyl) {
+  paintRgb(ctx, w, h, (c, i) => {
+    const line = ramp(0.3, 1, grain[i]) * (0.3 + band[i] * 0.7);
+    const v = 0.9 + (band[i] - 0.5) * 0.06 + (cloud[i] - 0.5) * 0.08 + (emboss[i] - 0.5) * 0.05;
+    c[0] = Math.min(1, v * (1 - line * 0.07));
+    c[1] = Math.min(1, v * (1 - line * 0.09));
+    c[2] = Math.min(1, v * (1 - line * 0.12));
+  });
+}
+
+const vinylRelief = (key: string, size: number, { grain, cloud, emboss }: Vinyl): ReliefCanvases =>
+  maps(
+    key,
+    field((i) => emboss[i] * 0.5 + grain[i] * 0.12, size),
+    field((i) => Math.min(0.78, Math.max(0.65, 0.715 + (cloud[i] - 0.5) * 0.16 + (emboss[i] - 0.5) * 0.12)), size),
+    1.6,
+    1.6,
+    size,
+  );
 
 /* ---------- 타일 · 석재 ---------- */
 
@@ -341,32 +356,82 @@ const TILE_600: [number, number] = [1.2, 1.2];
 /** 600각 격자 줄눈까지의 거리 (px) */
 const jointGap = (x: number, y: number) => Math.min(x % HALF, HALF - (x % HALF), y % HALF, HALF - (y % HALF));
 
-/** 포세린 타일: 600각 격자 줄눈 + 미세 석재 질감 */
-function drawPorcelain(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
-  const base = '#e0e0e0';
-  const joint = '#b3b7ba';
-  const rand = rng(seed);
-  for (let ty = 0; ty < 2; ty++) {
-    for (let tx = 0; tx < 2; tx++) {
-      ctx.fillStyle = shade(base, (rand() - 0.5) * 0.04);
-      ctx.fillRect(tx * HALF, ty * HALF, HALF, HALF);
+/** 600각 포세린: 3×3장(1.8m)마다 원판의 다른 자리·다른 방향을 잘라 붙여 결이 반복돼 보이지 않게. 줄눈은 실제 2mm */
+const PORCELAIN_N = 3;
+const PORCELAIN_TILE: [number, number] = [0.6 * PORCELAIN_N, 0.6 * PORCELAIN_N];
+const JOINT_MM = 2;
+
+function porcelainLayers(seed: number, size: number) {
+  const a = fbm(size, 2, 5, seed);
+  const b = fbm(size, 4, 4, seed + 11);
+  const cloud = fbm(size, 3, 3, seed + 23);
+  const rand = rng(seed + 5);
+  const cuts = Array.from({ length: PORCELAIN_N ** 2 }, () => ({
+    ox: Math.floor(rand() * size),
+    oy: Math.floor(rand() * size),
+    fx: rand() > 0.5 ? 1 : -1,
+    fy: rand() > 0.5 ? 1 : -1,
+    swap: rand() > 0.5,
+    tone: rand() - 0.5,
+    gloss: rand() - 0.5,
+  }));
+  const mask = size - 1;
+  const mm = PORCELAIN_TILE[0] * (1000 / size);
+  /** 줄눈이 덮은 비율 (0~1). 한 픽셀보다 가는 줄도 제 굵기만큼만 어두워지게 */
+  const joint = new Float32Array(size * size);
+  const gap = new Float32Array(size * size);
+  const vein = new Float32Array(size * size);
+  const stone = new Float32Array(size * size);
+  const tile = new Uint8Array(size * size);
+  // 픽셀이 놓인 칸 번호와 가까운 줄눈까지의 거리(mm). 가로·세로가 같음
+  const cell = Uint8Array.from({ length: size }, (_, x) => ((x + 0.5) * PORCELAIN_N) / size);
+  const near = Float32Array.from({ length: size }, (_, x) => {
+    const f = (((x + 0.5) * PORCELAIN_N) / size) % 1;
+    return Math.min(f, 1 - f) * 600;
+  });
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      const n = cell[y] * PORCELAIN_N + cell[x];
+      const c = cuts[n];
+      const [px, py] = c.swap ? [y, x] : [x, y];
+      const j = ((py * c.fy + c.oy) & mask) * size + ((px * c.fx + c.ox) & mask);
+      const d = Math.min(near[x], near[y]);
+      gap[i] = d;
+      joint[i] = clamp01((JOINT_MM / 2 + mm / 2 - d) / mm);
+      const patch = ramp(0.42, 0.66, cloud[j]);
+      vein[i] = Math.exp(-Math.abs(a[j] - 0.5) / 0.007) * (0.25 + 0.75 * patch) + 0.4 * Math.exp(-Math.abs(b[j] - 0.52) / 0.009) * (1 - patch);
+      stone[i] = cloud[j] * 0.6 + b[j] * 0.4;
+      tile[i] = n;
     }
   }
-  // 은은한 구름 무늬
-  for (let i = 0; i < 380; i++) {
-    const r = 6 + rand() * 30;
-    const x = rand() * w;
-    const y = rand() * h;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    const c = rand() > 0.5 ? '255,255,255' : '120,124,130';
-    g.addColorStop(0, `rgba(${c},0.07)`);
-    g.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  speckle(ctx, w, h, rand, 14000, ['#ffffff', shade(base, -0.25)], [0.04, 0.12]);
-  drawJoints(ctx, w, h, joint, 2);
+  return { joint, gap, vein, stone, tile, cuts, fine: fbm(size, (90 * size) / SIZE, 2, seed + 3) };
 }
+type Porcelain = ReturnType<typeof porcelainLayers>;
+
+function drawPorcelain(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number, { joint, gap, vein, stone, tile, cuts, fine }: Porcelain) {
+  paintRgb(ctx, w, h, (c, i) => {
+    const face = 0.9 + cuts[tile[i]].tone * 0.035 + (stone[i] - 0.5) * 0.16 + (fine[i] - 0.5) * 0.05 - vein[i] * 0.07;
+    // 줄눈 옆 모서리는 살짝 굴려 그늘짐
+    const v = (face * (0.96 + 0.04 * ramp(1, 5, gap[i]))) * (1 - joint[i]) + 0.56 * joint[i];
+    c[0] = Math.min(1, v);
+    c[1] = Math.min(1, v * (1 - vein[i] * 0.012));
+    c[2] = Math.min(1, v * (1 - vein[i] * 0.015));
+  });
+  speckle(ctx, w, h, rng(seed + 1), (5000 * w * w) / (SIZE * SIZE), ['#ffffff', '#8d8a84'], [0.04, 0.12]);
+}
+
+const porcelainRelief = (key: string, size: number, { joint, gap, vein, stone, tile, cuts, fine }: Porcelain): ReliefCanvases =>
+  maps(
+    key,
+    field((i) => ramp(0, 3.5, gap[i]) * 0.7 + stone[i] * 0.12 + fine[i] * 0.03 - joint[i] * 0.2, size),
+    field((i) => {
+      const face = Math.min(0.5, Math.max(0.35, 0.42 + cuts[tile[i]].gloss * 0.05 + (stone[i] - 0.5) * 0.18 + (fine[i] - 0.5) * 0.06 - vein[i] * 0.03));
+      return face + (0.92 - face) * clamp01(joint[i] * 1.8);
+    }, size),
+    1.5,
+    1.5,
+    size,
+  );
 
 /** 600각 줄눈: 어두운 홈 + 양옆 밝은 모서리 (half = 줄눈 폭의 절반 px) */
 function drawJoints(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, half: number) {
@@ -382,18 +447,6 @@ function drawJoints(ctx: CanvasRenderingContext2D, w: number, h: number, color: 
   ctx.fillStyle = color;
   ctx.fillRect(w - half, 0, half, h);
   ctx.fillRect(0, h - half, w, half);
-}
-
-/** 타일 노멀·거칠기: 줄눈은 낮고 거칠게, 타일 면은 은은한 반광 */
-function porcelainRelief(key: string, seed: number, roughness: number): ReliefCanvases {
-  const wave = fbm(SIZE, 4, 3, seed + 3);
-  const face = field((_, x, y) => clamp01((jointGap(x, y) - 1) / 2.5));
-  return maps(
-    key,
-    field((i) => face[i] * 0.9 + wave[i] * 0.1),
-    field((i) => (face[i] > 0.5 ? roughness + (wave[i] - 0.5) * 0.16 : 0.92)),
-    1.6,
-  );
 }
 
 /** 테라조 스톤 칩: 크기가 다른 다각형 조각 (서로 겹치지 않게 뿌림) */
@@ -496,27 +549,45 @@ function trowelField(seed: number, count: number, width: [number, number], alpha
   });
 }
 
-/** 마이크로시멘트: 이음새 없이 얇게 펴 바른 흙손 자국과 얼룩 */
-const microcement = (seed: number) => ({
-  strokes: trowelField(seed, 260, [10, 52], 0.085),
-  cloud: fbm(SIZE, 3, 5, seed + 1),
-  fine: fbm(SIZE, 70, 2, seed + 2),
-});
+/** 마이크로시멘트: 이음새 없이 얇게 펴 바른 흙손 자국과 얼룩, 표면에 비치는 잔 골재 */
+const microcement = (seed: number, size: number) => {
+  const k = size / SIZE;
+  return {
+    strokes: trowelField(seed, 260, [10, 52], 0.085, size),
+    cloud: fbm(size, 3, 5, seed + 1),
+    fine: fbm(size, 70 * k, 2, seed + 2),
+    /** 0.5 = 바탕, 밝고 어두운 모래알 (2~5mm) */
+    grit: fieldOf(size, size, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      const rand = rng(seed + 3);
+      for (let i = 0; i < 5200; i++) {
+        const r = (0.3 + rand() ** 3 * 0.75) * k;
+        ctx.globalAlpha = 0.25 + rand() * 0.6;
+        ctx.fillStyle = rand() > 0.45 ? '#000000' : '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(rand() * w, rand() * h, r * 1.2, r * 0.9, rand() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }),
+  };
+};
+type Microcement = ReturnType<typeof microcement>;
 
-function drawMicrocement(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
-  const { strokes, cloud, fine } = microcement(seed);
-  paintTone(ctx, w, h, '#f4f3f1', (i) => 0.86 + (strokes[i] - 0.5) * 0.24 + (cloud[i] - 0.5) * 0.24 + (fine[i] - 0.5) * 0.06);
+function drawMicrocement(ctx: CanvasRenderingContext2D, w: number, h: number, { strokes, cloud, fine, grit }: Microcement) {
+  paintTone(ctx, w, h, '#f4f3f1', (i) => 0.86 + (strokes[i] - 0.5) * 0.22 + (cloud[i] - 0.5) * 0.24 + (fine[i] - 0.5) * 0.05 + (grit[i] - 0.5) * 0.3);
 }
 
-function microcementRelief(key: string, seed: number): ReliefCanvases {
-  const { strokes, cloud, fine } = microcement(seed);
-  return maps(
+const microcementRelief = (key: string, size: number, { strokes, cloud, fine, grit }: Microcement): ReliefCanvases =>
+  maps(
     key,
-    field((i) => strokes[i] * 0.55 + cloud[i] * 0.4 + fine[i] * 0.05),
-    field((i) => 0.56 + (cloud[i] - 0.5) * 0.3 - (strokes[i] - 0.5) * 0.3),
-    3,
+    field((i) => strokes[i] * 0.55 + cloud[i] * 0.4 + fine[i] * 0.05, size),
+    field((i) => Math.min(0.55, Math.max(0.4, 0.475 + (cloud[i] - 0.5) * 0.22 - (strokes[i] - 0.5) * 0.24 + Math.abs(grit[i] - 0.5) * 0.1)), size),
+    (3 * size) / SIZE,
+    (3 * size) / SIZE,
+    size,
   );
-}
 
 /** 비앙코 대리석: 원판에서 잘라 낸 것처럼 타일마다 위치·방향이 다른 회색 베인 */
 function marbleVeins(seed: number) {
@@ -892,35 +963,44 @@ function subwayRelief(key: string, seed: number): ReliefCanvases {
 
 /** 난수 씨앗(seed)은 마감재 ID 에서 정해 새로고침해도 같은 무늬가 나옴 */
 const FINISHES: Record<FloorPattern | WallPattern, (seed: number, size: number) => Finish> = {
-  planks: (seed, size) => ({
-    tile: PLANK_TILE,
+  planks: (seed, size, once = share(() => woodFigure(seed, size, OAK_TILE, oakLayout(seed, size), boardGrain(1.2, 0.15)))) => ({
+    tile: OAK_TILE,
     bump: 1,
     view: 1,
-    draw: (ctx) => drawBoards(ctx, plankLayout(seed, 6, size), '#8f7a63', seed, size),
-    // 결 방향(가로)은 텍스처가 2배로 늘어나 있으므로 폭과 기울기도 절반
-    relief: (key) => boardRelief(key, plankLayout(seed, 6, size), seed, size, 0.56, 0.5, 2.2),
+    draw: (ctx, w, h) => drawWood(ctx, w, h, seed, once.get(), OAK, 0.43, 0.13, [-1.2, 3]),
+    // 가로 1px 이 세로보다 길어 기울기도 그만큼 줄임
+    relief: (key) => plankRelief(key, seed, size, once.take(), 1.5, 2.6),
   }),
-  herringbone: (seed, size) => ({
+  herringbone: (seed, size, once = share(() => woodFigure(seed, size, [HERRING_TILE, HERRING_TILE], herringLayout(seed, size), boardGrain(0.45, 0.09)))) => ({
     tile: [HERRING_TILE, HERRING_TILE],
     turn: Math.PI / 4,
     bump: 1,
     view: 0.9,
-    draw: (ctx) => drawBoards(ctx, herringLayout(seed, size), '#87705a', seed, size, true),
-    relief: (key) => boardRelief(key, herringLayout(seed, size), seed, size, 0.52, 1, 2),
+    draw: (ctx, w, h) => drawWood(ctx, w, h, seed, once.get(), OAK, 0.5, 0.17, [-1, 2.4]),
+    relief: (key) => plankRelief(key, seed, size, once.take(), 2, 2),
   }),
-  widePlank: (seed, size) => ({
-    tile: PLANK_TILE,
+  widePlank: (seed, size, once = share(() => woodFigure(seed, size, WIDE_TILE, wideLayout(seed, size), wideGrain))) => ({
+    tile: WIDE_TILE,
     bump: 1,
     view: 1.3,
-    draw: (ctx, w, h) => drawWide(ctx, w, h, seed),
-    relief: (key) => wideRelief(key, seed, size),
+    draw: (ctx, w, h) => drawWood(ctx, w, h, seed, once.get(), WALNUT, 0.72, 0.22, [0, 4.1]),
+    relief: (key) => wideRelief(key, size, once.take()),
   }),
-  porcelain: (seed) => ({
-    tile: TILE_600,
+  porcelain: (seed, size, once = share(() => porcelainLayers(seed, size))) => ({
+    tile: PORCELAIN_TILE,
     bump: 1,
     view: 1.5,
-    draw: (ctx, w, h) => drawPorcelain(ctx, w, h, seed),
-    relief: (key) => porcelainRelief(key, seed, 0.38),
+    contrast: 1.3,
+    draw: (ctx, w, h) => drawPorcelain(ctx, w, h, seed, once.get()),
+    relief: (key) => porcelainRelief(key, size, once.take()),
+  }),
+  vinyl: (seed, size, once = share(() => vinylLayers(seed, size))) => ({
+    tile: [1.8, 1.8],
+    bump: 0.5,
+    view: 0.9,
+    contrast: 1.3,
+    draw: (ctx, w, h) => drawVinyl(ctx, w, h, once.get()),
+    relief: (key) => vinylRelief(key, size, once.take()),
   }),
   terrazzo: (seed) => ({
     tile: TILE_600,
@@ -929,13 +1009,13 @@ const FINISHES: Record<FloorPattern | WallPattern, (seed: number, size: number) 
     draw: (ctx, w, h) => drawTerrazzo(ctx, w, h, seed),
     relief: (key) => terrazzoRelief(key, seed),
   }),
-  microcement: (seed) => ({
+  microcement: (seed, size, once = share(() => microcement(seed, size))) => ({
     tile: [2, 2],
     bump: 0.5,
     view: 1.7,
     contrast: 1.2,
-    draw: (ctx, w, h) => drawMicrocement(ctx, w, h, seed),
-    relief: (key) => microcementRelief(key, seed),
+    draw: (ctx, w, h) => drawMicrocement(ctx, w, h, once.get()),
+    relief: (key) => microcementRelief(key, size, once.take()),
   }),
   marble: (seed) => ({
     tile: TILE_600,
@@ -1109,7 +1189,7 @@ const specs = new Map<string, FinishSpec>();
 
 /** 가까이에서 결까지 보여 고화질에서 1024px 로 그리는 마감 */
 const FINE = new Set<string>([
-  ...(['planks', 'herringbone', 'widePlank'] satisfies FloorPattern[]),
+  ...(['planks', 'herringbone', 'widePlank', 'porcelain', 'vinyl', 'microcement'] satisfies FloorPattern[]),
   ...(['silk', 'plaster', 'limewash', 'tambour', 'wainscot', 'cement'] satisfies WallPattern[]),
 ]);
 

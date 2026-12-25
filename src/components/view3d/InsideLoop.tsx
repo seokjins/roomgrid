@@ -25,6 +25,8 @@ const SETTLE = 160;
 const LIVE = 500;
 /** 시각만 바뀌었을 때 (슬라이더) */
 const LIT = 120;
+/** 프레임 사이가 이보다 벌어지면 화면이 멈췄던 것으로 봄 (ms) */
+const STALL = 100;
 /** 재생 중 카메라가 이만큼 멈춰 있으면 미리 그리기를 시작 (ms) */
 const CALM = 140;
 /** 고화질로 멈췄을 때의 해상도 배율과 최대 픽셀 수 (그래픽 메모리 보호) */
@@ -78,7 +80,7 @@ export function InsideLoop({ high }: { high: boolean }) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const layout = useLayoutSource();
-  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, beat: 17, gaps: [] as number[], fast: 0, width: 0, height: 0 });
+  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, width: 0, height: 0 });
   const blend = useRef<DayBlend | null>(null);
 
   // 배치·시간·화질·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
@@ -122,6 +124,12 @@ export function InsideLoop({ high }: { high: boolean }) {
     // 사진을 찍는 동안에는 CaptureBridge 가 그림
     if (shot !== null) return stopBlend();
     const now = performance.now();
+    // 마감재 텍스처를 새로 만드느라 화면이 잠깐 멈췄으면, 그사이 다시 그릴 시간이 다 지나가 버리지 않게 지금부터 셈
+    if (now - s.seen > STALL) {
+      if (s.live > s.seen) s.live = now + LIVE;
+      if (s.lit > s.seen) s.lit = now + LIT;
+    }
+    s.seen = now;
     const canvas = gl.domElement;
     const playing = layout.getState === useLayoutStore.getState && useDayClock.getState().playing;
     camera.updateMatrixWorld();

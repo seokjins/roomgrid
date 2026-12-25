@@ -169,7 +169,7 @@ function bakeRoom(pmrem: PMREMGenerator, { room, openings, interior, light, cove
 }
 
 /** 바닥이 되돌리는 빛의 색 (여러 번 오간 빛이라 바닥 색보다 옅음) */
-const groundColor = (interior: InteriorSettings) => new Color(floorShownColor(interior)).lerp(new Color('#ffffff'), 0.62);
+const groundColor = (interior: InteriorSettings) => new Color(floorShownColor(interior)).lerp(new Color('#ffffff'), 0.5);
 
 /** 구워 둔 겹을 정해진 비율로 더해 한 장으로 만듦. 겹 0·1 은 색을 곱하고, 겹 2 는 채널마다 다른 색을 입힘 */
 class Mixer {

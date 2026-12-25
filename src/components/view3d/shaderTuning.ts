@@ -74,7 +74,8 @@ ShaderChunk.lights_physical_pars_fragment = ShaderChunk.lights_physical_pars_fra
   vec3 glint = vec3( 0.0 );
   float lying = smoothstep( 0.55, 0.92, dot( normal, viewMatrix[ 1 ].xyz ) );
   if ( roughness < 0.85 && lying > 0.0 ) glint = lying * $1;
-  reflectedLight.directSpecular += lightColor * fresnel * glint;
+  // three 는 면광원에서 반사 세기(specularIntensity)를 빠뜨리므로 여기서 곱함
+  reflectedLight.directSpecular += lightColor * fresnel * glint * material.specularF90;
   reflectedLight.directDiffuse += lightColor * material.diffuseColor * spread;`,
 );
 

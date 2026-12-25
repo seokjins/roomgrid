@@ -80,7 +80,8 @@ function toSurface(m: MeshStandardMaterial): Surface {
     roughnessMap: m.roughnessMap,
     emissiveMap: lit ? m.emissiveMap : null,
     normalScale: m.normalScale.x,
-    specular: physical ? p.specularIntensity : 1,
+    // 얇은 코팅막(포세린 바닥)은 그만큼 센 표면 반사로 셈
+    specular: physical ? p.specularIntensity + p.clearcoat : 1,
     sheen: physical ? p.sheen : 0,
     sheenColor: physical ? p.sheenColor : new Color(0, 0, 0),
     sheenRoughness: physical ? Math.max(0.3, p.sheenRoughness) : 1,

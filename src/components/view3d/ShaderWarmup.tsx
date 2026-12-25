@@ -5,6 +5,7 @@ import { loadRenderStudio } from '../render/load';
 import { loadPostEffects } from './PostStage';
 import { lacquerMaps } from './materials';
 import { compileForEffects, whenReady } from './warm';
+import { floorMaterial } from './RoomShell';
 import { sampleLouver } from './WallRelief';
 import { plainCloth, sheerMaterial } from './WindowTreatment3D';
 
@@ -51,6 +52,8 @@ const IDLE_DELAY = 1500;
  * 첫 화면이 뜬 뒤 여유 있을 때, 나중에 처음 쓸 셰이더를 뒤에서 준비해 둔다.
  *  - 커튼·롤스크린의 반투명 천: 창문 스타일을 바꾸는 순간 끊기지 않게
  *  - 템바보드 루버: 벽 마감을 바꾸는 순간 끊기지 않게
+ *  - 바닥 재질 두 가지(코팅막 있는 포세린·대리석, 없는 나머지): 바닥재를 바꾸는 순간 끊기지 않게.
+ *    쓰지 않는 쪽의 셰이더가 버려지지 않도록 견본을 계속 갖고 있음
  *  - 고화질이면 후처리 묶음과 후처리용 셰이더: 실내뷰에 처음 들어갈 때 바로 켜지게
  *  - 실사 렌더 창 파일: 새 버전이 배포되면 열어 둔 화면에서는 예전 파일을 더 받을 수 없으므로 미리
  */
@@ -61,6 +64,7 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
 
   useEffect(() => {
     let louver: ReturnType<typeof sampleLouver> | null = null;
+    let floors: Mesh<BufferGeometry, ReturnType<typeof floorMaterial>>[] = [];
     let sheer: Mesh<BufferGeometry, ReturnType<typeof sheerMaterial>> | null = null;
     const timer = window.setTimeout(() => {
       // 재질을 해제하면 셰이더도 버려지므로 화면이 닫힐 때까지 갖고 있음
@@ -68,12 +72,18 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
       gl.compile(sheer, camera, scene);
       louver = sampleLouver(new MeshStandardMaterial({ ...lacquerMaps(), roughness: 1 }));
       gl.compile(louver, camera, scene);
+      floors = (['planks', 'porcelain'] as const).map((p) => new Mesh(new PlaneGeometry(0.01, 0.01), floorMaterial(p, { ...lacquerMaps(), roughness: 1 })));
+      for (const f of floors) {
+        f.receiveShadow = true;
+        gl.compile(f, camera, scene);
+      }
       loadRenderStudio().catch(() => {
         /* 버튼을 누를 때 다시 시도 */
       });
       if (!effects) return;
       compileForEffects(gl, sheer, camera, scene);
       compileForEffects(gl, louver, camera, scene);
+      floors.forEach((f) => compileForEffects(gl, f, camera, scene));
       compileForEffects(gl, scene, camera);
       loadPostEffects().catch(() => {
         /* 실내뷰에 들어갈 때 다시 시도 */
@@ -83,6 +93,10 @@ export function IdleWarmup({ effects }: { effects: boolean }) {
       window.clearTimeout(timer);
       (louver?.material as MeshStandardMaterial | undefined)?.dispose();
       louver?.dispose();
+      for (const f of floors) {
+        f.geometry.dispose();
+        f.material.dispose();
+      }
       sheer?.geometry.dispose();
       sheer?.material.emissiveMap?.dispose();
       sheer?.material.dispose();

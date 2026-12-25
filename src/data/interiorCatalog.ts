@@ -1,4 +1,4 @@
-import { LOUVER_COLORS, WALL_COLORS, normalizeColor, type ColorPreset } from '../lib/colors';
+import { FLOOR_COLORS, LOUVER_COLORS, WALL_COLORS, colorLabel, normalizeColor, type ColorPreset } from '../lib/colors';
 import type { AccentWall, CeilingLightType, InteriorSettings, LightPower, Wall, WindowTreatment } from '../types/layout';
 
 /**
@@ -24,7 +24,7 @@ interface PresetBase {
   keywords: string[];
 }
 
-export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'terrazzo' | 'microcement' | 'marble' | 'carpet';
+export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'vinyl' | 'terrazzo' | 'microcement' | 'marble' | 'carpet';
 export type WallPattern = 'silk' | 'plaster' | 'limewash' | 'tambour' | 'wainscot' | 'cement' | 'brick' | 'concrete' | 'subway' | 'linen';
 
 export interface FloorPreset extends PresetBase {
@@ -50,17 +50,17 @@ export interface LightPreset extends PresetBase {
 export type FinishPreset = FloorPreset | WallPreset;
 export type InteriorPreset = FinishPreset | LightPreset;
 
-/** 바닥 8종. floor-oak · floor-walnut · floor-tile · floor-rug 는 이전 저장본과 같은 ID */
+/** 바닥 9종. 앞의 MAIN_FLOORS 개는 늘 보이고 나머지는 '더 보기'로 펼침. floor-oak · floor-walnut · floor-tile · floor-rug 는 이전 저장본과 같은 ID */
+export const MAIN_FLOORS = 5;
 export const FLOOR_PRESETS: FloorPreset[] = [
   {
     id: 'floor-oak',
     category: 'floor',
-    name: '내추럴 오크 강마루',
-    short: '오크 강마루',
-    description: '밝고 따뜻한 판재와 미세 나뭇결',
+    name: '광폭 강마루',
+    description: '폭 15cm × 길이 120cm 판재를 1/3씩 어긋나게 깐 마루',
     pattern: 'planks',
     base: '#C9A57A',
-    keywords: ['오크', '마루', '강마루', '우드', '원목', '나무', '내추럴', '밝은', 'oak', 'wood'],
+    keywords: ['오크', '마루', '강마루', '광폭', '우드', '원목', '나무', '내추럴', '밝은', 'oak', 'wood'],
   },
   {
     id: 'floor-herringbone',
@@ -73,6 +73,35 @@ export const FLOOR_PRESETS: FloorPreset[] = [
     keywords: ['헤링본', '마루', '우드', '원목', '나무', 'V자', '클래식', 'herringbone', 'wood'],
   },
   {
+    id: 'floor-tile',
+    category: 'floor',
+    name: '600각 포세린 타일',
+    short: '600각 포세린',
+    description: '60×60cm 석재 타일, 장마다 다른 스톤 결과 2mm 줄눈',
+    pattern: 'porcelain',
+    base: '#D4D5D6',
+    keywords: ['타일', '포세린', '600각', '그레이', '회색', '모던', '스톤', '시원', 'tile', 'gray', 'grey'],
+  },
+  {
+    id: 'floor-vinyl',
+    category: 'floor',
+    name: '매트 장판',
+    description: '이음새 없는 부드러운 우드 시트, 광택 없는 엠보싱',
+    pattern: 'vinyl',
+    base: '#D8C3A2',
+    keywords: ['장판', '매트', '시트', '비닐', '원룸', '우드', '베이지', '무광', '부드러운', 'vinyl', 'sheet'],
+  },
+  {
+    id: 'floor-microcement',
+    category: 'floor',
+    name: '마이크로시멘트',
+    short: '시멘트',
+    description: '이음새 없는 미장 바닥, 잔 골재와 은은한 반광택',
+    pattern: 'microcement',
+    base: '#B4B1AB',
+    keywords: ['마이크로시멘트', '콘크리트', '노출', '시멘트', '그레이', '회색', '모던', '미니멀', 'concrete', 'cement'],
+  },
+  {
     id: 'floor-walnut',
     category: 'floor',
     name: '와이드 우드 플랭크',
@@ -83,16 +112,6 @@ export const FLOOR_PRESETS: FloorPreset[] = [
     keywords: ['와이드', '플랭크', '월넛', '마루', '우드', '원목', '나무', '다크', '어두운', '고급', 'walnut', 'wood', 'plank'],
   },
   {
-    id: 'floor-tile',
-    category: 'floor',
-    name: '600각 포세린 타일',
-    short: '600각 포세린',
-    description: '매트한 스톤 질감과 격자 줄눈',
-    pattern: 'porcelain',
-    base: '#D4D5D6',
-    keywords: ['타일', '포세린', '600각', '그레이', '회색', '모던', '스톤', '시원', 'tile', 'gray', 'grey'],
-  },
-  {
     id: 'floor-terrazzo',
     category: 'floor',
     name: '테라조 타일',
@@ -101,16 +120,6 @@ export const FLOOR_PRESETS: FloorPreset[] = [
     pattern: 'terrazzo',
     base: '#E1DDD6',
     keywords: ['테라조', '타일', '스톤', '칩', '포인트', '화이트', 'terrazzo', 'tile'],
-  },
-  {
-    id: 'floor-microcement',
-    category: 'floor',
-    name: '마이크로시멘트',
-    short: '시멘트',
-    description: '이음새 없이 흙손 자국이 남은 콘크리트',
-    pattern: 'microcement',
-    base: '#B4B1AB',
-    keywords: ['마이크로시멘트', '콘크리트', '노출', '시멘트', '그레이', '회색', '모던', '미니멀', 'concrete', 'cement'],
   },
   {
     id: 'floor-marble',
@@ -326,6 +335,27 @@ export const getFloor = (id: string) => FLOOR_PRESETS.find((p) => p.id === id) ?
 export const getWall = (id: string) => WALL_PRESETS.find((p) => p.id === id) ?? WALL_PRESETS[0];
 /** 이 벽 마감에 어울리는 추천 색 */
 export const wallColors = (id: string): readonly ColorPreset[] => (getWall(id).pattern === 'tambour' ? LOUVER_COLORS : WALL_COLORS);
+/** 이 바닥재에 어울리는 추천 색 */
+const FLOOR_TONES: Record<FloorPattern, keyof typeof FLOOR_COLORS> = {
+  planks: 'wood',
+  herringbone: 'wood',
+  widePlank: 'wood',
+  vinyl: 'vinyl',
+  porcelain: 'stone',
+  terrazzo: 'stone',
+  marble: 'stone',
+  microcement: 'cement',
+  carpet: 'fabric',
+};
+export const floorColors = (id: string): readonly ColorPreset[] => FLOOR_COLORS[FLOOR_TONES[getFloor(id).pattern]];
+/** 바닥 색 이름. 다른 바닥재의 추천 색을 쓰는 예전 저장본도 이름으로 */
+export const floorColorLabel = (s: Pick<InteriorSettings, 'floorId' | 'floorColor'>) =>
+  colorLabel(s.floorColor, [...floorColors(s.floorId), ...Object.values(FLOOR_COLORS).flat()]);
+/** 바닥재를 바꿀 때 이어서 쓸 색: 추천 톤은 새 바닥재에도 있을 때만, 직접 고른 색은 그대로 */
+export const keepFloorColor = (s: Pick<InteriorSettings, 'floorId' | 'floorColor'>, next: string) => {
+  const has = (id: string) => floorColors(id).some((c) => c.value === s.floorColor);
+  return has(s.floorId) && !has(next) ? undefined : s.floorColor;
+};
 export const getLight = (id: string) =>
   LIGHT_PRESETS.find((p) => p.id === id) ?? LIGHT_PRESETS.find((p) => p.id === DEFAULT_INTERIOR.lightId)!;
 
@@ -333,6 +363,51 @@ export const getLight = (id: string) =>
 export const floorShownColor = (s: InteriorSettings) => s.floorColor ?? getFloor(s.floorId).base;
 export const wallShownColor = (s: Pick<InteriorSettings, 'wallId' | 'wallColor'>) => s.wallColor ?? getWall(s.wallId).base;
 export const accentShownColor = (a: AccentWall) => a.color ?? getWall(a.wallId).base;
+
+/** 한 번에 벽·바닥·간접등을 함께 바꾸는 추천 조합. accent 가 있으면 침대 머리 벽(없으면 정면)에 적용 */
+export interface MoodPreset {
+  id: string;
+  name: string;
+  description: string;
+  look: Pick<InteriorSettings, 'floorId' | 'floorColor' | 'wallId' | 'wallColor' | 'coveOn'>;
+  accent?: Omit<AccentWall, 'wall'>;
+}
+
+export const MOOD_PRESETS: MoodPreset[] = [
+  {
+    id: 'white-wood',
+    name: '화이트 & 우드',
+    description: '웜화이트 실크 벽지와 내추럴 오크 광폭 강마루',
+    look: { wallId: 'wall-white', wallColor: '#F5F1E9', floorId: 'floor-oak', floorColor: '#C8A27A', coveOn: true },
+  },
+  {
+    id: 'hotel',
+    name: '호텔식 포세린',
+    description: '그레이지 회벽, 웜베이지 600각 타일, 커튼박스 간접등',
+    look: { wallId: 'wall-stucco', wallColor: '#DDD5C9', floorId: 'floor-tile', floorColor: '#D8CFC2', coveOn: true },
+  },
+  {
+    id: 'midcentury',
+    name: '미드센추리 우드',
+    description: '침대 벽 템바보드, 화이트 벽지, 헤링본 마루',
+    look: { wallId: 'wall-white', wallColor: '#F7F7F5', floorId: 'floor-herringbone', floorColor: '#B38252', coveOn: true },
+    accent: { wallId: 'wall-tambour', color: '#A9774A' },
+  },
+  {
+    id: 'studio',
+    name: '모던 스튜디오',
+    description: '라이트그레이 라임워시와 마이크로시멘트 바닥',
+    look: { wallId: 'wall-limewash', wallColor: '#E2E5E9', floorId: 'floor-microcement', floorColor: '#B4B1AB', coveOn: false },
+  },
+];
+
+export const moodPatch = (m: MoodPreset, wall: Wall): Partial<InteriorSettings> => ({ ...m.look, accentWall: m.accent ? { wall, ...m.accent } : null });
+
+/** 지금 방이 이 조합 그대로인지 (포인트 벽의 자리는 달라도 됨) */
+export function isMood(s: InteriorSettings, m: MoodPreset): boolean {
+  const same = (Object.keys(m.look) as (keyof MoodPreset['look'])[]).every((k) => s[k] === m.look[k]);
+  return same && s.accentWall?.wallId === m.accent?.wallId && s.accentWall?.color === m.accent?.color;
+}
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 

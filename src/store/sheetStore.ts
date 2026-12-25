@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { accentShownColor, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallColors, wallShownColor } from '../data/interiorCatalog';
+import { accentShownColor, floorColorLabel, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallColors, wallShownColor } from '../data/interiorCatalog';
 import { getCoaching } from '../lib/coaching';
-import { FLOOR_COLORS, colorLabel } from '../lib/colors';
+import { colorLabel } from '../lib/colors';
 import { getConflicts } from '../lib/diagnostics';
 import { WALL_PLAN_LABEL, treatmentOf } from '../lib/openings';
 import { PASSAGE_LEVEL_LABEL, minPassage } from '../lib/passage';
@@ -45,7 +45,7 @@ function buildInfo(): SheetInfo {
   return {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
     finishes: [
-      { text: `바닥 ${getFloor(interior.floorId).name} (${colorLabel(interior.floorColor, FLOOR_COLORS)})`, color: floorShownColor(interior) },
+      { text: `바닥 ${getFloor(interior.floorId).name} (${floorColorLabel(interior)})`, color: floorShownColor(interior) },
       { text: `벽 ${getWall(interior.wallId).name} (${colorLabel(interior.wallColor, wallColors(interior.wallId))})`, color: wallShownColor(interior) },
       ...(accent
         ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, wallColors(accent.wallId))})`, color: accentShownColor(accent) }]

@@ -110,7 +110,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
 
   if (!inside) {
     return {
-      hemi: { sky: sun.sky, ground: sun.ground, intensity: sun.hemiIntensity },
+      hemi: { sky: sun.sky, ground: mixColor(sun.ground, mixColor(floor, '#ffffff', 0.4), 0.45 * (1 - night)), intensity: sun.hemiIntensity },
       ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity },
       environment,
       spot,
@@ -130,7 +130,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   const patch = sunPatch(sun, room, openings);
   const day = clamp(sun.windowIntensity / 5, 0, 1);
   const lit = level * mix(0.7, 1, night);
-  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.66), sun.sunColor, 0.2 * day);
+  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.5), sun.sunColor, 0.2 * day);
   const wallGlow = mixColor(wall, sun.sunColor, 0.3);
   const lampGlow = mixColor(mixColor(floor, '#ffffff', 0.45), light, 0.6);
   // 직사광이 없을 때: 창 앞 바닥에 고인 하늘빛

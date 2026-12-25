@@ -6,15 +6,17 @@ import {
   Color,
   DoubleSide,
   Float32BufferAttribute,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Vector2,
   type Mesh,
+  type MeshPhysicalMaterialParameters,
   MeshBasicMaterial,
 } from 'three';
-import { accentShownColor, floorShownColor, getFloor, getWall, wallShownColor, type FinishPreset, type WallPattern } from '../../data/interiorCatalog';
+import { accentShownColor, floorShownColor, getFloor, getWall, wallShownColor, type FinishPreset, type FloorPattern, type WallPattern } from '../../data/interiorCatalog';
 import { COVE_RISE, coveWalls } from '../../lib/ceiling';
-import { mixColor } from '../../lib/colors';
-import { finishSpec, type FinishSpec } from '../../lib/finishes';
+import { mixColor, skirtingColor } from '../../lib/colors';
+import { FLOOR_GLOSS, finishSpec, type FinishSpec } from '../../lib/finishes';
 import { BASEBOARD, CASING, wallLift } from '../../lib/wallRelief';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
@@ -64,6 +66,15 @@ function Panel({ u0, u1, v0, v1, finish }: Hole & { finish: FinishUse }) {
 }
 
 /**
+ * 바닥 재질. 장면 전체의 환경맵을 쓰는 재질에는 three 가 envMapIntensity 를 적용하지 않으므로,
+ * 재질마다 다른 반사 세기는 표면 반사율(specularIntensity)로 맞춤. 햇빛·창빛 하이라이트에도 똑같이 걸림
+ */
+export function floorMaterial(pattern: FloorPattern, look: MeshPhysicalMaterialParameters) {
+  const { shine, coat, coatRoughness } = FLOOR_GLOSS[pattern];
+  return new MeshPhysicalMaterial({ ...look, specularIntensity: shine, clearcoat: coat, clearcoatRoughness: coatRoughness });
+}
+
+/**
  * 벽·바닥 마감 재질 (마감재가 바뀌거나 언마운트되면 텍스처와 함께 해제).
  * 색만 바뀌면 텍스처·재질은 그대로 두고 곱하는 색만 바꿔, 색을 끌어 고르는 동안에도 끊기지 않는다.
  * JSX 로 넣은 텍스처는 R3F 가 모두 색(sRGB)으로 바꿔 노멀·거칠기 값이 틀어지므로 재질을 직접 만든다.
@@ -74,8 +85,10 @@ function useFinish(preset: FinishPreset, color: string): FinishUse {
   const spec = finishSpec(preset, high && entered);
   const { material, louver, maps } = useMemo(() => {
     const maps = createPbrMaps(spec, 1 / spec.tileW, 1 / spec.tileH, spec.turn);
-    const make = () => new MeshStandardMaterial({ ...maps, normalScale: new Vector2(spec.bump, spec.bump), roughness: 1 });
-    return { maps, material: make(), louver: preset.pattern === 'tambour' ? asLouver(make()) : null };
+    const look = { ...maps, normalScale: new Vector2(spec.bump, spec.bump), roughness: 1 };
+    const make = () => new MeshStandardMaterial(look);
+    const material = preset.category === 'floor' ? floorMaterial(preset.pattern, look) : make();
+    return { maps, material, louver: preset.pattern === 'tambour' ? asLouver(make()) : null };
   }, [spec, preset]);
   useEffect(
     () => () => {
@@ -566,13 +579,13 @@ const BASE_PROFILE = ((): [number, number][] => {
   ];
 })();
 
-function Baseboard({ from, to }: { from: number; to: number }) {
+function Baseboard({ from, to, material }: { from: number; to: number; material: MeshStandardMaterial }) {
   const geometry = useGeometry(() => strip(M(from), M(to), BASE_PROFILE), [from, to]);
-  return <mesh geometry={geometry} material={paintMat(TRIM, 0.45)} receiveShadow />;
+  return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
 /** 문·통창 구간에서 정확히 끊기는 걸레받이 */
-function Baseboards({ length, gaps }: { length: number; gaps: [number, number][] }) {
+function Baseboards({ length, gaps, material }: { length: number; gaps: [number, number][]; material: MeshStandardMaterial }) {
   const segs: [number, number][] = [];
   let cursor = 0;
   for (const [s, e] of [...gaps].sort((p, q) => p[0] - q[0])) {
@@ -585,7 +598,7 @@ function Baseboards({ length, gaps }: { length: number; gaps: [number, number][]
       {segs
         .filter(([s, e]) => e - s > 1)
         .map(([s, e]) => (
-          <Baseboard key={s} from={s} to={e} />
+          <Baseboard key={s} from={s} to={e} material={material} />
         ))}
     </>
   );
@@ -652,10 +665,9 @@ interface WallMeshProps {
   showGuides: boolean;
 }
 
-/** 벽 두께(잘린 단면·바깥면) 재질: 벽마다 하나를 두고 색만 바꿈. 마감 색을 옅게 풀어 실내보다 튀지 않게 */
-function useWallBody(finishColor: string) {
-  const color = mixColor(finishColor, TRIM, 0.6);
-  const mat = useMemo(() => new MeshStandardMaterial({ roughness: 0.95 }), []);
+/** 벽 색을 따라가는 단색 재질: 벽 두께(마감 색을 옅게 풀어 실내보다 튀지 않게)와 걸레받이. 벽마다 하나를 두고 색만 바꿈 */
+function useTintMat(color: string, roughness: number) {
+  const mat = useMemo(() => new MeshStandardMaterial({ roughness }), [roughness]);
   useEffect(() => () => mat.dispose(), [mat]);
   useLayoutEffect(() => void mat.color.set(color), [mat, color]);
   return mat;
@@ -692,7 +704,8 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
   // 벽 두께 덩어리: 끝 조각은 모서리를 덮도록 두께만큼 연장
   const ext = T * 100;
   const solid = panels.map((p) => ({ ...p, u0: p.u0 <= 0.01 ? p.u0 - ext : p.u0, u1: p.u1 >= t.length - 0.01 ? p.u1 + ext : p.u1 }));
-  const wallBody = useWallBody(finish.color);
+  const wallBody = useTintMat(mixColor(finish.color, TRIM, 0.6), 0.95);
+  const skirting = useTintMat(skirtingColor(finish.color), 0.5);
   const selected = items.find((i) => i.op.id === selectedId);
 
   // 천장 조명이 벽을 타고 내려오는 빛: 커튼박스 간접등이 있는 벽은 길고 진하게
@@ -754,7 +767,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
                 castShadow={false}
               />
             ))}
-            <Baseboards length={t.length} gaps={gaps} />
+            <Baseboards length={t.length} gaps={gaps} material={skirting} />
             {pattern === 'wainscot' && <Wainscot length={t.length} height={H} holes={holes} material={finish.material} />}
             {windows.map(({ op, hole }) => (
               <WindowUnit key={op.id} hole={hole} wall={finish.material} trim={relief} />

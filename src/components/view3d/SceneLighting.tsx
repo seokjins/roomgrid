@@ -15,6 +15,7 @@ import {
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { floorShownColor, wallShownColor } from '../../data/interiorCatalog';
 import { ceilingPlan, lightSlots } from '../../lib/ceiling';
+import { lightness } from '../../lib/colors';
 import { floorLampShade } from '../../lib/furnitureSize';
 import { roomLight } from '../../lib/roomLight';
 import { SUN_DISTANCE, sunFrame } from '../../lib/sunShadow';
@@ -185,6 +186,8 @@ function CeilingSpot({ x, y, z, color, angle, light }: { x: number; y: number; z
 
 /** 방 안에서 볼 때 직사광 세기에 곱하는 값. 햇살이 닿은 책상과 마루가 하얗게 날아가지 않고 무늬가 남도록 낮춤. 골든아워에는 더 낮춰 앰버·골드빛이 살아나게 */
 const indoorSun = (golden: number) => 0.82 - 0.24 * golden;
+/** 밝은 타일·대리석 바닥은 햇살이 조금만 세도 하얗게 날아가 줄눈과 결이 사라지므로, 바닥이 밝을수록 직사광을 더 낮춤 */
+const glareCut = (floor: string) => 1 - 0.38 * MathUtils.smoothstep(lightness(floor), 0.68, 0.9);
 /** 골든아워에는 노출을 조금 내려 그늘은 깊어지고 햇살이 닿은 벽만 또렷하게 떠오르게 */
 const indoorExposure = (golden: number) => 1 - 0.15 * golden;
 
@@ -245,7 +248,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       key.position.set(x * SUN_DISTANCE, y * SUN_DISTANCE, z * SUN_DISTANCE);
       key.color.set(sun.sunColor);
       // 실내뷰에서 해가 드는 창이 없으면 직사광 계산을 통째로 건너뜀
-      key.intensity = frame ? sun.sunIntensity * (inside ? indoorSun(golden) : 1) : 0;
+      key.intensity = frame ? sun.sunIntensity * (inside ? indoorSun(golden) * glareCut(floor) : 1) : 0;
       if (frame) fitShadowMap(key, frame, size, inside);
     },
     [gl, scene, room, openings, light, cove, floor, wall, coveOn, inside, mapSize],

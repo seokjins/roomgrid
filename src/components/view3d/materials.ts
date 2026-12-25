@@ -23,7 +23,7 @@ import type { TraceTag } from '../../lib/trace/tags';
  *
  * 텍스처 구성이나 양면 여부가 다르면 셰이더도 따로 컴파일되어 첫 로딩이 길어진다.
  * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리 ⑤ 천(3종 세트 + 가장자리 광택) ⑥ 커튼, 여섯 가지 구성 안에서만 만든다.
- * (예외 하나: 템바보드 루버는 ②를 InstancedMesh 용으로 바꾼 것. ShaderWarmup 이 미리 준비함)
+ * (예외 셋: 템바보드 루버는 ②를 InstancedMesh 용으로 바꾼 것, 바닥은 ②에 반사 세기를 더한 것과 코팅막까지 더한 것. ShaderWarmup 이 미리 준비함)
  */
 
 const cache = new Map<string, MeshStandardMaterial>();
