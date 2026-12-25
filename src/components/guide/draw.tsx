@@ -1,12 +1,25 @@
 import type { ReactNode } from 'react';
 
-/** 사용법 그림의 색: 인디고 · 웜 우드 · 화이트 */
+/**
+ * 사용법 그림의 색: 인디고 · 웜 우드 · 화이트.
+ * var(...) 는 다크모드에서 바뀌는 색(scenes.tsx 의 .dark), 쉼표 뒤가 라이트. 방과 가구처럼 그려진 물건의 색은 두 테마에서 같음
+ */
 export const C = {
-  indigo: '#4f46e5',
+  /** 흰 글자나 흰 그림을 얹는 바탕 */
+  indigo: 'var(--ug-fill, #4f46e5)',
+  /** 선과 화살표 */
+  accent: 'var(--ug-accent, #4f46e5)',
   indigoSoft: '#c7d2fe',
-  indigoPale: '#eef2ff',
+  indigoPale: 'var(--ug-pale, #eef2ff)',
+  /** 물건의 윤곽선 */
   ink: '#1e293b',
-  text: '#334155',
+  /** 카드와 바탕 위의 글자: 제목 · 본문 · 보조 */
+  title: 'var(--ug-title, #1e293b)',
+  text: 'var(--ug-text, #334155)',
+  sub: 'var(--ug-sub, #526074)',
+  ok: 'var(--ug-ok, #047857)',
+  card: 'var(--ug-card, #fff)',
+  cardLine: 'var(--ug-card-line, #dbe2ee)',
   line: '#94a3b8',
   pale: '#e2e8f0',
   wood: '#d9b382',
@@ -122,18 +135,18 @@ export function PlanDesk({ x, y, k }: { x: number; y: number; k: number }) {
 }
 
 /** 치수선: 양 끝 화살표와 가운데 글자 */
-export function Dim({ x1, y1, x2, y2, label, color = C.indigo, size = 12 }: { x1: number; y1: number; x2: number; y2: number; label: string; color?: string; size?: number }) {
+export function Dim({ x1, y1, x2, y2, label, size = 12 }: { x1: number; y1: number; x2: number; y2: number; label: string; size?: number }) {
   const a = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
   const mx = (x1 + x2) / 2;
   const my = (y1 + y2) / 2;
   const w = [...label].reduce((sum, c) => sum + (c > '가' ? 0.95 : 0.6), 0) * size + 14;
   return (
     <g>
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={1.6} />
-      <path d="M0 0l6-3.4v6.8Z" fill={color} transform={`translate(${x1} ${y1}) rotate(${a})`} />
-      <path d="M0 0l-6-3.4v6.8Z" fill={color} transform={`translate(${x2} ${y2}) rotate(${a})`} />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.accent} strokeWidth={1.6} />
+      <path d="M0 0l6-3.4v6.8Z" fill={C.accent} transform={`translate(${x1} ${y1}) rotate(${a})`} />
+      <path d="M0 0l-6-3.4v6.8Z" fill={C.accent} transform={`translate(${x2} ${y2}) rotate(${a})`} />
       <g transform={`translate(${mx} ${my}) rotate(${Math.abs(a) === 90 ? -90 : a})`}>
-        <rect x={-w / 2} y={-size * 0.75} width={w} height={size * 1.5} rx={size * 0.75} fill={color} />
+        <rect x={-w / 2} y={-size * 0.75} width={w} height={size * 1.5} rx={size * 0.75} fill={C.indigo} />
         <text textAnchor="middle" y={size * 0.36} fontSize={size} fontWeight={700} fill="#fff">
           {label}
         </text>
@@ -142,7 +155,7 @@ export function Dim({ x1, y1, x2, y2, label, color = C.indigo, size = 12 }: { x1
   );
 }
 
-export function Card({ x, y, w, h, r = 9, children, fill = '#fff', stroke = '#dbe2ee' }: { x: number; y: number; w: number; h: number; r?: number; children?: ReactNode; fill?: string; stroke?: string }) {
+export function Card({ x, y, w, h, r = 9, children, fill = C.card, stroke = C.cardLine }: { x: number; y: number; w: number; h: number; r?: number; children?: ReactNode; fill?: string; stroke?: string }) {
   return (
     <g transform={`translate(${x} ${y})`}>
       <rect x={0} y={2.5} width={w} height={h} rx={r} fill="#312e81" opacity={0.09} />

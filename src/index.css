@@ -7,6 +7,17 @@ body,
 #root {
   height: 100%;
 }
+/* 고른 테마를 브라우저에도 알림: 입력칸·스크롤 막대가 함께 바뀌고, 라이트를 골랐을 때 브라우저가 색을 억지로 뒤집지 않음 */
+html {
+  color-scheme: only light;
+}
+html.dark {
+  color-scheme: dark;
+  scrollbar-color: #475569 transparent;
+}
+.light {
+  color-scheme: only light;
+}
 /* 휴대폰: 앱이 보이는 화면 높이에 딱 맞으므로 페이지 자체는 움직이지 않게 (3D 를 돌리는 손가락과 스크롤이 부딪히지 않음) */
 @media (max-width: 767.98px) {
   html,
@@ -20,6 +31,13 @@ body,
  * 노치·홈 인디케이터 안전 영역 (index.html 의 viewport-fit=cover 와 짝).
  * px-safe 는 --safe-pad(기본 여백)와 기기 안전 영역 중 큰 값을 좌우 여백으로 사용.
  */
+@layer base {
+  /* 바탕색을 따로 정하지 않은 입력창이 브라우저의 회색이 아니라 카드 색을 쓰게 */
+  :where(.dark) :where(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea, select) {
+    background-color: rgb(var(--bg-white));
+  }
+}
+
 @layer utilities {
   .pt-safe {
     padding-top: env(safe-area-inset-top, 0px);
@@ -75,7 +93,7 @@ body,
   cursor: pointer;
 }
 .time-slider:focus-visible {
-  box-shadow: 0 0 0 3px #c7d2fe;
+  box-shadow: 0 0 0 3px rgb(var(--ring-indigo-300));
 }
 .time-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -155,11 +173,25 @@ body,
 body {
   margin: 0;
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #0f172a;
+  color: rgb(var(--text-slate-900));
   -webkit-font-smoothing: antialiased;
 }
 
 /* 비밀번호 칸: Edge 가 따로 붙이는 눈 모양은 우리 [보기] 버튼과 겹치므로 숨김 */
 input::-ms-reveal {
   display: none;
+}
+
+/* 다크모드의 2D 평면: 방 안 도면은 그대로, 벽 바깥의 치수와 방위표만 밝게 (PlanDimensions.tsx) */
+.dark {
+  /* 시간 막대의 밤 끝이 카드 바탕에 묻히지 않게 */
+  --night-end: #46588c;
+  --plan-accent: #a5b4fc;
+  --plan-dim: #cbd5e1;
+  --plan-line: #7f8ea6;
+  --plan-ext: #52617a;
+  --plan-title: #f8fafc;
+  --plan-window: #7dd3fc;
+  --plan-door: #fcd34d;
+  --plan-dial: #0f172a;
 }

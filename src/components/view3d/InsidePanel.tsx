@@ -79,7 +79,7 @@ function FovSlider({ className = '' }: { className?: string }) {
         aria-label="실내뷰 화각"
         aria-valuetext={`${fov}도`}
         className="time-slider min-w-0 flex-1"
-        style={{ background: `linear-gradient(to right, #6366f1 ${pct}%, #e2e8f0 ${pct}%)` }}
+        style={{ background: `linear-gradient(to right, #6366f1 ${pct}%, rgb(var(--bg-slate-200)) ${pct}%)` }}
       />
     </label>
   );
@@ -140,7 +140,7 @@ export function PresetButtons({ preset, onPreset }: Pick<Props, 'preset' | 'onPr
           aria-pressed={preset === p.id}
           onClick={() => onPreset(p.id)}
           className={`touch-target whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition sm:text-xs ${
-            preset === p.id ? 'bg-slate-800 text-white shadow-sm' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
+            preset === p.id ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600' : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
           }`}
         >
           {p.label}
@@ -249,7 +249,7 @@ export function InsideBar({ preset, onPreset, saving, onSave, onRender, above }:
           id="inside-tool"
           role="dialog"
           aria-label={TOOL_NAME[tool]}
-          className="absolute inset-x-0 bottom-full mx-auto mb-1.5 max-w-md rounded-xl border border-white/60 bg-white/85 p-2 shadow-lg backdrop-blur-md"
+          className="absolute inset-x-0 bottom-full mx-auto mb-1.5 max-w-md rounded-xl border border-white/60 bg-white/85 dark:border-white/10 dark:bg-white/95 p-2 shadow-lg backdrop-blur-md"
         >
           <div className="mb-1 flex items-center justify-between pl-1">
             <span className="text-xs font-semibold text-slate-700">{TOOL_NAME[tool]}</span>
@@ -274,7 +274,7 @@ export function InsideBar({ preset, onPreset, saving, onSave, onRender, above }:
         <div className="slim no-scrollbar fade-end flex h-[38px] items-center gap-1 overflow-x-auto overscroll-x-contain pl-1 pr-5 [--touch:30px]">
           <div role="group" aria-label="실내뷰 구도" className="flex gap-1">
             {INSIDE_PRESETS.map((p) => (
-              <button key={p.id} type="button" aria-label={p.label} aria-pressed={preset === p.id} onClick={() => onPreset(p.id)} className={`${item} ${preset === p.id ? 'bg-slate-800 text-white shadow-sm' : plain}`}>
+              <button key={p.id} type="button" aria-label={p.label} aria-pressed={preset === p.id} onClick={() => onPreset(p.id)} className={`${item} ${preset === p.id ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600' : plain}`}>
                 {p.short}
               </button>
             ))}

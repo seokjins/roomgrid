@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { THEME_HEAD } from './src/data/themeBoot';
 import { CONTACT_EMAIL, COUPANG_NOTICE, POLICIES, type PolicyId } from './src/data/policies';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -48,6 +49,12 @@ const preloadScene: Plugin = {
   },
 };
 
+/** 라이트·다크를 첫 화면 전에 정함 (src/data/themeBoot.ts) */
+const themeHead: Plugin = {
+  name: 'theme-head',
+  transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', (tag) => `${tag}\n${THEME_HEAD}`),
+};
+
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const withMail = (text: string) => escapeHtml(text).replaceAll(CONTACT_EMAIL, `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`);
 
@@ -65,6 +72,7 @@ function policyHtml(id: PolicyId) {
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
+${THEME_HEAD}
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${title} · RoomGrid</title>
 <meta name="description" content="RoomGrid ${title}" />
@@ -85,6 +93,14 @@ a{color:#4338ca}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#475569}
 footer nav{display:flex;gap:18px;margin-top:10px}
 footer nav a{padding:10px 0}
+html{color-scheme:only light}
+html.dark{color-scheme:dark}
+.dark body{background:#0f172a;color:#e2e8f0}
+.dark main{background:#1e293b}
+.dark header,.dark footer{border-color:#334155}
+.dark header a,.dark h1,.dark h2{color:#f8fafc}
+.dark .since,.dark footer{color:#cbd5e1}
+.dark a{color:#a5b4fc}
 </style>
 </head>
 <body>
@@ -132,6 +148,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 1150, rollupOptions: { input: { index: 'index.html', contact: 'contact.html' }, output: { manualChunks, chunkFileNames } } },
   plugins: [
     react(),
+    themeHead,
     preloadScene,
     policyPages,
     // 태블릿·모바일 홈 화면 설치용 PWA (manifest + 오프라인 앱 셸 서비스워커)

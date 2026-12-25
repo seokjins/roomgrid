@@ -96,11 +96,11 @@ export default function App() {
   const grid = mobile && view === 'split' ? MOBILE_SPLIT : MAIN_GRID[view];
 
   return (
-    <div className="flex h-full flex-col bg-slate-50 max-md:h-[100dvh] max-md:overflow-hidden">
+    <div className="flex h-full flex-col bg-slate-50 dark:bg-[#0f172a] max-md:h-[100dvh] max-md:overflow-hidden">
       <TopBar />
 
       {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 쇼룸 (태블릿 이상은 상단 바 안에 표시) */}
-      <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-1.5 py-1 [--safe-pad:0.75rem] [--touch:36px] max-[359px]:gap-1 max-[359px]:[--safe-pad:0.5rem] sm:hidden">
+      <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/90 pb-1.5 shadow-[0_1px_3px_rgb(15_23_42/0.05)] backdrop-blur-md [--safe-pad:0.75rem] [--touch:36px] dark:border-white/10 dark:bg-[#0f172a]/90 max-[359px]:gap-1 max-[359px]:[--safe-pad:0.5rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
         <ShowroomButton />
@@ -158,7 +158,7 @@ export default function App() {
           className={
             showroom
               ? 'fixed inset-0 z-40 flex flex-col bg-white outline-none'
-              : `min-w-0 flex-col overflow-hidden border-slate-200 bg-white ${full ? 'border-t' : 'rounded-xl border shadow-sm'} ${
+              : `min-w-0 flex-col overflow-hidden border-slate-200 bg-white ${full ? '' : 'rounded-xl border shadow-sm'} ${
                   mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
                 } ${view === '2d' ? 'hidden' : 'flex'}`
           }

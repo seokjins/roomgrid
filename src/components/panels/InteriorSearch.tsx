@@ -134,7 +134,7 @@ function Segment<T extends string>({ label, value, options, onChange }: { label:
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
           className={`min-h-7 min-w-0 flex-auto truncate rounded-md px-1 text-[11px] font-semibold tracking-tight transition coarse:min-h-9 coarse:text-xs ${
-            value === o.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            value === o.id ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-500 hover:text-slate-700'
           }`}
         >
           {o.label}
@@ -434,7 +434,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
             <span className="block truncate text-[11px] text-slate-400">협탁(없으면 책상) 위 · 19시 이후 자동 점등</span>
           </span>
           <input type="checkbox" role="switch" checked={lampOn} onChange={(e) => setInterior({ lampOn: e.target.checked })} className="peer sr-only" />
-          <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-4" />
+          <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-[#fff] after:shadow after:transition peer-checked:after:translate-x-4" />
         </label>
       )}
 

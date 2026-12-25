@@ -45,7 +45,7 @@ export function WallPicker({ wall, label, onChange, compact = false, notes }: Wa
             ) : (
               <span className="mt-0.5 truncate text-[10px] font-semibold tracking-tighter coarse:tracking-normal">
                 {WALL_SHORT[w]}
-                <span className="font-normal opacity-60"> {FACING_SHORT[wallFacing(w, facing)]}</span>
+                <span className="font-normal"> {FACING_SHORT[wallFacing(w, facing)]}</span>
               </span>
             )}
           </button>

@@ -6,9 +6,11 @@ import { resumeLayout, watchForUpdate } from './lib/appUpdate';
 import { startAuth } from './lib/auth';
 import { restoreAutosave, startAutosave } from './lib/autosave';
 import { useBootStore } from './store/bootStore';
+import { startTheme } from './lib/theme';
 import { registerOffline } from './lib/offline';
 import './index.css';
 
+startTheme();
 restoreAutosave();
 if (resumeLayout()) useBootStore.setState({ resumed: true });
 startAutosave();

@@ -5,6 +5,7 @@ import { AppErrorBoundary } from './components/ErrorBoundary';
 import { ToastBubble, type ToastKind } from './components/layout/ToastBubble';
 import { APP_ICON } from './lib/appIcon';
 import { storedMember } from './lib/session';
+import { startTheme } from './lib/theme';
 import './index.css';
 
 /** 브라우저에서 바로 여는 /contact. 3D 를 받지 않는 가벼운 페이지 (contact.html) */
@@ -20,7 +21,7 @@ function ContactPage() {
 
   return (
     // 휴대폰에서는 페이지 자체가 움직이지 않으므로(index.css) 이 안에서 스크롤
-    <div className="h-full overflow-y-auto bg-slate-50 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-900">
+    <div className="h-full overflow-y-auto bg-slate-50 dark:bg-[#0f172a] px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-slate-900">
       <main className="mx-auto max-w-lg">
         <a href="/" className="inline-flex min-h-11 items-center gap-2.5 text-[17px] font-bold">
           <img src={APP_ICON} width={36} height={36} alt="" className="rounded-[9px]" />
@@ -64,6 +65,7 @@ function ContactPage() {
   );
 }
 
+startTheme();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>

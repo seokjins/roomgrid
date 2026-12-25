@@ -100,7 +100,7 @@ export function MobileDrawer() {
             aria-controls="mobile-drawer-tabpanel"
             onClick={() => setTab(t.id)}
             className={`min-h-11 rounded-md px-2 text-[13px] font-semibold transition ${
-              tab === t.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              tab === t.id ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             {t.label}
@@ -167,7 +167,7 @@ export function SidePanel() {
               title={t.label}
               onClick={() => openTab(t.id)}
               className={`touch-target whitespace-nowrap rounded-md px-1.5 py-1.5 text-xs font-semibold transition ${
-                open && tab === t.id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                open && tab === t.id ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               {/* 좁은 서랍(태블릿·데스크톱)에서는 접기 버튼과 한 줄에 들어가도록 짧은 이름 */}

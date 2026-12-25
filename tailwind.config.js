@@ -1,10 +1,14 @@
 import plugin from 'tailwindcss/plugin';
+import { toneColors, toneVariables } from './tones.js';
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  // html.dark 일 때 다크 (src/lib/theme.ts)
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      ...toneColors,
       // 3D 준비 화면의 아이콘: 숨 쉬듯 은은하게
       // 시작 화면 카드: 로딩 화면에 이어 살짝 떠오름
       keyframes: { breathe: { '50%': { opacity: '0.72', transform: 'scale(0.94)' } }, rise: { from: { opacity: '0', transform: 'translateY(10px)' } } },
@@ -12,6 +16,7 @@ export default {
     },
   },
   plugins: [
+    plugin(({ addBase }) => addBase(toneVariables)),
     // coarse: 손가락 터치 기기(태블릿·휴대폰)에서만 적용 (예: coarse:h-11 → 44px 터치 영역)
     plugin(({ addVariant }) => {
       addVariant('coarse', '@media (pointer: coarse)');

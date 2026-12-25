@@ -19,7 +19,7 @@ export function Preview({ item }: { item: ShoppingItem }) {
   const d = f?.d ?? 80;
   const side = Math.max(w, d) * 1.12;
   return (
-    <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50" aria-hidden="true">
+    <span className="grid h-16 w-16 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 dark:bg-[#dbe2ec]" aria-hidden="true">
       <svg viewBox={`${-side / 2} ${-side / 2} ${side} ${side}`} className="h-14 w-14">
         {f ? (
           <FurnitureSymbol type={f.type} w={w} d={d} plantStyle={f.plantStyle} fill={planFill({ type: f.type, color: item.color })} stroke="#334155" strokeWidth={side / 45} thin={side / 90} />

@@ -3,7 +3,16 @@ import { wallFrame } from '../../../lib/geometry';
 import { isFloorWindow, isHorizontalWall, wallLength, WALLS } from '../../../lib/openings';
 import type { PlanLayout } from '../../../lib/planLayout';
 import type { Opening, Room, Wall } from '../../../types/layout';
-import { ACCENT, DIM, DIM_LINE, textEm } from './planStyle';
+import { textEm } from './planStyle';
+
+/** 벽 바깥은 카드 바탕 위라 테마를 따름 (index.css 의 .dark). 4컷 이미지에는 이 변수가 없어 언제나 쉼표 뒤의 밝은 테마 색으로 그려짐 */
+const ACCENT = 'var(--plan-accent, #4f46e5)';
+const DIM = 'var(--plan-dim, #475569)';
+const DIM_LINE = 'var(--plan-line, #94a3b8)';
+const EXT = 'var(--plan-ext, #cbd5e1)';
+const TITLE = 'var(--plan-title, #334155)';
+const WINDOW = 'var(--plan-window, #0369a1)';
+const DOOR = 'var(--plan-door, #92400e)';
 
 interface Props {
   room: Room;
@@ -74,7 +83,7 @@ function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'nor
     <g>
       {list.length > 0 && (
         <g data-dim-chain={wall}>
-          {stops.map((a, i) => line(a, 3, a, m.chain + 3, `e${i}`, '#cbd5e1', 0.8))}
+          {stops.map((a, i) => line(a, 3, a, m.chain + 3, `e${i}`, EXT, 0.8))}
           {line(0, m.chain, L, m.chain, 'chain')}
           {stops.map((a, i) => tick(a, m.chain, `t${i}`))}
           {stops.slice(1).map((b, i) => {
@@ -86,17 +95,17 @@ function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'nor
           })}
           {list.map((op) => {
             const label = openingLabel(op, op.width / u, m.font * 0.9);
-            const color = op.id === selectedId ? ACCENT : op.kind === 'window' ? '#0369a1' : '#92400e';
+            const color = op.id === selectedId ? ACCENT : op.kind === 'window' ? WINDOW : DOOR;
             return label ? text(op.offset + op.width / 2, m.label, label, `l${op.id}`, m.font * 0.9, color, 600) : null;
           })}
         </g>
       )}
       {hasOverall && (
         <g data-dim-overall={wall}>
-          {[0, L].map((a) => line(a, list.length ? m.chainText + 5.5 : 3, a, m.overall + 3, `oe${a}`, '#cbd5e1', 0.8))}
+          {[0, L].map((a) => line(a, list.length ? m.chainText + 5.5 : 3, a, m.overall + 3, `oe${a}`, EXT, 0.8))}
           {line(0, m.overall, L, m.overall, 'overall')}
           {[0, L].map((a) => tick(a, m.overall, `ot${a}`))}
-          {text(L / 2, m.overallText, `${L} cm`, 'on', m.font + 0.5, '#334155', 700)}
+          {text(L / 2, m.overallText, `${L} cm`, 'on', m.font + 0.5, TITLE, 700)}
         </g>
       )}
     </g>
@@ -117,10 +126,10 @@ export const PlanDimensions = memo(function PlanDimensions({ room, openings, lay
       ))}
       {/* 방위표: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
       <g transform={`translate(${room.width + base.E + shift * u} ${-base.N - 25 * u * k}) scale(${u * k})`}>
-        <circle r={8} fill="#ffffff" stroke={DIM_LINE} strokeWidth={0.9} />
+        <circle r={8} fill="var(--plan-dial, #ffffff)" stroke={DIM_LINE} strokeWidth={0.9} />
         <g transform={`rotate(${northAngle})`}>
-          <path d="M 0 -8 L 3.6 5 L 0 2.4 Z" fill="#334155" />
-          <path d="M 0 -8 L -3.6 5 L 0 2.4 Z" fill="#ffffff" stroke="#334155" strokeWidth={0.8} strokeLinejoin="round" />
+          <path d="M 0 -8 L 3.6 5 L 0 2.4 Z" fill={TITLE} />
+          <path d="M 0 -8 L -3.6 5 L 0 2.4 Z" fill="var(--plan-dial, #ffffff)" stroke={TITLE} strokeWidth={0.8} strokeLinejoin="round" />
         </g>
         <text
           x={Math.sin(rad) * 13.5}
@@ -129,7 +138,7 @@ export const PlanDimensions = memo(function PlanDimensions({ room, openings, lay
           dominantBaseline="central"
           fontSize={9}
           fontWeight={700}
-          fill="#334155"
+          fill={TITLE}
         >
           N
         </text>

@@ -57,7 +57,7 @@ function Segmented<T extends string>({
             title={o.title}
             onClick={() => onChange(o.value)}
             className={`min-h-[28px] min-w-0 flex-1 truncate rounded coarse:min-h-11 px-1.5 py-1 text-[11px] font-semibold transition ${
-              value === o.value ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              value === o.value ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
             {o.label}
@@ -215,7 +215,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         className={`touch-target flex min-h-[30px] shrink-0 items-baseline gap-1 coarse:items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition ${tone}`}
       >
         {p.label}
-        <span className="text-[10px] font-medium tabular-nums opacity-70">{presetText(p)}</span>
+        <span className="text-[10px] font-medium tabular-nums">{presetText(p)}</span>
       </button>
     ) : (
       <button
@@ -227,7 +227,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         className={`min-w-0 rounded-md border px-1 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
       >
         <span className="block truncate text-[11px] font-semibold">{p.label}</span>
-        <span className="block truncate text-[9.5px] tabular-nums opacity-70">
+        <span className="block truncate text-[9.5px] tabular-nums">
           {p.width}×{p.height}
         </span>
       </button>

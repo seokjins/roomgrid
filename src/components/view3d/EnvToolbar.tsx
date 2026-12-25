@@ -90,7 +90,7 @@ function FacingButtons({ env, className }: { env: Env; className: string }) {
           aria-checked={env.facing === f}
           onClick={() => env.chooseFacing(f)}
           className={`touch-target whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition ${
-            env.facing === f ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            env.facing === f ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-500 hover:text-slate-700'
           }`}
         >
           {FACING_LABEL[f]}
@@ -116,7 +116,7 @@ function HourSlider({ env }: { env: Env }) {
       aria-valuetext={env.clock}
       className="time-slider w-full"
       style={{
-        background: `linear-gradient(to right, #fcd9b8 0%, #fde68a 18%, #fef9c3 40%, #fdba74 ${NIGHT_PCT - 4}%, #7c6a9c ${NIGHT_PCT}%, #1e293b 100%)`,
+        background: `linear-gradient(to right, #fcd9b8 0%, #fde68a 18%, #fef9c3 40%, #fdba74 ${NIGHT_PCT - 4}%, #7c6a9c ${NIGHT_PCT}%, var(--night-end, #1e293b) 100%)`,
       }}
     />
   );
@@ -184,7 +184,7 @@ export function EnvBar() {
   useDismiss(root, open, () => setOpen(false));
 
   return (
-    <div ref={root} className="relative z-10 flex h-9 shrink-0 items-stretch border-b border-slate-200 bg-white">
+    <div ref={root} className="relative z-10 flex h-9 shrink-0 items-stretch border-b border-slate-200 bg-white dark:border-white/10 dark:bg-[#161b26]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -215,7 +215,7 @@ export function EnvBar() {
           id="env-popover"
           role="dialog"
           aria-label="채광 설정"
-          className="absolute inset-x-2 top-full mt-1.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-white/60 bg-white/85 p-2 shadow-lg backdrop-blur-md [--touch:38px]"
+          className="absolute inset-x-2 top-full mt-1.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-white/60 bg-white/85 dark:border-white/10 dark:bg-white/95 p-2 shadow-lg backdrop-blur-md [--touch:38px]"
         >
           <div className="flex items-center gap-2">
             <span className="shrink-0 whitespace-nowrap pl-1 text-xs font-medium text-slate-600">창문 방위</span>

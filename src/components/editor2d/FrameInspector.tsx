@@ -51,7 +51,7 @@ export function FrameInspector({ variant, className = '' }: { variant: Variant; 
     return (
       <button key={p.id} type="button" aria-pressed={active} onClick={() => apply({ width: p.width, height: p.height })} className={sheet ? chip(active) : tile(active)}>
         <span className={sheet ? '' : 'block truncate text-[11px] font-semibold'}>{p.label}</span>
-        <span className={sheet ? 'text-[10px] font-medium tabular-nums opacity-70' : 'block truncate text-[9.5px] tabular-nums opacity-70'}>
+        <span className={sheet ? 'text-[10px] font-medium tabular-nums' : 'block truncate text-[9.5px] tabular-nums'}>
           {p.width}×{p.height}
         </span>
       </button>

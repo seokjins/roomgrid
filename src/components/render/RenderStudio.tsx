@@ -249,7 +249,7 @@ export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props
         : '지금 화면을 담는 중...';
 
   return createPortal(
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="render-title" tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-slate-950 text-white outline-none">
+    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="render-title" tabIndex={-1} className="light fixed inset-0 z-50 flex flex-col bg-slate-950 text-white outline-none">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
         <h2 id="render-title" className="order-1 text-base font-bold sm:text-lg">
           고화질 실사 렌더

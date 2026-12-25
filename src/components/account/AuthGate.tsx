@@ -102,7 +102,7 @@ function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void
             role="tab"
             aria-selected={mode === m.id}
             onClick={() => pick(m.id)}
-            className={`min-h-10 rounded-lg text-sm font-semibold transition ${mode === m.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
+            className={`min-h-10 rounded-lg text-sm font-semibold transition ${mode === m.id ? 'bg-white text-slate-900 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-600'}`}
           >
             {m.label}
           </button>

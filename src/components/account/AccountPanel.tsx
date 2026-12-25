@@ -9,6 +9,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useCloudStore } from '../../store/cloudStore';
 import { Panel } from '../layout/Panel';
 import { PolicyLink } from './PolicyLinks';
+import { ThemeSwitch } from './ThemeSwitch';
 
 const ROW = 'flex min-h-12 w-full items-center justify-between gap-3 px-3.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50';
 const WIDE = 'min-h-12 w-full rounded-xl text-sm font-semibold transition disabled:opacity-60';
@@ -178,6 +179,7 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
       )}
 
       <List>
+        <ThemeSwitch />
         <PolicyLink id="privacy" className={ROW}>
           개인정보처리방침
           <Chevron />

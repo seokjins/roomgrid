@@ -90,7 +90,7 @@ export function ShowroomHeader({ id }: { id: ShowroomId }) {
                 open(s.id);
               }}
               className={`touch-target whitespace-nowrap rounded-md px-1 py-1.5 text-xs font-semibold transition sm:px-3 ${
-                s.id === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                s.id === id ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {s.name}

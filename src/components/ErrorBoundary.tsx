@@ -38,7 +38,7 @@ function AppCrash({ onRetry }: { onRetry: () => void }) {
     document.getElementById('root')?.removeAttribute('inert');
   }, []);
   return (
-    <div role="alert" className="grid h-[100dvh] place-items-center bg-slate-50 p-6 text-center">
+    <div role="alert" className="grid h-[100dvh] place-items-center bg-slate-50 p-6 dark:bg-[#0f172a] text-center">
       <div className="flex max-w-sm flex-col items-center">
         <img src={APP_ICON} alt="RoomGrid" width={64} height={64} className="h-16 w-16 rounded-2xl shadow-sm" />
         <p className="mt-3 text-lg font-bold text-slate-900">RoomGrid</p>

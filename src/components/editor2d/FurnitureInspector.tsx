@@ -37,7 +37,7 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
         className={`touch-target flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition coarse:items-center ${tone}`}
       >
         {preset.label}
-        <span className="text-[10px] font-medium tabular-nums opacity-70">{presetSize(preset)}</span>
+        <span className="text-[10px] font-medium tabular-nums">{presetSize(preset)}</span>
       </button>
     );
   }
@@ -50,7 +50,7 @@ function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; a
     >
       {/* 화분 종류는 "크기 + 식물 이름"이라 좁은 칸에서 두 줄로 */}
       <span className={`block text-[11px] font-semibold ${preset.plantStyle ? 'break-keep' : 'truncate'}`}>{preset.label}</span>
-      <span className="block truncate text-[9.5px] tabular-nums opacity-70">{presetSize(preset)}</span>
+      <span className="block truncate text-[9.5px] tabular-nums">{presetSize(preset)}</span>
     </button>
   );
 }
@@ -76,7 +76,7 @@ function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header'
   // 버튼의 "90°"(한 번에 도는 양)와 헷갈리지 않게 현재 각도에는 "현재"를 붙임
   const angle = (cls: string) => (
     <span aria-live="polite" className={`whitespace-nowrap tabular-nums ${cls}`}>
-      <span className="mr-0.5 text-[9px] font-medium opacity-70">현재</span>
+      <span className="mr-0.5 text-[9px] font-medium">현재</span>
       {item.rotation}°
     </span>
   );

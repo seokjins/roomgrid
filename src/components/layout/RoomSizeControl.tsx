@@ -185,11 +185,11 @@ export function RoomSizeControl() {
         aria-haspopup="dialog"
         aria-label={`방 크기 조정: 가로 ${room.width}cm, 세로 ${room.depth}cm, 약 ${area.pyeong}평`}
         title="눌러서 방 가로·세로·천장고 바꾸기"
-        className={`touch-target flex items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1.5 text-xs font-semibold shadow-sm transition active:scale-[0.97] active:bg-indigo-200 tight:px-1.5 tight:tracking-tight ${
-          open ? 'border-indigo-400 bg-indigo-100 text-indigo-800' : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100'
+        className={`touch-target flex items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 py-1.5 text-xs font-semibold shadow-sm transition active:scale-[0.97] active:bg-indigo-200 max-md:rounded-xl max-md:shadow-none tight:px-1.5 tight:tracking-tight ${
+          open ? 'border-indigo-400 bg-indigo-100 text-indigo-800' : 'border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100 max-md:border-transparent max-md:bg-slate-100 max-md:text-slate-800 max-md:hover:bg-slate-200'
         }`}
       >
-        <RulerIcon className="tight:hidden" />
+        <RulerIcon className="max-md:text-indigo-600 tight:hidden" />
         <span>
           방 크기<span className="hidden roomy:inline"> 조정 ·</span>
         </span>

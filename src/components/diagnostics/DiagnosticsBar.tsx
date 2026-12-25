@@ -93,11 +93,11 @@ export function DiagnosticsBar() {
 
   const conflictText = ok ? '충돌 없음' : `겹침 ${conflicts.length}건`;
   const conflictStyle = ok ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-red-600 text-white shadow-sm';
-  const dot = <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-500' : 'bg-white'}`} />;
+  const dot = <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-500' : 'bg-[#fff]'}`} />;
 
   return (
     // 홈 화면 앱에서 하단 홈 인디케이터·좌우 안전 영역을 피해 배치
-    <footer className="slim px-safe pb-safe-2 flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white pt-2 [--safe-pad:0.75rem] max-md:min-h-0 max-md:pb-[env(safe-area-inset-bottom,0px)] max-md:pt-0 sm:[--safe-pad:1.25rem]">
+    <footer className="slim px-safe pb-safe-2 flex min-h-12 shrink-0 items-center gap-3 border-t border-slate-200 bg-white pt-2 dark:border-white/10 dark:bg-[#0f172a] [--safe-pad:0.75rem] max-md:min-h-0 max-md:pb-[env(safe-area-inset-bottom,0px)] max-md:pt-0 sm:[--safe-pad:1.25rem]">
       {/* 휴대폰·태블릿 세로: 짧은 배지 셋이 한 줄에 다 들어감. 자세한 내용은 눌러서 펼침 */}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 max-md:h-9 max-[339px]:gap-1 lg:hidden">
         {ok ? (
@@ -114,7 +114,7 @@ export function DiagnosticsBar() {
         {passage && (
           <span className={`${BADGE} font-medium ring-1 ${PASSAGE_STYLE[passage.level]}`}>
             통로 최소 {passage.width}cm
-            <span className="opacity-70 max-[385px]:hidden">· {PASSAGE_LEVEL_LABEL[passage.level]}</span>
+            <span className="font-normal max-[385px]:hidden">· {PASSAGE_LEVEL_LABEL[passage.level]}</span>
           </span>
         )}
         <button
@@ -159,7 +159,7 @@ export function DiagnosticsBar() {
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${PASSAGE_STYLE[passage.level]}`}
           >
             통로 최소 {passage.width}cm
-            <span className="opacity-70">· {PASSAGE_LEVEL_LABEL[passage.level]}</span>
+            <span className="font-normal">· {PASSAGE_LEVEL_LABEL[passage.level]}</span>
           </span>
         )}
 
@@ -184,7 +184,7 @@ export function DiagnosticsBar() {
             >
               <span aria-hidden>{COACHING_ICON[c.kind]}</span>
               {c.title}
-              <span className="font-normal text-amber-700/80">· {labelOf(c.ids[0])}</span>
+              <span className="font-normal text-amber-700">· {labelOf(c.ids[0])}</span>
             </button>
           ))
         )}

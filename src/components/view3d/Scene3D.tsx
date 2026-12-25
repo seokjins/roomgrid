@@ -91,7 +91,8 @@ function SkyBackdrop() {
   const sun = useMemo(() => computeSun(hour, facing), [hour, facing]);
   return (
     <div
-      className="absolute inset-0 transition-[background] duration-300"
+      // 다크모드는 시간대와 상관없이 차분한 스튜디오 배경 (방 안의 빛과 가구 색은 그대로)
+      className="absolute inset-0 transition-[background] duration-300 dark:!bg-[radial-gradient(120%_90%_at_50%_15%,#232c3d_0%,#141923_100%)]"
       style={{ background: `radial-gradient(120% 90% at 50% 15%, ${sun.backgroundBottom} 0%, ${sun.backgroundTop} 100%)` }}
     />
   );
@@ -368,7 +369,7 @@ export function Scene3D() {
               type="button"
               onClick={() => setView((v) => ({ mode: m, nonce: v.nonce + 1 }))}
               className={`touch-target rounded-md px-2.5 py-1.5 text-xs font-medium transition max-md:rounded-full max-md:py-1 ${
-                view.mode === m ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                view.mode === m ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               {OVERVIEWS[m].label}
@@ -393,7 +394,7 @@ export function Scene3D() {
         <>
           {!showroom && bar('bottom-12 md:bottom-14')}
           <div
-            className={`pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-500 backdrop-blur max-md:bottom-2 max-md:left-2 ${
+            className={`pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-600 backdrop-blur dark:bg-white/90 max-md:bottom-2 max-md:left-2 ${
               picked && !showroom ? 'max-[359px]:hidden' : 'max-[359px]:bottom-12'
             }`}
           >
@@ -432,7 +433,7 @@ export function Scene3D() {
               trust();
             }}
             className={`touch-target whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition max-md:rounded-full max-md:px-2.5 ${
-              quality === q ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'
+              quality === q ? 'bg-slate-800 text-white shadow-sm dark:bg-indigo-600' : 'text-slate-500 hover:bg-slate-100'
             }`}
           >
             {QUALITY_LABEL[q]}

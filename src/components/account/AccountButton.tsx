@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { lazyPanel } from '../layout/lazyPanel';
 
-const AccountPanel = lazyPanel(() => import('./AccountPanel').then((m) => m.AccountPanel));
+export const AccountPanel = lazyPanel(() => import('./AccountPanel').then((m) => m.AccountPanel));
 
 /** 상단 맨 오른쪽 [계정/앱 정보]. 로그인하면 이메일 첫 글자 */
 export function AccountButton() {

@@ -54,7 +54,7 @@ export function SwatchBar({ colors, color, shown, part, onPick, layout = 'line',
     panel ? 'h-6 w-[18px] coarse:w-[28px]' : 'h-7 w-7 coarse:w-[30px]'
   }`;
   const dot = (active: boolean) =>
-    `block rounded-full border border-slate-300 coarse:h-[25px] coarse:w-[25px] ${panel ? 'h-4 w-4' : 'h-[22px] w-[22px]'} ${active ? 'ring-2 ring-indigo-500 ring-offset-1' : ''}`;
+    `block rounded-full border border-slate-300 coarse:h-[25px] coarse:w-[25px] ${panel ? 'h-4 w-4' : 'h-[22px] w-[22px]'} ${active ? 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-[#1e293b]' : ''}`;
   const reset = (
     <button
       type="button"

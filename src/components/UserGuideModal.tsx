@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type TouchEvent } from 'react';
 import { Panel } from './layout/Panel';
+import { BarLegend, SceneBar } from './guide/barScene';
 import { SCENE_CSS, ScenePlace, SceneRoom, SceneShare, SceneShop, SceneSun } from './guide/scenes';
 
 /** 화면에 있는 버튼 이름 */
@@ -12,9 +13,12 @@ interface Step {
   /** 좁은 화면에서도 두 줄에 들어가는 설명 */
   short: ReactNode;
   long: ReactNode;
+  /** 글 대신 번호 설명을 싣는 낮은 그림 */
+  legend?: ReactNode;
 }
 
 const STEPS: Step[] = [
+  { tab: '상단 바', title: '상단 바 버튼 한눈에 보기', Art: SceneBar, short: null, long: null, legend: <BarLegend /> },
   {
     tab: '방 꾸미기',
     title: '방 크기 & 벽·바닥 꾸미기',
@@ -73,7 +77,7 @@ const STEPS: Step[] = [
     Art: SceneShare,
     short: (
       <>
-        자동 저장되고 <B>내 방 저장함</B>에 모아 둬요. <B>4컷 저장</B>이나 링크·QR로 공유해 보세요.
+        자동 저장되고 <B>내 방 저장함</B>에 모아 둬요. <B>공유</B> 버튼에서 링크, QR, 4컷으로 나눠 보세요.
       </>
     ),
     long: (
@@ -87,7 +91,7 @@ const LAST = STEPS.length - 1;
 /** 이만큼 옆으로 밀면 넘김 (px) */
 const SWIPE = 45;
 
-/** 그림으로 보는 5단계 사용법. 뒤의 방은 그대로 두고 위에 뜨는 창 */
+/** 그림으로 보는 6단계 사용법. 뒤의 방은 그대로 두고 위에 뜨는 창 */
 export function UserGuideModal({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -120,14 +124,14 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="사용법" aside={`${step + 1} / ${STEPS.length}`} wide onClose={onClose}>
       <style>{SCENE_CSS}</style>
-      <div role="group" aria-label="단계 바로 가기" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+      <div role="group" aria-label="단계 바로 가기" className="flex gap-0.5 rounded-xl bg-slate-100 p-1 md:gap-1">
         {STEPS.map((s, i) => (
           <button
             key={s.tab}
             type="button"
             aria-current={i === step ? 'step' : undefined}
             onClick={() => go(i)}
-            className={`min-h-9 min-w-0 flex-1 whitespace-nowrap rounded-lg text-[11.5px] font-semibold tracking-tight transition coarse:min-h-10 md:text-xs ${i === step ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            className={`min-h-9 min-w-0 flex-auto whitespace-nowrap px-0.5 rounded-lg text-[11.5px] font-semibold tracking-tight transition max-[359px]:text-[10.5px] coarse:min-h-10 md:text-xs ${i === step ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-600 hover:text-slate-900'}`}
           >
             {s.tab}
           </button>
@@ -136,18 +140,22 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
 
       <div className="mt-3 touch-pan-y overflow-hidden rounded-2xl ring-1 ring-slate-200" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `translateX(-${step * 100}%)` }}>
-          {STEPS.map(({ title, Art, short, long }, i) => (
+          {STEPS.map(({ title, Art, short, long, legend }, i) => (
             <section key={title} data-on={i === step ? '' : undefined} aria-hidden={i !== step} aria-label={`${i + 1}단계`} className="w-full shrink-0">
-              <div className="aspect-[360/250] w-full bg-indigo-50 md:aspect-auto md:h-[clamp(200px,40dvh,300px)]">
+              <div className={`w-full bg-indigo-50 dark:bg-[#161b26] md:aspect-auto ${legend ? 'aspect-[360/134] md:h-[clamp(150px,27dvh,215px)]' : 'aspect-[360/250] md:h-[clamp(200px,40dvh,300px)]'}`}>
                 <Art />
               </div>
-              <div className="border-t border-slate-200 bg-white px-4 pb-8 pt-6 text-center md:px-8 md:pb-10 md:pt-8">
+              <div className={`border-t border-slate-200 bg-white text-center md:px-8 ${legend ? 'px-3 pb-2 pt-3 md:pb-4 md:pt-4' : 'px-4 pb-8 pt-6 md:pb-10 md:pt-8'}`}>
                 <h3 className="text-base font-bold text-slate-900 md:text-lg">
                   <span className="mr-1.5 inline-grid h-[22px] w-[22px] -translate-y-px place-items-center rounded-full bg-indigo-600 align-middle text-xs font-bold text-white">{i + 1}</span>
                   {title}
                 </h3>
-                <p className="mt-2.5 min-h-[2lh] break-keep text-sm leading-relaxed text-slate-700 [text-wrap:balance] md:hidden">{short}</p>
-                <p className="mt-2.5 hidden min-h-[2lh] break-keep text-[15px] leading-relaxed text-slate-700 [text-wrap:balance] md:block">{long}</p>
+                {legend ?? (
+                  <>
+                    <p className="mt-2.5 min-h-[2lh] break-keep text-sm leading-relaxed text-slate-700 [text-wrap:balance] md:hidden">{short}</p>
+                    <p className="mt-2.5 hidden min-h-[2lh] break-keep text-[15px] leading-relaxed text-slate-700 [text-wrap:balance] md:block">{long}</p>
+                  </>
+                )}
               </div>
             </section>
           ))}

@@ -2,8 +2,6 @@
 export const INK = '#1e293b';
 export const LINE = '#475569';
 export const THIN = '#7c8aa0';
-export const DIM = '#475569';
-export const DIM_LINE = '#94a3b8';
 export const ACCENT = '#4f46e5';
 export const DANGER = '#ef4444';
 export const GUIDE = '#06b6d4';

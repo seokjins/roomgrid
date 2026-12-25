@@ -7,8 +7,8 @@ function Scene({ id, label, children }: { id: string; label: string; children: R
     <svg viewBox="0 0 360 250" role="img" aria-label={label} className="block h-full w-full" fontFamily="inherit">
       <defs>
         <radialGradient id={`${id}-bg`} cx="50%" cy="38%" r="70%">
-          <stop offset="0" stopColor="#fff" />
-          <stop offset="1" stopColor="#eef2ff" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--ug-glow, #fff)" />
+          <stop offset="1" stopColor="var(--ug-glow, #fff)" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="360" height="250" fill={`url(#${id}-bg)`} />
@@ -17,7 +17,7 @@ function Scene({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-/* ① 방 크기 & 벽·바닥 */
+/* ② 방 크기 & 벽·바닥 */
 export function SceneRoom() {
   return (
     <Scene id="ug1" label="가로 360cm, 세로 320cm 치수가 붙은 방 평면과, 바닥과 벽을 바꾸는 우드 마루, 포세린 타일, 템바보드 견본">
@@ -60,9 +60,9 @@ export function SceneRoom() {
         <path d="M199 140h-37" stroke={C.ink} strokeWidth="2.2" />
       </g>
       <Dim x1={44} y1={31} x2={208} y2={31} label="가로 360" />
-      <path d="M44 24v20M208 24v20" stroke={C.indigo} strokeWidth="1" opacity=".45" />
+      <path d="M44 24v20M208 24v20" stroke={C.accent} strokeWidth="1" opacity=".45" />
       <Dim x1={25} y1={50} x2={25} y2={200} label="세로 320" />
-      <path d="M18 50h20M18 200h20" stroke={C.indigo} strokeWidth="1" opacity=".45" />
+      <path d="M18 50h20M18 200h20" stroke={C.accent} strokeWidth="1" opacity=".45" />
       {/* 벽을 끄는 손잡이 */}
       <g className="ug-nudge">
         <circle cx="208" cy="104" r="9" fill={C.indigo} stroke="#fff" strokeWidth="2" />
@@ -85,12 +85,12 @@ export function SceneRoom() {
         </Card>
       ))}
       <g className="ug-pick">
-        <rect x="236" y="24" width="108" height="62" rx="11" fill="none" stroke={C.indigo} strokeWidth="2.6" />
+        <rect x="236" y="24" width="108" height="62" rx="11" fill="none" stroke={C.accent} strokeWidth="2.6" />
         <circle cx="341" cy="28" r="8.5" fill={C.indigo} stroke="#fff" strokeWidth="1.6" />
         <path d="m337.2 28.2 2.7 2.7 5-5.3" stroke="#fff" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </g>
-      <path d="M233 122q-12 10-20 6" stroke={C.indigo} strokeWidth="2" fill="none" strokeLinecap="round" strokeDasharray="1 5" />
-      <T x={126} y={225} size={12} fill="#64748b">
+      <path d="M233 122q-12 10-20 6" stroke={C.accent} strokeWidth="2" fill="none" strokeLinecap="round" strokeDasharray="1 5" />
+      <T x={126} y={225} size={12} fill={C.sub}>
         눌러서 바로 바꿔 보기
       </T>
     </Scene>
@@ -103,9 +103,9 @@ const GESTURES: { name: string; what: string; art: ReactNode }[] = [
     what: '선택 → ↻ 90°',
     art: (
       <>
-        <rect x="24" y="9" width="22" height="16" rx="2" fill={C.wood} stroke={C.indigo} strokeWidth="1.8" />
-        <circle className="ug-tap" cx="35" cy="19" r="7" fill="none" stroke={C.indigo} strokeWidth="1.8" />
-        <path d="M65 22a7 7 0 1 1 1.5-7M67 9.5v6h-6" stroke={C.indigo} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="24" y="9" width="22" height="16" rx="2" fill={C.wood} stroke={C.accent} strokeWidth="1.8" />
+        <circle className="ug-tap" cx="35" cy="19" r="7" fill="none" stroke={C.accent} strokeWidth="1.8" />
+        <path d="M65 22a7 7 0 1 1 1.5-7M67 9.5v6h-6" stroke={C.accent} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <Hand x={35} y={19} k={0.95} />
       </>
     ),
@@ -116,9 +116,9 @@ const GESTURES: { name: string; what: string; art: ReactNode }[] = [
     art: (
       <>
         <rect x="11" y="9" width="20" height="15" rx="2" fill="none" stroke={C.line} strokeWidth="1.3" strokeDasharray="3 2.5" />
-        <path d="M34 16.5h13" stroke={C.indigo} strokeWidth="1.8" strokeDasharray="3 3" />
+        <path d="M34 16.5h13" stroke={C.accent} strokeWidth="1.8" strokeDasharray="3 3" />
         <g className="ug-slide-x">
-          <rect x="50" y="9" width="20" height="15" rx="2" fill={C.wood} stroke={C.indigo} strokeWidth="1.8" />
+          <rect x="50" y="9" width="20" height="15" rx="2" fill={C.wood} stroke={C.accent} strokeWidth="1.8" />
           <Hand x={60} y={18} k={0.95} />
         </g>
       </>
@@ -129,9 +129,9 @@ const GESTURES: { name: string; what: string; art: ReactNode }[] = [
     what: '화면 돌리기',
     art: (
       <>
-        <path d="M22 14 40 6l18 8-18 8Z" fill={C.indigoPale} stroke={C.indigo} strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M15 17c3 14 47 14 50 0" stroke={C.indigo} strokeWidth="1.8" fill="none" strokeLinecap="round" />
-        <path d="m10.5 21 4.3-5 4.7 4.5M60.5 20.5l4.7-4.5 4.3 5" stroke={C.indigo} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M22 14 40 6l18 8-18 8Z" fill={C.indigoPale} stroke={C.accent} strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M15 17c3 14 47 14 50 0" stroke={C.accent} strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        <path d="m10.5 21 4.3-5 4.7 4.5M60.5 20.5l4.7-4.5 4.3 5" stroke={C.accent} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <g className="ug-swing">
           <Hand x={40} y={24} k={0.8} />
         </g>
@@ -144,21 +144,21 @@ const GESTURES: { name: string; what: string; art: ReactNode }[] = [
     art: (
       <>
         <g className="ug-pinch-a">
-          <circle cx="27" cy="26" r="5.5" fill={C.indigoSoft} stroke={C.indigo} strokeWidth="1.6" />
+          <circle cx="27" cy="26" r="5.5" fill={C.indigoSoft} stroke={C.accent} strokeWidth="1.6" />
         </g>
         <g className="ug-pinch-b">
-          <circle cx="45" cy="11" r="5.5" fill={C.indigoSoft} stroke={C.indigo} strokeWidth="1.6" />
+          <circle cx="45" cy="11" r="5.5" fill={C.indigoSoft} stroke={C.accent} strokeWidth="1.6" />
         </g>
         <path d="m18 34-5 4M13 33v5h5M54 3.5l4-3.5" stroke="none" />
-        <path d="M20 32l-6 5M14 31.5V37h5.5M52 5.5 58 .5M52.5.5H58V6" stroke={C.indigo} strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M20 32l-6 5M14 31.5V37h5.5M52 5.5 58 .5M52.5.5H58V6" stroke={C.accent} strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <rect x="59" y="14" width="13" height="21" rx="6.5" fill="#fff" stroke={C.ink} strokeWidth="1.4" />
-        <path className="ug-wheel" d="M65.5 18.5v5" stroke={C.indigo} strokeWidth="2.2" strokeLinecap="round" />
+        <path className="ug-wheel" d="M65.5 18.5v5" stroke={C.accent} strokeWidth="2.2" strokeLinecap="round" />
       </>
     ),
   },
 ];
 
-/* ② 2D · 3D 배치와 조작 */
+/* ③ 2D · 3D 배치와 조작 */
 export function ScenePlace() {
   const r = { x: 268, y: 53, s: 22 };
   return (
@@ -174,10 +174,10 @@ export function ScenePlace() {
           <path d="M35 5v95M65 5v95M95 5v95M5 35h108M5 65h108" stroke="#e8d8bd" strokeWidth=".8" />
           <rect x="56" y="-.5" width="36" height="6" fill="#e0f2fe" stroke="#38bdf8" />
           <PlanBed x={7} y={7} k={29} />
-          <rect x="56" y="8" width="35" height="17.5" rx="2" fill="none" stroke={C.indigo} strokeWidth="1.2" strokeDasharray="3 2.5" />
+          <rect x="56" y="8" width="35" height="17.5" rx="2" fill="none" stroke={C.accent} strokeWidth="1.2" strokeDasharray="3 2.5" />
           <g className="ug-plan-move">
             <PlanDesk x={56} y={8} k={29} />
-            <rect x="53.5" y="5.5" width="40" height="22.5" rx="3.5" fill="none" stroke={C.indigo} strokeWidth="2" />
+            <rect x="53.5" y="5.5" width="40" height="22.5" rx="3.5" fill="none" stroke={C.accent} strokeWidth="2" />
             <Hand x={76} y={17} k={1.25} />
           </g>
         </g>
@@ -187,7 +187,7 @@ export function ScenePlace() {
       <g>
         <circle cx="180" cy="82" r="17" fill={C.indigo} />
         <path d="M171 78h16M183 73.5l4.5 4.5M189 86h-16M177 90.5l-4.5-4.5" stroke="#fff" strokeWidth="2.3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <circle className="ug-ring" cx="180" cy="82" r="17" fill="none" stroke={C.indigo} strokeWidth="2" />
+        <circle className="ug-ring" cx="180" cy="82" r="17" fill="none" stroke={C.accent} strokeWidth="2" />
       </g>
 
       <Card x={196} y={10} w={152} h={144} r={11}>
@@ -207,10 +207,10 @@ export function ScenePlace() {
       {GESTURES.map((g, i) => (
         <Card key={g.name} x={12 + i * 85.3} y={164} w={80} h={78} r={9}>
           {g.art}
-          <T x={40} y={56.5} size={11} bold fill={C.ink}>
+          <T x={40} y={56.5} size={11} bold fill={C.title}>
             {g.name}
           </T>
-          <T x={40} y={70.5} size={10.5} fill="#64748b">
+          <T x={40} y={70.5} size={10.5} fill={C.sub}>
             {g.what}
           </T>
         </Card>
@@ -219,7 +219,7 @@ export function ScenePlace() {
   );
 }
 
-/* ③ 실내뷰와 채광 */
+/* ④ 실내뷰와 채광 */
 export function SceneSun() {
   return (
     <Scene id="ug3" label="방 안에서 창문을 바라본 모습. 해가 아침, 한낮, 노을 자리로 움직이며 바닥의 햇빛이 옮겨 가고, 밤에는 커튼박스 간접등이 켜짐">
@@ -270,7 +270,7 @@ export function SceneSun() {
       ).map(([n, cx, cy, tx, ty]) => (
         <g key={n}>
           <circle cx={cx} cy={cy} r="6" fill="#fff" stroke="#f0b429" strokeWidth="1.6" />
-          <T x={tx} y={ty + 4} size={12} bold fill="#b45309">
+          <T x={tx} y={ty + 4} size={12} bold fill="var(--ug-sun, #b45309)">
             {n}
           </T>
         </g>
@@ -343,16 +343,16 @@ export function SceneSun() {
       <path d="m50.5 225.5 9 5.5-9 5.5Z" fill="#fff" />
       <rect x="76" y="227.5" width="210" height="7" rx="3.5" fill="url(#ug3-day)" />
       <g className="ug-knob">
-        <circle cx="160" cy="231" r="8" fill="#fff" stroke={C.indigo} strokeWidth="3" />
+        <circle cx="160" cy="231" r="8" fill="#fff" stroke={C.accent} strokeWidth="3" />
       </g>
-      <T x={307} y={235.5} size={12} bold fill="#3730a3">
+      <T x={307} y={235.5} size={12} bold fill={C.title}>
         밤
       </T>
     </Scene>
   );
 }
 
-/* ④ 쇼룸과 가구 찾기 */
+/* ⑤ 쇼룸과 가구 찾기 */
 export function SceneShop() {
   const r = { x: 86, y: 148, s: 50 };
   const { at } = iso(r.x, r.y, r.s);
@@ -363,7 +363,7 @@ export function SceneShop() {
   const [dx, dy] = p([1.34, 0.6, 0.74]);
   return (
     <Scene id="ug4" label="스타일 쇼룸의 추천 방을 참고해 놓은 책상에 120×60cm 치수가 붙고, 같은 크기의 실제 상품 카드로 이어지는 모습">
-      <T x={12} y={19} size={12} bold fill={C.ink} anchor="start">
+      <T x={12} y={19} size={12} bold fill={C.title} anchor="start">
         스타일 쇼룸
       </T>
       {(
@@ -383,32 +383,32 @@ export function SceneShop() {
         </Card>
       ))}
       <g className="ug-pick-room">
-        <rect x="10" y="25" width="55" height="46" rx="9" fill="none" stroke={C.indigo} strokeWidth="2.4" />
+        <rect x="10" y="25" width="55" height="46" rx="9" fill="none" stroke={C.accent} strokeWidth="2.4" />
       </g>
-      <path className="ug-flow" d="M24 77q-8 38 14 58" stroke={C.indigo} strokeWidth="2.2" fill="none" strokeLinecap="round" strokeDasharray="5 5" />
+      <path className="ug-flow" d="M24 77q-8 38 14 58" stroke={C.accent} strokeWidth="2.2" fill="none" strokeLinecap="round" strokeDasharray="5 5" />
 
       {/* 놓은 책상 */}
       <ellipse cx="98" cy="180" rx="80" ry="36" fill="#e9d3b0" />
       <ellipse cx="98" cy="180" rx="80" ry="36" fill="none" stroke="#d8bb8d" />
       <IsoDesk {...r} at={[0, 0, 0]} />
       <IsoChair {...r} at={[0.42, 0.62, 0]} />
-      <path d={`M${ax} ${ay}L${bx} ${by}M${cx} ${cy}L${dx} ${dy}`} stroke={C.indigo} strokeWidth="2" strokeLinecap="round" />
+      <path d={`M${ax} ${ay}L${bx} ${by}M${cx} ${cy}L${dx} ${dy}`} stroke={C.accent} strokeWidth="2" strokeLinecap="round" />
       {[ax, bx, cx, dx].map((v, i) => (
-        <circle key={v} cx={v} cy={[ay, by, cy, dy][i]} r="2.6" fill={C.indigo} />
+        <circle key={i} cx={v} cy={[ay, by, cy, dy][i]} r="2.6" fill={C.accent} />
       ))}
       <g className="ug-tag">
-        <path d="M108 108v-9" stroke={C.indigo} strokeWidth="1.8" />
+        <path d="M108 108v-9" stroke={C.accent} strokeWidth="1.8" />
         <rect x="64" y="77" width="88" height="23" rx="11.5" fill={C.indigo} />
         <T x={108} y={93} size={13} bold fill="#fff">
           120×60cm
         </T>
       </g>
-      <T x={98} y={238} size={12} fill="#64748b">
+      <T x={98} y={238} size={12} fill={C.sub}>
         내가 놓은 책상
       </T>
 
-      <path className="ug-flow" d="M176 160h25" stroke={C.indigo} strokeWidth="3" strokeLinecap="round" strokeDasharray="6 6" />
-      <path d="m199 151 11 9-11 9Z" fill={C.indigo} />
+      <path className="ug-flow" d="M176 160h25" stroke={C.accent} strokeWidth="3" strokeLinecap="round" strokeDasharray="6 6" />
+      <path d="m199 151 11 9-11 9Z" fill={C.accent} />
 
       {/* 상품 카드 */}
       <Card x={217} y={22} w={131} h={216} r={13}>
@@ -420,7 +420,7 @@ export function SceneShop() {
         <T x={51} y={26} size={11.5} bold fill="#fff">
           RoomGrid 픽
         </T>
-        <T x={12} y={119} size={13} bold fill={C.ink} anchor="start">
+        <T x={12} y={119} size={13} bold fill={C.title} anchor="start">
           원목 책상
         </T>
         <rect x="12" y="128" width="107" height="24" rx="7" fill="#ecfdf5" />
@@ -432,7 +432,7 @@ export function SceneShop() {
         <T x={65.5} y={192} size={12.5} bold fill="#fff">
           상품 보러 가기
         </T>
-        <path d="M12 162h60" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+        <path d="M12 162h60" stroke={C.cardLine} strokeWidth="5" strokeLinecap="round" />
       </Card>
     </Scene>
   );
@@ -448,6 +448,7 @@ function QrMark({ x, y, k }: { x: number; y: number; k: number }) {
   );
   return (
     <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <rect x="-2" y="-2" width="23" height="23" rx="2.5" fill="#fff" />
       {eye(0, 0)}
       {eye(12, 0)}
       {eye(0, 12)}
@@ -456,7 +457,7 @@ function QrMark({ x, y, k }: { x: number; y: number; k: number }) {
   );
 }
 
-/* ⑤ 저장 · 4컷 · 공유 */
+/* ⑥ 저장 · 4컷 · 공유 */
 export function SceneShare() {
   return (
     <Scene id="ug5" label="평면도와 3D 화면 세 장을 모은 4컷 이미지, 여러 방을 모아 둔 내 방 저장함, 링크와 QR 공유">
@@ -466,7 +467,7 @@ export function SceneShare() {
           <Card x={16} y={20} w={178} h={204} r={11}>
             <rect x="11" y="10" width="14" height="14" rx="4" fill={C.indigo} />
             <path d="m18 13 4.5 2.4v4L18 21.5l-4.5-2.1v-4Z" fill="#fff" />
-            <T x={31} y={21.5} size={12} bold fill={C.ink} anchor="start">
+            <T x={31} y={21.5} size={12} bold fill={C.title} anchor="start">
               내 방 4컷
             </T>
             <g transform="translate(10 32)">
@@ -508,7 +509,7 @@ export function SceneShare() {
       </g>
 
       {/* 저장함 */}
-      <T x={214} y={27} size={12} bold fill={C.ink} anchor="start">
+      <T x={214} y={27} size={12} bold fill={C.title} anchor="start">
         내 방 저장함
       </T>
       {(
@@ -522,10 +523,10 @@ export function SceneShare() {
           <IsoRoom x={23} y={12} s={5.2} h={1.1} planks={false}>
             {i === 0 ? <IsoDesk x={23} y={12} s={5.2} /> : <IsoBed x={23} y={12} s={5.2} at={[1.2, 0.05, 0]} />}
           </IsoRoom>
-          <T x={49} y={18} size={12} bold fill={C.ink} anchor="start">
+          <T x={49} y={18} size={12} bold fill={C.title} anchor="start">
             {name}
           </T>
-          <T x={49} y={31} size={10.5} fill="#059669" anchor="start">
+          <T x={49} y={31} size={10.5} fill={C.ok} anchor="start">
             ✓ 저장됨
           </T>
         </Card>
@@ -540,7 +541,7 @@ export function SceneShare() {
       {/* 공유 */}
       <Card x={212} y={150} w={64} h={76} r={11}>
         <circle cx="32" cy="29" r="19" fill={C.indigoPale} />
-        <g transform="rotate(-45 32 29)" stroke={C.indigo} strokeWidth="3" fill="none" strokeLinecap="round">
+        <g transform="rotate(-45 32 29)" stroke={C.accent} strokeWidth="3" fill="none" strokeLinecap="round">
           <path d="M29 23.5h-5a5.5 5.5 0 0 0 0 11h5M35 23.5h5a5.5 5.5 0 0 1 0 11h-5M27 29h10" />
         </g>
         <T x={32} y={65} size={12} bold>
@@ -559,6 +560,7 @@ export function SceneShare() {
 
 /** 움직임. 지금 보는 장만 움직이고, 움직임을 줄이도록 설정한 기기에서는 멈춘 그림 */
 export const SCENE_CSS = `
+.dark{--ug-fill:#5f62ef;--ug-accent:#818cf8;--ug-pale:#363e7c;--ug-title:#f8fafc;--ug-text:#e2e8f0;--ug-sub:#cbd5e1;--ug-ok:#6ee7b7;--ug-card:#1e293b;--ug-card-line:#46566f;--ug-glow:#26314a;--ug-sun:#fcd34d;--ug-bar:#0f172a;--ug-pill:#2b3a52;--ug-on:#5f62ef;--ug-ontext:#fff}
 @keyframes ug-pick{0%,28%{transform:translateY(0)}34%,61%{transform:translateY(67px)}67%,94%{transform:translateY(134px)}100%{transform:translateY(0)}}
 @keyframes ug-tile{0%,29%,95%,100%{opacity:0}34%,90%{opacity:1}}
 @keyframes ug-tambour{0%,62%,96%,100%{opacity:0}67%,92%{opacity:1}}

@@ -32,7 +32,7 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
     <div
       role="toolbar"
       aria-label={`${name} 3D 편집`}
-      className={`slim absolute left-1/2 z-[5] flex h-10 max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/70 bg-white/80 px-1 shadow-md backdrop-blur-md transition-opacity [--touch:32px] ${
+      className={`slim absolute left-1/2 z-[5] flex h-10 max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/70 bg-white/80 dark:border-white/10 dark:bg-white/95 px-1 shadow-md backdrop-blur-md transition-opacity [--touch:32px] ${
         moving ? 'pointer-events-none opacity-40' : ''
       } ${className}`}
     >

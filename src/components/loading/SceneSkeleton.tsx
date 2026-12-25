@@ -20,7 +20,7 @@ export function SceneSkeleton() {
     <div
       role="status"
       data-scene-skeleton
-      className={`pointer-events-none absolute inset-0 grid place-items-center bg-gradient-to-b from-slate-50 to-slate-200 transition-opacity duration-300 ${waiting ? '' : 'opacity-0'}`}
+      className={`pointer-events-none absolute inset-0 grid place-items-center bg-gradient-to-b from-slate-50 to-slate-200 dark:from-[#1c2434] dark:to-[#141923] transition-opacity duration-300 ${waiting ? '' : 'opacity-0'}`}
     >
       <div className="flex flex-col items-center gap-3.5">
         <img src={APP_ICON} width={72} height={72} alt="" draggable={false} className="h-[72px] w-[72px] animate-breathe motion-reduce:animate-none rounded-2xl shadow-lg ring-1 ring-black/5" />

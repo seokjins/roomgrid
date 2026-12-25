@@ -194,7 +194,7 @@ export function LightColorPicker({ items = LIGHT_PRESETS }: { items?: LightPrese
         label: p.short ?? p.name,
         title: `${p.name}: ${p.description}`,
         icon: (
-          <span className="flex items-center gap-1 text-[10px] font-medium leading-none tabular-nums opacity-80">
+          <span className="flex items-center gap-1 text-[10px] font-medium leading-none tabular-nums">
             <span className="h-2.5 w-2.5 rounded-full ring-1 ring-slate-300" style={{ backgroundColor: p.color }} />
             {p.kelvin}K
           </span>

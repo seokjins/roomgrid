@@ -32,7 +32,7 @@ export function QRSharePanel({ url, onClose }: { url: string; onClose: () => voi
       <p className="text-center text-xs text-slate-600">휴대폰 카메라로 찍으면 이 배치가 바로 열려요</p>
 
       {/* QR 본체: 흰 배경 + 넉넉한 여백(quiet zone)으로 인식률 확보 */}
-      <div className="mx-auto mt-3 grid aspect-square w-[min(256px,62vw,40dvh)] place-items-center rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="light mx-auto mt-3 grid aspect-square w-[min(256px,62vw,40dvh)] place-items-center rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         {url ? (
           <QRCodeSVG value={url} size={256} level="M" marginSize={4} bgColor="#ffffff" fgColor="#0f172a" title="RoomGrid 공유 QR 코드" style={{ width: '100%', height: 'auto', display: 'block' }} />
         ) : (
