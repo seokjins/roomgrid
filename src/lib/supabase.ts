@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-/** 로그인 상태를 기기에 보관하는 이름. 라이브러리를 받기 전에도 로그인했는지 바로 알 수 있게 정해 둠 (store/authStore.ts) */
+/** 로그인 상태를 기기에 보관하는 이름. 라이브러리를 받기 전에도 로그인했는지 바로 알 수 있게 정해 둠 (lib/session.ts) */
 export const AUTH_KEY = 'roomgrid:auth';
 
 /** 환경변수가 없으면 앱은 로컬 모드로 동작하고 클라우드 버튼만 비활성화된다. */

@@ -36,7 +36,8 @@ const preloadScene: Plugin = {
   name: 'preload-scene',
   transformIndexHtml: {
     order: 'post',
-    handler(html, { bundle }) {
+    handler(html, { bundle, path }) {
+      if (path !== '/index.html') return; // /contact 는 3D 를 쓰지 않음
       const chunks = Object.values(bundle ?? {}).filter((c) => c.type === 'chunk');
       const scene = chunks.find((c) => c.name === 'Scene3D');
       if (!scene) return;
@@ -95,7 +96,7 @@ footer nav a{padding:10px 0}
 ${body}
 <footer>
 <p>${COUPANG_NOTICE}</p>
-<nav><a href="/${other}">${POLICIES[other].title}</a><a href="/">RoomGrid 열기</a></nav>
+<nav><a href="/${other}">${POLICIES[other].title}</a><a href="/contact">문의하기</a><a href="/">RoomGrid 열기</a></nav>
 </footer>
 </main>
 </body>
@@ -108,6 +109,7 @@ const policyPages: Plugin = {
   name: 'policy-pages',
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
+      if (/^\/contact\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/contact.html';
       const id = req.url?.match(/^\/(privacy|terms)\/?(?:\?|$)/)?.[1] as PolicyId | undefined;
       if (!id) return next();
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -122,8 +124,11 @@ const policyPages: Plugin = {
 /** 버튼을 누를 때만 받는 실사 렌더 파일 */
 const RENDER_FILES = ['**/RenderStudio-*.js', '**/vendor-pathtracer-*.js'];
 
+/** 두 페이지(index, contact)가 함께 쓰는 묶음도 이름이 index 가 되면 앱 버전 확인(src/lib/appUpdate.ts)과 헷갈리므로 바꿈 */
+const chunkFileNames = ({ name }: { name: string }) => `assets/${name === 'index' ? 'shared' : '[name]'}-[hash].js`;
+
 export default defineConfig({
-  build: { rollupOptions: { output: { manualChunks } } },
+  build: { rollupOptions: { input: { index: 'index.html', contact: 'contact.html' }, output: { manualChunks, chunkFileNames } } },
   plugins: [
     react(),
     preloadScene,
@@ -177,7 +182,7 @@ export default defineConfig({
               try {
                 return await Promise.race([online, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('slow')), 4000))]);
               } catch {
-                const page = new URL(request.url).pathname.match(/^\/(privacy|terms)\/?$/)?.[1] ?? 'index';
+                const page = new URL(request.url).pathname.match(/^\/(privacy|terms|contact)\/?$/)?.[1] ?? 'index';
                 return (await caches.match(`/${page}.html`, { ignoreSearch: true })) ?? online;
               }
             },

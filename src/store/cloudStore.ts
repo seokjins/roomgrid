@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ToastKind } from '../components/layout/ToastBubble';
 import { copyText } from '../lib/clipboard';
 import { LayoutUnavailable, loadLayout, uploadLayout } from '../lib/layoutApi';
 import { keepCurrentWork } from '../lib/myRooms';
@@ -6,7 +7,6 @@ import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
 import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
 
 type Status = 'idle' | 'sharing' | 'loading' | 'error';
-type ToastKind = 'success' | 'error' | 'info';
 
 interface Toast {
   id: number;

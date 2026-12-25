@@ -3,8 +3,9 @@ import { useAuthStore, type Member } from '../store/authStore';
 import { useBootStore } from '../store/bootStore';
 import { useCloudStore } from '../store/cloudStore';
 import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
+import { storedMember } from './session';
 import { urlLayoutId } from './snapshot';
-import { AUTH_KEY, getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
+import { getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
 
 /** 게스트로 시작했다는 기록. 같은 세션(탭)에서는 시작 화면을 다시 띄우지 않음 */
 const GUEST_KEY = 'roomgrid:guest';
@@ -43,15 +44,6 @@ export function authMessage(error: unknown): string {
   if (!navigator.onLine || e.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(e.message ?? '')) return OFFLINE;
   if (e.status === 429) return MESSAGES.over_request_rate_limit;
   return '잠시 문제가 생겼어요. 조금 뒤 다시 시도해 주세요';
-}
-
-function storedMember(): Member | null {
-  try {
-    const user = (JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { user?: { id?: unknown; email?: unknown } } | null)?.user;
-    return typeof user?.id === 'string' ? { id: user.id, email: String(user.email ?? '') } : null;
-  } catch {
-    return null;
-  }
 }
 
 /** 로그인한 사람이 바뀜: 저장함을 그 사람의 것으로 바꾸고 맞춤 */

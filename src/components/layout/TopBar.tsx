@@ -3,6 +3,7 @@ import { keepCurrentWork } from '../../lib/myRooms';
 import { setUrlLayoutId } from '../../lib/snapshot';
 import { useLayoutStore } from '../../store/layoutStore';
 import { AccountButton } from '../account/AccountButton';
+import { ContactButton } from '../contact/ContactButton';
 import { AutosaveStatus, MyRoomsButton } from './MyRoomsButton';
 import { RoomSizeControl } from './RoomSizeControl';
 import { SheetButton } from './SheetButton';
@@ -28,7 +29,7 @@ export function TopBar() {
         <img src={APP_ICON} width={32} height={32} alt="" draggable={false} className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm ring-1 ring-black/5" />
         <div className="hidden leading-tight lg:block">
           <h1 className="text-[15px] font-bold tracking-tight text-slate-900">RoomGrid</h1>
-          <p className="text-[11px] text-slate-500 xl:max-[1399px]:hidden">자취방 · 기숙사 가구 배치 시뮬레이터</p>
+          <p className="text-[11px] text-slate-500 xl:max-[1799px]:hidden">자취방 · 기숙사 가구 배치 시뮬레이터</p>
         </div>
       </div>
 
@@ -41,8 +42,8 @@ export function TopBar() {
         </span>
       </div>
 
-      {/* 휴대폰·태블릿은 한 줄에 다 들어가도록 버튼 폭만 40px, 아주 좁으면 36px (높이는 44px 유지) */}
-      <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2 max-lg:[&_.touch-target]:min-w-10 max-[339px]:[&_.touch-target]:min-w-9">
+      {/* 휴대폰·태블릿은 한 줄에 다 들어가도록 버튼 폭만 40px, 휴대폰은 35~36px (높이는 44px 유지) */}
+      <div className="ml-auto flex shrink-0 items-center gap-1 max-sm:gap-0.5 lg:gap-2 xl:max-[1365px]:gap-1 max-lg:[&_.touch-target]:min-w-10 max-sm:[&_.touch-target]:min-w-9 max-[389px]:[&_.touch-target]:min-w-[35px]">
         <AutosaveStatus />
         <MyRoomsButton />
         <ShareButtons />
@@ -61,6 +62,7 @@ export function TopBar() {
           <span className="2xl:hidden">↺</span>
           <span className="hidden 2xl:inline">초기화</span>
         </button>
+        <ContactButton />
         <AccountButton />
       </div>
     </header>
