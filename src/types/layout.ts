@@ -117,8 +117,6 @@ export interface Point {
   y: number;
 }
 
-export type OptionName = 'A' | 'B' | 'C';
-
 /**
  * 방의 방위: 평면 아래쪽 벽('S' 벽)이 실제로 바라보는 방위.
  * (이전 버전은 창문이 항상 아래쪽 벽에 있어 '창문 방위'와 같은 값 → 저장본 그대로 호환)

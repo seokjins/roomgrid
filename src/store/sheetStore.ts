@@ -53,7 +53,7 @@ function buildInfo(): SheetInfo {
       { text: `조명 ${getCeilingLight(interior.ceilingLight).short}${interior.coveOn ? '·간접등' : ''} ${getLight(interior.lightId).name}` },
       ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}` }] : []),
     ],
-    context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} (배치안 ${s.optionName}) · ${date} 저장`,
+    context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} · ${date} 저장`,
     diagnosis:
       conflicts.length === 0
         ? { ok: true, text: '충돌 0건 · 가구 겹침 없음 · 문 스윙 확보' }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ROOM_LIMITS, ROOM_PRESETS, clampDimension, roomArea, type RoomDimension } from '../../lib/roomSize';
+import { useIsPhone } from '../../hooks/useMediaQuery';
 import { useLayoutStore } from '../../store/layoutStore';
+import { Panel } from './Panel';
 
 const FIELDS: { key: RoomDimension; label: string; hint?: string }[] = [
   { key: 'width', label: '가로' },
@@ -69,7 +71,7 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={onKey}
-            className="h-7 w-14 border-x border-slate-200 coarse:h-11 text-center text-xs font-semibold tabular-nums text-slate-800 outline-none [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="h-7 w-14 border-x border-slate-200 coarse:h-11 text-center text-xs font-semibold tabular-nums text-slate-800 outline-none max-md:text-base [appearance:textfield] focus:bg-indigo-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <button
             type="button"
@@ -109,17 +111,57 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
-/** 상단 바의 [방 크기] 버튼 → 방 크기 조정 팝오버 */
-export function RoomSizeControl() {
+function RoomSizeForm() {
   const room = useLayoutStore((s) => s.room);
   const resizeRoom = useLayoutStore((s) => s.resizeRoom);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-1.5">
+        {ROOM_PRESETS.map((p) => {
+          const active = p.width === room.width && p.depth === room.depth;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => resizeRoom({ width: p.width, depth: p.depth })}
+              className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                active ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <span className={`block text-xs font-semibold ${active ? 'text-indigo-700' : 'text-slate-700'}`}>{p.label}</span>
+              <span className="block text-[11px] tabular-nums text-slate-400">
+                {p.width}×{p.depth} · {roomArea(p).pyeong}평
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 space-y-3">
+        {FIELDS.map((f) => (
+          <DimensionField key={f.key} field={f} value={room[f.key]} onChange={(v) => resizeRoom({ [f.key]: v })} />
+        ))}
+      </div>
+
+      <p className="mt-3 rounded-md bg-slate-50 px-2 py-1.5 text-[11px] leading-relaxed text-slate-500">
+        방을 줄이면 벽 밖으로 나간 가구·창문·문이 안쪽으로 자동 보정돼요.
+      </p>
+    </>
+  );
+}
+
+/** 상단 바의 [방 크기] 버튼. 휴대폰은 하단 시트, 태블릿 이상은 버튼 아래 창 */
+export function RoomSizeControl() {
+  const room = useLayoutStore((s) => s.room);
+  const phone = useIsPhone();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const area = roomArea(room);
+  const areaText = `${area.m2}㎡ · 약 ${area.pyeong}평`;
 
-  // 바깥 클릭 / Esc 로 닫기
+  // 버튼 아래 창: 바깥 클릭 / Esc 로 닫기
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const onDown = (e: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
@@ -132,7 +174,7 @@ export function RoomSizeControl() {
       document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, phone]);
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -161,52 +203,20 @@ export function RoomSizeControl() {
         <ChevronIcon open={open} />
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="방 크기 조정"
-          // 휴대폰: 상단 바 아래 줄 왼쪽 끝 버튼 기준으로 화면 폭에 맞춰 펼침 / 태블릿 이상: 버튼 아래 고정 폭
-          className="absolute left-0 top-full z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-[24rem] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl max-md:max-h-[calc(100dvh-7rem)] max-md:overflow-y-auto sm:w-80"
-        >
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-bold text-slate-900">방 크기</h2>
-            <p className="text-xs font-semibold tabular-nums text-indigo-600">
-              {area.m2}㎡ · 약 {area.pyeong}평
-            </p>
+      {open &&
+        (phone ? (
+          <Panel title="방 크기" aside={areaText} onClose={() => setOpen(false)}>
+            <RoomSizeForm />
+          </Panel>
+        ) : (
+          <div role="dialog" aria-label="방 크기 조정" className="absolute left-0 top-full z-30 mt-2 max-h-[calc(100dvh-5rem)] w-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl">
+            <div className="mb-2.5 flex items-baseline justify-between">
+              <h2 className="text-sm font-bold text-slate-900">방 크기</h2>
+              <p className="text-xs font-semibold tabular-nums text-indigo-600">{areaText}</p>
+            </div>
+            <RoomSizeForm />
           </div>
-
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-            {ROOM_PRESETS.map((p) => {
-              const active = p.width === room.width && p.depth === room.depth;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => resizeRoom({ width: p.width, depth: p.depth })}
-                  className={`rounded-lg border px-2 py-1.5 text-left transition ${
-                    active ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className={`block text-xs font-semibold ${active ? 'text-indigo-700' : 'text-slate-700'}`}>{p.label}</span>
-                  <span className="block text-[11px] tabular-nums text-slate-400">
-                    {p.width}×{p.depth} · {roomArea(p).pyeong}평
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 space-y-3">
-            {FIELDS.map((f) => (
-              <DimensionField key={f.key} field={f} value={room[f.key]} onChange={(v) => resizeRoom({ [f.key]: v })} />
-            ))}
-          </div>
-
-          <p className="mt-3 rounded-md bg-slate-50 px-2 py-1.5 text-[11px] leading-relaxed text-slate-500">
-            방을 줄이면 벽 밖으로 나간 가구·창문·문이 안쪽으로 자동 보정돼요. 저장하면 방 크기도 함께 저장됩니다.
-          </p>
-        </div>
-      )}
+        ))}
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { useLayoutStore } from '../store/layoutStore';
-import type { OptionName } from '../types/layout';
-import { isSnapshot, toOptionName } from './snapshot';
+import { isSnapshot } from './snapshot';
 
 /**
  * 켜 둔 화면을 새 버전으로 바꾸기.
@@ -46,7 +45,7 @@ export function watchForUpdate() {
 export function applyUpdate() {
   const s = useLayoutStore.getState();
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ snapshot: s.getSnapshot(), id: s.cloudId, title: s.title, optionName: s.optionName, dirty: s.dirty }));
+    sessionStorage.setItem(KEY, JSON.stringify({ snapshot: s.getSnapshot(), id: s.cloudId, title: s.title, visiting: s.visiting, dirty: s.dirty }));
   } catch {
     /* 맡겨 둘 수 없는 환경이면 저장된 배치만 다시 불러옴 */
   }
@@ -59,10 +58,10 @@ export function resumeLayout(): boolean {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return false;
     sessionStorage.removeItem(KEY);
-    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; optionName: OptionName; dirty: boolean };
+    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; visiting?: boolean; dirty: boolean };
     if (!isSnapshot(v.snapshot)) return false;
-    useLayoutStore.getState().applySnapshot(v.snapshot, { id: v.id ?? '', title: String(v.title), optionName: toOptionName(v.optionName) });
-    useLayoutStore.setState({ cloudId: v.id, dirty: v.dirty });
+    useLayoutStore.getState().applySnapshot(v.snapshot, { id: v.id, title: String(v.title) });
+    useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty });
     return true;
   } catch {
     return false;

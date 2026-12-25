@@ -1,5 +1,5 @@
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
-import type { Furniture, LayoutSnapshot, OptionName, PlantStyle } from '../types/layout';
+import type { Furniture, LayoutSnapshot, PlantStyle } from '../types/layout';
 import { normalizeColor } from './colors';
 
 type Obj = Record<string, unknown>;
@@ -54,8 +54,6 @@ export function sanitizeFurniture(f: Furniture): Furniture {
   return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }) };
 }
 
-export const toOptionName = (v: unknown): OptionName => (v === 'B' || v === 'C' ? v : 'A');
-
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /** 레이아웃 ID 또는 공유 링크(…?id=UUID)에서 ID 추출 */
@@ -70,18 +68,17 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const isLocalHost = () => LOCAL_HOSTS.includes(window.location.hostname);
 
 /**
- * 공유용 기본 주소. 배포 환경에서는 현재 주소를 쓰고,
- * 로컬 개발 중에는 VITE_PUBLIC_SITE_URL(배포 주소)이 있으면 그것을 써서 QR·링크가 휴대폰에서도 열리게 함.
+ * 공유 주소. VITE_PUBLIC_APP_URL(연결한 도메인)이 있으면 그 주소를, 없으면 지금 열린 주소를 씀.
+ * 안드로이드 앱(Capacitor) 안에서는 지금 주소가 https://localhost 이므로 앱을 만들 때 꼭 넣어야 함.
  */
-export function publicBaseUrl(): string {
-  const configured = import.meta.env.VITE_PUBLIC_SITE_URL?.replace(/\/+$/, '');
-  if (isLocalHost() && configured) return `${configured}/`;
-  return `${window.location.origin}${window.location.pathname}`;
+export function shareUrl(id: string): string {
+  const base = import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin;
+  return `${base.replace(/\/+$/, '')}/?id=${id}`;
 }
 
-export function shareUrl(id?: string | null): string {
-  const base = publicBaseUrl();
-  return id ? `${base}?id=${id}` : base;
+/** 주소창의 ?id= (공유 링크로 연 방) */
+export function urlLayoutId(): string | null {
+  return extractLayoutId(new URLSearchParams(window.location.search).get('id') ?? '');
 }
 
 /** 새로고침 시 같은 레이아웃을 다시 불러오도록 주소창의 ?id= 갱신 */

@@ -10,7 +10,6 @@ import { HistoryControls } from './components/editor2d/HistoryControls';
 import { MobileSelectionBar } from './components/editor2d/MobileSelectionBar';
 import { OpeningInspector } from './components/editor2d/OpeningInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
-import { InstallButton } from './components/layout/InstallButton';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
@@ -64,12 +63,11 @@ export default function App() {
     <div className="flex h-full flex-col bg-slate-50 max-md:h-[100dvh] max-md:overflow-hidden">
       <TopBar />
 
-      {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 앱 설치 (태블릿 이상은 상단 바 안에 표시) */}
+      {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 쇼룸 (태블릿 이상은 상단 바 안에 표시) */}
       <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-1.5 py-1 [--safe-pad:0.75rem] [--touch:36px] max-[359px]:gap-1 max-[359px]:[--safe-pad:0.5rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
         <ShowroomButton />
-        <InstallButton />
       </div>
 
       <main

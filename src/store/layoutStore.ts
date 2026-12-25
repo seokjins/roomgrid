@@ -20,7 +20,6 @@ import type {
   InteriorSettings,
   LayoutSnapshot,
   Opening,
-  OptionName,
   PlantStyle,
   Room,
   Rotation,
@@ -49,11 +48,12 @@ export interface LayoutState {
   wallFrames: WallFrame[];
   selectedId: string | null;
 
-  /** 클라우드 메타데이터 */
+  /** 방 이름 (저장함·공유 링크·4컷 시트) */
   title: string;
-  optionName: OptionName;
-  /** 마지막으로 저장/불러온 Supabase 행 id */
+  /** 이 배치를 마지막으로 공유했거나 공유 링크로 받은 Supabase 행 id */
   cloudId: string | null;
+  /** cloudId 가 내가 공유한 것이 아니라 링크로 받아 연 것인지 */
+  visiting: boolean;
   /** cloudId 이후 변경 사항이 있는지 */
   dirty: boolean;
 
@@ -111,7 +111,6 @@ export interface LayoutState {
   reset: () => void;
 
   setTitle: (title: string) => void;
-  setOptionName: (name: OptionName) => void;
   /** 마감재·색·조명 변경. merge 를 주면 짧은 시간 안의 연속 변경(색 끌어 고르기)을 되돌리기 기록 하나로 합침 */
   setInterior: (patch: Partial<InteriorSettings>, merge?: string) => void;
   setFacing: (facing: Facing) => void;
@@ -119,8 +118,9 @@ export interface LayoutState {
   /** 방 크기 변경 (범위·10cm 스냅 보정, 창문·문·가구 자동 보정) */
   resizeRoom: (patch: Partial<Room>) => void;
   getSnapshot: () => LayoutSnapshot;
-  applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string; title: string; optionName: OptionName }) => void;
-  markSaved: (id: string) => void;
+  applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string | null; title: string }) => void;
+  /** 공유용으로 올린 뒤: 올리는 동안 고치지 않았으면 지금 배치가 곧 그 링크의 내용 */
+  markShared: (id: string, uploaded: LayoutState) => void;
 }
 
 /**
@@ -200,8 +200,8 @@ const initialLayout = () => ({
   future: [] as HistoryEntry[],
   selectedId: null,
   title: DEFAULT_TITLE,
-  optionName: 'A' as OptionName,
   cloudId: null,
+  visiting: false,
   dirty: false,
   interior: { ...DEFAULT_INTERIOR },
   facing: 'S' as Facing,
@@ -460,7 +460,6 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   },
 
   setTitle: (title) => set({ title, dirty: true }),
-  setOptionName: (optionName) => set({ optionName, dirty: true }),
   setInterior: (patch, merge) => {
     const s = get();
     if ((Object.keys(patch) as (keyof InteriorSettings)[]).every((k) => patch[k] === s.interior[k])) return;
@@ -505,13 +504,17 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       facing: toFacing(snapshot.facing),
       selectedId: null,
       title: meta.title,
-      optionName: meta.optionName,
       cloudId: meta.id,
+      visiting: meta.id !== null,
       dirty: false,
     });
   },
 
-  markSaved: (id) => set({ cloudId: id, dirty: false }),
+  markShared: (id, uploaded) => {
+    const s = get();
+    const same = (['room', 'openings', 'furniture', 'wallFrames', 'interior', 'facing', 'title'] as const).every((k) => s[k] === uploaded[k]);
+    set({ cloudId: id, visiting: false, dirty: !same });
+  },
 });
 
 export type LayoutStore = StoreApi<LayoutState>;

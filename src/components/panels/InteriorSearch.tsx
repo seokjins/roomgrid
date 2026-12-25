@@ -440,7 +440,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
 
       {showWindow && <WindowSection wide={wide} />}
 
-      <p className="text-[11px] leading-relaxed text-slate-400">고르면 3D와 2D 바닥에 바로 반영되고 걸레받이는 벽 색을 따라가요. 클라우드 저장 시 함께 저장돼요.</p>
+      <p className="text-[11px] leading-relaxed text-slate-400">고르면 3D와 2D 바닥에 바로 반영되고 걸레받이는 벽 색을 따라가요. 바꾸면 바로 자동 저장돼요.</p>
     </div>
   );
 }

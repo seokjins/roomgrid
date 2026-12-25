@@ -1,10 +1,11 @@
 import { APP_ICON } from '../../lib/appIcon';
+import { keepCurrentWork } from '../../lib/myRooms';
 import { setUrlLayoutId } from '../../lib/snapshot';
 import { useLayoutStore } from '../../store/layoutStore';
-import { CloudControls } from './CloudControls';
-import { InstallButton } from './InstallButton';
+import { AutosaveStatus, MyRoomsButton } from './MyRoomsButton';
 import { RoomSizeControl } from './RoomSizeControl';
 import { SheetButton } from './SheetButton';
+import { ShareButtons } from './ShareButtons';
 import { ShoppingButton } from './ShoppingButton';
 import { ShowroomButton } from './ShowroomButton';
 import { ViewToggle } from './ViewToggle';
@@ -14,6 +15,7 @@ export function TopBar() {
   const reset = useLayoutStore((s) => s.reset);
 
   const handleReset = () => {
+    keepCurrentWork();
     reset();
     setUrlLayoutId(null);
   };
@@ -29,23 +31,24 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* 휴대폰은 상단 바가 좁아 방 크기·화면 전환·앱 설치를 바로 아래 줄(App)에 표시 */}
+      {/* 휴대폰은 상단 바가 좁아 방 크기·화면 전환·쇼룸을 바로 아래 줄(App)에 표시 */}
       <div className="hidden min-w-0 items-center gap-2 sm:flex lg:ml-2">
         <RoomSizeControl />
         <ViewToggle />
-        <span className="hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 min-[1800px]:inline">
+        <span className="hidden shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 min-[1800px]:inline">
           10cm 스냅 · 가구 {count}개
         </span>
       </div>
 
       {/* 휴대폰·태블릿은 한 줄에 다 들어가도록 버튼 폭만 40px (높이는 44px 유지) */}
       <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2 max-lg:[&_.touch-target]:min-w-10">
-        <CloudControls />
+        <AutosaveStatus />
+        <MyRoomsButton />
+        <ShareButtons />
         <SheetButton />
         <ShoppingButton />
         <span className="hidden sm:contents">
           <ShowroomButton />
-          <InstallButton />
         </span>
         <button
           type="button"

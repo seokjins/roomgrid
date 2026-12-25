@@ -1,10 +1,16 @@
-/** 클립보드 복사 (Clipboard API가 막힌 환경은 textarea 방식으로 대체) */
-export async function copyText(text: string): Promise<void> {
+/** 클립보드 복사 (Clipboard API가 막힌 환경은 textarea 방식으로 대체). 아직 만드는 중인 글자는 Promise 로 넘김 */
+export async function copyText(text: string | Promise<string>): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text);
+    if (typeof text !== 'string' && typeof ClipboardItem !== 'undefined') {
+      const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+      blob.catch(() => {}); // 실패는 아래 await text 에서 다룸
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+    } else {
+      await navigator.clipboard.writeText(await text);
+    }
   } catch {
     const ta = document.createElement('textarea');
-    ta.value = text;
+    ta.value = await text;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);

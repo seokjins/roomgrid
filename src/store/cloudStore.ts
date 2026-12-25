@@ -1,11 +1,11 @@
 import { create } from 'zustand';
 import { copyText } from '../lib/clipboard';
-import { LayoutUnavailable, loadLayout, saveLayout, type LayoutSummary } from '../lib/layoutApi';
-import { pushHistory, readHistory } from '../lib/savedHistory';
+import { LayoutUnavailable, loadLayout, uploadLayout } from '../lib/layoutApi';
+import { keepCurrentWork } from '../lib/myRooms';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
 import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
 
-type Status = 'idle' | 'saving' | 'loading' | 'error';
+type Status = 'idle' | 'sharing' | 'loading' | 'error';
 type ToastKind = 'success' | 'error' | 'info';
 
 interface Toast {
@@ -16,53 +16,34 @@ interface Toast {
 
 interface CloudState {
   status: Status;
-  history: LayoutSummary[];
   toast: Toast | null;
-  /** 현재 배치를 저장하고 새 id 반환 (실패 시 null) */
-  save: () => Promise<string | null>;
-  /** signal 로 취소하면 늦게 온 응답이 지금 배치를 덮어쓰지 않음 */
+  /** 공유 링크로 받은 배치를 엶. signal 로 취소하면 늦게 온 응답이 지금 배치를 덮어쓰지 않음 */
   load: (id: string, signal?: AbortSignal) => Promise<boolean>;
   /** 마지막 불러오기가 연결 문제로 실패해 다시 시도할 만한지 */
   retryable: boolean;
-  copyShareLink: () => Promise<void>;
-  showToast: (kind: ToastKind, text: string) => void;
+  /** 지금 배치의 공유 주소. 아직 올리지 않았거나 고쳤으면 먼저 올림. 만들 수 없으면 안내를 띄우고 null */
+  share: () => Promise<string | null>;
+  /** 공유 주소를 만들어 복사. 주소는 만들었지만 복사가 막혔으면 그 주소를 돌려줌 */
+  copyShareLink: () => Promise<string | null>;
+  showToast: (kind: ToastKind, text: string, ms?: number) => void;
 }
+
+const OFFLINE = '인터넷 연결 후 공유할 수 있습니다';
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;
+/** 올리는 중인 공유. 링크 복사와 QR 을 이어 눌러도 한 번만 올림 */
+let uploading: Promise<string | null> | null = null;
 
 export const useCloudStore = create<CloudState>()((set, get) => ({
   status: 'idle',
-  history: readHistory(),
   toast: null,
   retryable: false,
 
-  showToast: (kind, text) => {
+  showToast: (kind, text, ms = 2800) => {
     clearTimeout(toastTimer);
     set({ toast: { id: ++toastSeq, kind, text } });
-    toastTimer = setTimeout(() => set({ toast: null }), 2800);
-  },
-
-  save: async () => {
-    if (get().status === 'saving') return null;
-    const layout = useLayoutStore.getState();
-    set({ status: 'saving' });
-    try {
-      const row = await saveLayout({
-        title: layout.title.trim() || DEFAULT_TITLE,
-        optionName: layout.optionName,
-        snapshot: layout.getSnapshot(),
-      });
-      useLayoutStore.getState().markSaved(row.id);
-      setUrlLayoutId(row.id);
-      set({ status: 'idle', history: pushHistory(row) });
-      get().showToast('success', 'Saved to Cloud');
-      return row.id;
-    } catch (e) {
-      set({ status: 'error' });
-      get().showToast('error', e instanceof Error ? e.message : '저장 실패');
-      return null;
-    }
+    toastTimer = setTimeout(() => set({ toast: null }), ms);
   },
 
   load: async (id, signal) => {
@@ -70,20 +51,11 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     try {
       const row = await loadLayout(id, signal);
       if (signal?.aborted) return false;
-      useLayoutStore.getState().applySnapshot(row.room_data, {
-        id: row.id,
-        title: row.title,
-        optionName: row.option_name,
-      });
+      keepCurrentWork();
+      useLayoutStore.getState().applySnapshot(row.room_data, { id: row.id, title: row.title });
       setUrlLayoutId(row.id);
-      const summary: LayoutSummary = {
-        id: row.id,
-        title: row.title,
-        option_name: row.option_name,
-        created_at: row.created_at,
-      };
-      set({ status: 'idle', history: pushHistory(summary) });
-      get().showToast('info', `'${row.title}' (배치안 ${row.option_name}) 불러옴`);
+      set({ status: 'idle' });
+      get().showToast('info', '방을 불러왔습니다', 1500);
       return true;
     } catch (e) {
       if (signal?.aborted) return false;
@@ -93,16 +65,50 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     }
   },
 
+  share: async () => {
+    if (!navigator.onLine) {
+      get().showToast('info', OFFLINE);
+      return null;
+    }
+    if (uploading) await uploading;
+    const layout = useLayoutStore.getState();
+    if (layout.cloudId && !layout.dirty) return shareUrl(layout.cloudId);
+
+    set({ status: 'sharing' });
+    uploading = uploadLayout(layout.title.trim().slice(0, 80) || DEFAULT_TITLE, layout.getSnapshot()).then(
+      (id) => {
+        useLayoutStore.getState().markShared(id, layout);
+        set({ status: 'idle' });
+        return shareUrl(id);
+      },
+      (e: unknown) => {
+        console.error(e);
+        set({ status: 'error' });
+        const network = !navigator.onLine || /fetch|network|load failed/i.test(String(e));
+        if (network) get().showToast('info', OFFLINE);
+        else get().showToast('error', '공유 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요');
+        return null;
+      },
+    );
+    const url = await uploading;
+    uploading = null;
+    return url;
+  },
+
   copyShareLink: async () => {
-    const { cloudId, dirty } = useLayoutStore.getState();
-    // 저장 전이거나 저장 후 수정했다면 먼저 저장해서 링크가 현재 화면을 가리키게 함
-    const id = cloudId && !dirty ? cloudId : await get().save();
-    if (!id) return;
+    const shared = get().share();
     try {
-      await copyText(shareUrl(id));
+      // 주소를 다 만들 때까지 기다렸다 복사하면 iPhone 이 막으므로, 누른 순간에 복사를 걸어 둠
+      await copyText(
+        shared.then((url) => {
+          if (!url) throw new Error('공유 주소 없음');
+          return url;
+        }),
+      );
       get().showToast('success', '공유 링크가 복사되었습니다');
+      return null;
     } catch {
-      get().showToast('error', `복사 실패 · 직접 복사하세요: ${shareUrl(id)}`);
+      return shared;
     }
   },
 }));
