@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { CONTACT_EMAIL, COUPANG_NOTICE, POLICIES, type PolicyId } from './src/data/policies';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -46,6 +47,78 @@ const preloadScene: Plugin = {
   },
 };
 
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const withMail = (text: string) => escapeHtml(text).replaceAll(CONTACT_EMAIL, `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`);
+
+/** 정책 문서 한 쪽. 심사하는 사람과 로봇이 스크립트 없이도 바로 읽도록 글을 HTML 에 넣음 */
+function policyHtml(id: PolicyId) {
+  const { title, since, intro, sections } = POLICIES[id];
+  const other = id === 'privacy' ? 'terms' : 'privacy';
+  const body = sections
+    .map((s) => {
+      const blocks = s.body.map((b) => (typeof b === 'string' ? `<p>${withMail(b)}</p>` : `<ul>${b.map((li) => `<li>${withMail(li)}</li>`).join('')}</ul>`));
+      return `<section${s.id ? ` id="${s.id}"` : ''}><h2>${escapeHtml(s.title)}</h2>${blocks.join('')}</section>`;
+    })
+    .join('\n');
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${title} · RoomGrid</title>
+<meta name="description" content="RoomGrid ${title}" />
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+<style>
+body{margin:0;background:#f8fafc;color:#334155;font:15px/1.7 Pretendard,'Apple SD Gothic Neo','Malgun Gothic',system-ui,-apple-system,'Segoe UI',sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{box-sizing:border-box;max-width:760px;margin:0 auto;padding:24px 20px 48px;background:#fff;min-height:100vh}
+header{display:flex;align-items:center;gap:10px;padding-bottom:16px;border-bottom:1px solid #e2e8f0}
+header img{border-radius:9px}
+header a{color:#0f172a;font-weight:700;font-size:17px;text-decoration:none;display:flex;align-items:center;gap:10px}
+h1{margin:24px 0 4px;font-size:26px;line-height:1.3;color:#0f172a}
+h2{margin:32px 0 6px;font-size:17px;color:#0f172a}
+p{margin:6px 0}
+ul{margin:6px 0;padding-left:20px}
+li{margin:4px 0}
+.since{color:#64748b;font-size:13px}
+a{color:#4338ca}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#475569}
+footer nav{display:flex;gap:18px;margin-top:10px}
+footer nav a{padding:10px 0}
+</style>
+</head>
+<body>
+<main>
+<header><a href="/"><img src="/pwa-192x192.png" width="36" height="36" alt="" />RoomGrid</a></header>
+<h1>${title}</h1>
+<p class="since">시행일 ${since}</p>
+<p>${withMail(intro)}</p>
+${body}
+<footer>
+<p>${COUPANG_NOTICE}</p>
+<nav><a href="/${other}">${POLICIES[other].title}</a><a href="/">RoomGrid 열기</a></nav>
+</footer>
+</main>
+</body>
+</html>
+`;
+}
+
+/** /privacy, /terms: 앱과 상관없이 바로 열리는 문서. 배포에서는 vercel.json 의 rewrites 가 주소를 파일로 연결함 */
+const policyPages: Plugin = {
+  name: 'policy-pages',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const id = req.url?.match(/^\/(privacy|terms)\/?(?:\?|$)/)?.[1] as PolicyId | undefined;
+      if (!id) return next();
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(policyHtml(id));
+    });
+  },
+  generateBundle() {
+    for (const id of Object.keys(POLICIES) as PolicyId[]) this.emitFile({ type: 'asset', fileName: `${id}.html`, source: policyHtml(id) });
+  },
+};
+
 /** 버튼을 누를 때만 받는 실사 렌더 파일 */
 const RENDER_FILES = ['**/RenderStudio-*.js', '**/vendor-pathtracer-*.js'];
 
@@ -54,6 +127,7 @@ export default defineConfig({
   plugins: [
     react(),
     preloadScene,
+    policyPages,
     // 태블릿·모바일 홈 화면 설치용 PWA (manifest + 오프라인 앱 셸 서비스워커)
     VitePWA({
       registerType: 'autoUpdate',
@@ -103,7 +177,8 @@ export default defineConfig({
               try {
                 return await Promise.race([online, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('slow')), 4000))]);
               } catch {
-                return (await caches.match('/index.html', { ignoreSearch: true })) ?? online;
+                const page = new URL(request.url).pathname.match(/^\/(privacy|terms)\/?$/)?.[1] ?? 'index';
+                return (await caches.match(`/${page}.html`, { ignoreSearch: true })) ?? online;
               }
             },
           },

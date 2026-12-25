@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useInitialLoad } from '../../hooks/useInitialLoad';
+import { useAuthStore } from '../../store/authStore';
 import { useBootStore } from '../../store/bootStore';
 import { useCloudStore } from '../../store/cloudStore';
 
@@ -20,6 +21,11 @@ declare global {
     /** index.html 이 앱 파일을 기다리며 건 타이머 */
     splashTimer?: number;
   }
+}
+
+/** 뒤 화면을 누를 수 있게. 시작 화면이 이어서 떠 있으면 그 화면이 닫힐 때 풂 */
+function openRoot() {
+  if (useAuthStore.getState().gate === 'closed') document.getElementById('root')?.removeAttribute('inert');
 }
 
 /** 막대를 value 까지 채우고, 다음 단계 전(limit)까지는 천천히 더 감. 화면이 바빠도 끊기지 않게 브라우저 애니메이션으로 */
@@ -61,7 +67,7 @@ export function LoadingScreen() {
     if (finished) return;
     const el = (splash.current ??= document.getElementById('splash'));
     if (!el) {
-      document.getElementById('root')?.removeAttribute('inert');
+      openRoot();
       useBootStore.setState({ finished: true });
       return;
     }
@@ -104,7 +110,7 @@ export function LoadingScreen() {
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         el.classList.add('done');
-        document.getElementById('root')?.removeAttribute('inert');
+        openRoot();
         // 불러오기 결과 안내는 로딩 화면에 가려져 있었으므로 다시 보여 줌
         if (notice.current) useCloudStore.getState().showToast(notice.current.kind, notice.current.text);
         window.setTimeout(() => el.remove(), FADE_MS);

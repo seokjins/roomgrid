@@ -1,4 +1,5 @@
 import { Suspense, lazy, useRef, useState } from 'react';
+import { AuthGate } from './components/account/AuthGate';
 import { Canvas3DErrorBoundary } from './components/ErrorBoundary';
 import { LoadingScreen } from './components/loading/LoadingScreen';
 import { SceneSkeleton } from './components/loading/SceneSkeleton';
@@ -24,20 +25,34 @@ import { checkForUpdate } from './lib/appUpdate';
 import { FACING_LABEL, mainWindowFacing } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
+import { useAuthStore } from './store/authStore';
 import { useBootStore } from './store/bootStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/** 시작 화면이 걷히는 시간 (ms) */
+const GATE_FADE = 220;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /**
  * 3D 를 준비하기 시작해도 되는 때. 3D 준비는 한동안 화면을 붙잡으므로 로딩 화면이 걷히기 시작한 뒤에.
+ * 시작 화면이 떠 있으면 버튼과 글자 입력이 굼뜨지 않게 고를 때까지 기다림 (내려받기는 그동안 끝남).
  * 공유된 방을 받느라 로딩 화면이 떠 있으면 그동안 준비하고, 뒤에 있는 탭은 그려지지 않으므로 오래 기다리지 않음
  */
 async function sceneTurn() {
   await Promise.race([nextFrame().then(nextFrame), wait(200)]);
   const free = () => useBootStore.getState().finished || ['loading', 'failed'].includes(useBootStore.getState().data);
   if (!free()) await Promise.race([new Promise<void>((resolve) => useBootStore.subscribe(() => free() && resolve())), wait(500)]);
+  if (useAuthStore.getState().gate === 'entry') {
+    await new Promise<void>((resolve) => {
+      const stop = useAuthStore.subscribe((s) => {
+        if (s.gate !== 'closed') return;
+        stop();
+        resolve();
+      });
+    });
+    await wait(GATE_FADE);
+  }
   await Promise.race([nextFrame().then(() => wait(0)), wait(100)]);
 }
 /** 3D 칸. 3D 엔진이 앱에서 가장 무거우므로 화면 틀을 먼저 보인 뒤에 실행함 (내려받기는 index.html 의 modulepreload 로 함께 시작) */
@@ -194,6 +209,7 @@ export default function App() {
       <DiagnosticsBar />
       <Toast />
       <UpdateNotice />
+      <AuthGate />
       <LoadingScreen />
     </div>
   );

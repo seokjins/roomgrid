@@ -3,24 +3,31 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+/** 로그인 상태를 기기에 보관하는 이름. 라이브러리를 받기 전에도 로그인했는지 바로 알 수 있게 정해 둠 (store/authStore.ts) */
+export const AUTH_KEY = 'roomgrid:auth';
+
 /** 환경변수가 없으면 앱은 로컬 모드로 동작하고 클라우드 버튼만 비활성화된다. */
 export const isSupabaseConfigured = Boolean(url && key);
 
 let client: Promise<SupabaseClient> | null = null;
 
-/** Supabase 연결. 공유·상품 조회처럼 실제로 쓸 때 라이브러리를 받음 (첫 화면에는 필요 없음). 받지 못했으면 다음에 다시 받음 */
+/** Supabase 연결. 로그인·공유·상품 조회처럼 실제로 쓸 때 라이브러리를 받음 (첫 화면에는 필요 없음). 받지 못했으면 다음에 다시 받음 */
 export function getSupabase(): Promise<SupabaseClient> {
   if (!url || !key) return Promise.reject(new Error('Supabase 환경변수가 없습니다 (.env.local 확인)'));
   client ??= import('@supabase/supabase-js').then(
-    ({ createClient }) =>
-      createClient(url, key, {
-        // 로그인 없이 익명으로만 사용하므로 세션 저장/갱신은 끔
-        auth: { persistSession: false, autoRefreshToken: false },
-      }),
+    ({ createClient }) => createClient(url, key, { auth: { storageKey: AUTH_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }),
     (error) => {
       client = null;
       throw error;
     },
   );
   return client;
+}
+
+/** 대시보드에서 Google 로그인을 켜 두었는지. 꺼져 있는데 이동하면 오류 글자만 있는 화면에 갇히므로 먼저 확인 */
+export async function isGoogleEnabled(): Promise<boolean> {
+  const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } });
+  if (!res.ok) throw new Error(`auth settings ${res.status}`);
+  const settings = (await res.json()) as { external?: { google?: boolean } };
+  return settings.external?.google === true;
 }

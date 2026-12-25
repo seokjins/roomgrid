@@ -158,3 +158,8 @@ body {
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
 }
+
+/* 비밀번호 칸: Edge 가 따로 붙이는 눈 모양은 우리 [보기] 버튼과 겹치므로 숨김 */
+input::-ms-reveal {
+  display: none;
+}

@@ -6,8 +6,9 @@ export default {
   theme: {
     extend: {
       // 3D 준비 화면의 아이콘: 숨 쉬듯 은은하게
-      keyframes: { breathe: { '50%': { opacity: '0.72', transform: 'scale(0.94)' } } },
-      animation: { breathe: 'breathe 1.8s ease-in-out infinite' },
+      // 시작 화면 카드: 로딩 화면에 이어 살짝 떠오름
+      keyframes: { breathe: { '50%': { opacity: '0.72', transform: 'scale(0.94)' } }, rise: { from: { opacity: '0', transform: 'translateY(10px)' } } },
+      animation: { breathe: 'breathe 1.8s ease-in-out infinite', rise: 'rise 0.35s ease-out both' },
     },
   },
   plugins: [

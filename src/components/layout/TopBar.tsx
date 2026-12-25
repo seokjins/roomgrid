@@ -2,6 +2,7 @@ import { APP_ICON } from '../../lib/appIcon';
 import { keepCurrentWork } from '../../lib/myRooms';
 import { setUrlLayoutId } from '../../lib/snapshot';
 import { useLayoutStore } from '../../store/layoutStore';
+import { AccountButton } from '../account/AccountButton';
 import { AutosaveStatus, MyRoomsButton } from './MyRoomsButton';
 import { RoomSizeControl } from './RoomSizeControl';
 import { SheetButton } from './SheetButton';
@@ -23,7 +24,7 @@ export function TopBar() {
   return (
     // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로
     <header className="slim pt-safe px-safe relative z-20 box-content flex h-14 max-md:h-[42px] max-md:[--touch:36px] shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white [--safe-pad:0.5rem] sm:gap-2 md:[--safe-pad:1.25rem] lg:gap-3">
-      <div className="flex shrink-0 items-center gap-2.5 max-[359px]:hidden sm:max-md:hidden">
+      <div className="flex shrink-0 items-center gap-2.5 max-[374px]:hidden sm:max-md:hidden">
         <img src={APP_ICON} width={32} height={32} alt="" draggable={false} className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm ring-1 ring-black/5" />
         <div className="hidden leading-tight lg:block">
           <h1 className="text-[15px] font-bold tracking-tight text-slate-900">RoomGrid</h1>
@@ -40,8 +41,8 @@ export function TopBar() {
         </span>
       </div>
 
-      {/* 휴대폰·태블릿은 한 줄에 다 들어가도록 버튼 폭만 40px (높이는 44px 유지) */}
-      <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2 max-lg:[&_.touch-target]:min-w-10">
+      {/* 휴대폰·태블릿은 한 줄에 다 들어가도록 버튼 폭만 40px, 아주 좁으면 36px (높이는 44px 유지) */}
+      <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2 max-lg:[&_.touch-target]:min-w-10 max-[339px]:[&_.touch-target]:min-w-9">
         <AutosaveStatus />
         <MyRoomsButton />
         <ShareButtons />
@@ -60,6 +61,7 @@ export function TopBar() {
           <span className="2xl:hidden">↺</span>
           <span className="hidden 2xl:inline">초기화</span>
         </button>
+        <AccountButton />
       </div>
     </header>
   );

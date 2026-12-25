@@ -1,9 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { moveOldRooms, openRoom, removeRoom, saveRoom, useMyRooms, type SavedRoom } from '../../lib/myRooms';
+import { moveOldRooms, openRoom, removeRoom, saveRoom, syncRooms, useMyRooms, type SavedRoom } from '../../lib/myRooms';
+import { useAuthStore } from '../../store/authStore';
 import { useCloudStore } from '../../store/cloudStore';
 import { Panel } from './Panel';
 
 const TOAST_MS = 1500;
+/** 회원 저장함이 계정과 맞는지 */
+const SYNC_TEXT = {
+  idle: '✓ 계정에 저장됨',
+  busy: '계정과 맞추는 중...',
+  offline: '인터넷에 연결되면 계정에 저장돼요',
+  full: '100개가 넘어 일부는 이 기기에만 있어요',
+  failed: '계정에 저장하지 못했어요. 다시 열어 보세요',
+} as const;
+const PROBLEM = new Set<string>(['offline', 'full', 'failed']);
 
 function TrashIcon() {
   return (
@@ -67,11 +77,19 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
   const showToast = useCloudStore((s) => s.showToast);
   const [name, setName] = useState('');
 
-  useEffect(() => void moveOldRooms(), []);
+  const member = useAuthStore((s) => s.member !== null);
+  const sync = useMyRooms((s) => s.sync);
+
+  useEffect(() => {
+    void moveOldRooms();
+    void syncRooms();
+  }, []);
 
   const save = (e: FormEvent) => {
     e.preventDefault();
-    if (!saveRoom(name)) return showToast('error', '저장 공간이 부족해 저장하지 못했어요. 저장된 방을 지우고 다시 시도해 주세요');
+    const result = saveRoom(name);
+    if (result === 'full') return showToast('error', '계정에는 방을 100개까지 저장할 수 있어요. 안 쓰는 방을 지우고 다시 시도해 주세요');
+    if (result === 'no-space') return showToast('error', '저장 공간이 부족해 저장하지 못했어요. 저장된 방을 지우고 다시 시도해 주세요');
     showToast('success', '저장되었습니다', TOAST_MS);
     onClose();
   };
@@ -93,7 +111,12 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
         </button>
       </form>
 
-      <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-800">저장된 내 방</h3>
+      <div className="mb-2 mt-5 flex items-baseline justify-between gap-2">
+        <h3 className="shrink-0 text-sm font-semibold text-slate-800">저장된 내 방</h3>
+        <p role="status" className={`break-keep text-right text-xs ${member && PROBLEM.has(sync) ? 'text-amber-700' : 'text-slate-500'}`}>
+          {member ? SYNC_TEXT[sync] : '이 기기에만 저장돼요'}
+        </p>
+      </div>
       {rooms.length > 0 && (
         <ul className="flex flex-col gap-2">
           {rooms.map((r) => (

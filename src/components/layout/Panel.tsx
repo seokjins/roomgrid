@@ -5,6 +5,8 @@ interface Props {
   title: string;
   /** 제목 오른쪽에 붙는 짧은 정보 */
   aside?: ReactNode;
+  /** 긴 글을 읽는 창: PC 에서 더 넓게 */
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -13,7 +15,7 @@ interface Props {
  * 상단 버튼에서 여는 창. 휴대폰은 화면 아래에서 올라오는 시트, 태블릿·PC 는 가운데 창.
  * 버튼 위치와 상관없이 화면 기준으로 놓여 옆이 잘리지 않는다. 바깥을 누르거나 ✕, Esc 로 닫음.
  */
-export function Panel({ title, aside, onClose, children }: Props) {
+export function Panel({ title, aside, wide = false, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
 
@@ -21,13 +23,20 @@ export function Panel({ title, aside, onClose, children }: Props) {
   useEffect(() => {
     const opener = document.activeElement;
     const root = document.getElementById('root')!;
+    // 창 위에 창을 겹쳐 열었다 닫을 때는 아래 창이 열려 있으므로 막아 둔 채로
+    const blocked = root.inert;
     root.inert = true;
     ref.current?.focus({ preventScroll: true });
     return () => {
-      root.inert = false;
+      root.inert = blocked;
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, []);
+
+  // 누른 버튼이 사라지면(방 삭제 등) 포커스가 창 밖으로 빠져 Esc 가 듣지 않으므로 창으로 되돌림
+  useEffect(() => {
+    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
+  });
 
   return createPortal(
     <div
@@ -47,7 +56,7 @@ export function Panel({ title, aside, onClose, children }: Props) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="max-h-[80dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem)] md:max-w-md md:rounded-2xl"
+        className={`max-h-[80dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem)] md:rounded-2xl ${wide ? 'md:max-w-2xl' : 'md:max-w-md'}`}
       >
         <header className="sticky top-0 z-10 flex items-center gap-2 bg-white pb-1 pl-4 pr-2 pt-2">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
