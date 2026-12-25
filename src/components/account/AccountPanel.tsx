@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { APP_VERSION, CONTACT_EMAIL, COUPANG_NOTICE } from '../../data/policies';
+import { useRef, useState, type ReactNode } from 'react';
+import { APP_VERSION, COUPANG_NOTICE } from '../../data/policies';
 import { useLock } from '../../hooks/useLock';
 import { authMessage, deleteAccount, signOut } from '../../lib/auth';
-import { copyText } from '../../lib/clipboard';
 import { syncRooms, unsavedCount } from '../../lib/myRooms';
 import { isNetworkError } from '../../lib/network';
 import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
@@ -141,23 +140,10 @@ function MemberSection({ email, onDelete }: { email: string; onDelete: () => voi
   );
 }
 
-/** [계정/앱 정보]: 로그인 상태, 정책 문서, 문의, 버전 */
+/** [계정/앱 정보]: 로그인 상태, 정책 문서, 버전 */
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const member = useAuthStore((s) => s.member);
-  const showToast = useCloudStore((s) => s.showToast);
   const [deleting, setDeleting] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  const copy = () =>
-    void copyText(CONTACT_EMAIL).then(
-      () => setCopied(true),
-      () => showToast('error', '복사하지 못했어요. 주소를 길게 눌러 복사해 주세요'),
-    );
 
   return (
     <Panel title="계정/앱 정보" onClose={onClose}>
@@ -190,15 +176,6 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           이용약관
           <Chevron />
         </PolicyLink>
-        <div className="flex items-center pr-2">
-          <a href={`mailto:${CONTACT_EMAIL}`} className="flex min-h-14 min-w-0 flex-1 flex-col justify-center px-3.5 py-1.5 hover:bg-slate-50">
-            <span className="text-sm font-medium text-slate-800">개발자 문의하기</span>
-            <span className="truncate text-xs text-slate-600">{CONTACT_EMAIL}</span>
-          </a>
-          <button type="button" onClick={copy} className="min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">
-            {copied ? '✓ 복사됨' : '이메일 복사'}
-          </button>
-        </div>
         <p className="flex min-h-12 items-center justify-between px-3.5 text-sm font-medium text-slate-800">
           앱 버전
           <span className="font-normal tabular-nums text-slate-600">v{APP_VERSION}</span>
