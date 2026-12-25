@@ -12,7 +12,7 @@ function FolderIcon() {
   );
 }
 
-/** 고칠 때마다 이 기기에 자동 저장되고 있음을 알림 */
+/** 고칠 때마다 이 기기에 자동 저장되고 있음을 알림. 휴대폰은 자리가 좁아 저장함 버튼 모서리에 작은 ✓ 로 */
 export function AutosaveStatus() {
   const ok = useAutosave((s) => s.ok);
   return (
@@ -20,12 +20,12 @@ export function AutosaveStatus() {
       role="status"
       aria-label={ok ? '자동 저장됨' : '자동 저장 안 됨'}
       title={ok ? '고칠 때마다 이 기기에 자동으로 저장돼요' : '브라우저의 저장 공간이 막혀 있거나 가득 차 저장하지 못하고 있어요'}
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs font-semibold ring-1 xl:px-2.5 xl:py-1 ${
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-xs font-semibold ring-1 max-sm:pointer-events-none max-sm:absolute max-sm:-right-1 max-sm:-top-1 max-sm:z-10 max-sm:h-4 max-sm:w-4 max-sm:justify-center max-sm:p-0 max-sm:text-[10px] min-[1420px]:px-2.5 min-[1420px]:py-1 ${
         ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-amber-300'
       }`}
     >
       {ok ? '✓' : '!'}
-      <span className="hidden xl:inline">{ok ? '자동 저장됨' : '자동 저장 안 됨'}</span>
+      <span className="hidden min-[1420px]:inline">{ok ? '자동 저장됨' : '자동 저장 안 됨'}</span>
     </span>
   );
 }

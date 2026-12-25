@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type TouchEvent } from 'react';
+import { Panel } from './layout/Panel';
+import { SCENE_CSS, ScenePlace, SceneRoom, SceneShare, SceneShop, SceneSun } from './guide/scenes';
+
+/** 화면에 있는 버튼 이름 */
+const B = ({ children }: { children: ReactNode }) => <b className="whitespace-nowrap rounded bg-indigo-50 px-0.5 font-semibold text-indigo-700">{children}</b>;
+
+interface Step {
+  tab: string;
+  title: string;
+  Art: ComponentType;
+  /** 좁은 화면에서도 두 줄에 들어가는 설명 */
+  short: ReactNode;
+  long: ReactNode;
+}
+
+const STEPS: Step[] = [
+  {
+    tab: '방 꾸미기',
+    title: '방 크기 & 벽·바닥 꾸미기',
+    Art: SceneRoom,
+    short: (
+      <>
+        <B>방 크기</B>로 치수를 맞추고, <B>인테리어</B> 탭에서 벽과 바닥을 1초 만에 바꿔보세요.
+      </>
+    ),
+    long: (
+      <>
+        상단 <B>방 크기</B>로 내 방 치수를 맞추고, <B>인테리어</B> 탭의 추천 무드 프리셋으로 벽과 바닥을 1초 만에 바꿔보세요.
+      </>
+    ),
+  },
+  {
+    tab: '가구 배치',
+    title: '2D · 3D 가구 배치 & 조작법',
+    Art: ScenePlace,
+    short: <>2D와 3D 어디서든 끌어서 놓고 돌려 보세요. 가구 겹침과 통로는 자동으로 확인해 드려요.</>,
+    long: <>2D와 3D 어디서든 가구를 끌어 배치하고 회전할 수 있어요. 하단 진단 바가 가구 겹침과 통로 여유를 자동 체크합니다.</>,
+  },
+  {
+    tab: '햇빛',
+    title: '실내뷰 & 실시간 햇빛 채광',
+    Art: SceneSun,
+    short: (
+      <>
+        <B>실내뷰</B>로 들어가 창문 방위를 고르고 <B>▶</B>를 누르면 하루 햇빛이 흘러가요.
+      </>
+    ),
+    long: (
+      <>
+        <B>실내뷰</B>로 방 안에 들어가 보세요. 창문 방위를 고르고 <B>▶</B> 재생을 누르면 하루 종일 햇빛 흐름을 미리 볼 수 있어요.
+      </>
+    ),
+  },
+  {
+    tab: '가구 찾기',
+    title: '스타일 쇼룸 & 딱 맞는 가구 찾기',
+    Art: SceneShop,
+    short: (
+      <>
+        막막할 땐 <B>쇼룸</B>을 참고하고, <B>이 배치 가구 찾기</B>로 크기가 맞는 가구를 확인하세요.
+      </>
+    ),
+    long: (
+      <>
+        배치가 막막할 땐 <B>스타일 쇼룸</B>을 참고하고, 배치가 끝나면 <B>이 배치 가구 찾기</B>로 내 방 치수에 맞는 실물 가구를 바로 확인하세요.
+      </>
+    ),
+  },
+  {
+    tab: '저장·공유',
+    title: '내 방 저장 · 4컷 이미지 · 공유',
+    Art: SceneShare,
+    short: (
+      <>
+        자동 저장되고 <B>내 방 저장함</B>에 모아 둬요. <B>4컷 저장</B>이나 링크·QR로 공유해 보세요.
+      </>
+    ),
+    long: (
+      <>
+        작업 내용은 자동 저장되며 <B>내 방 저장함</B>에 여러 안을 보관할 수 있어요. 완성한 방은 <B>4컷 저장</B>이나 링크·QR로 바로 공유해 보세요.
+      </>
+    ),
+  },
+];
+const LAST = STEPS.length - 1;
+/** 이만큼 옆으로 밀면 넘김 (px) */
+const SWIPE = 45;
+
+/** 그림으로 보는 5단계 사용법. 뒤의 방은 그대로 두고 위에 뜨는 창 */
+export function UserGuideModal({ onClose }: { onClose: () => void }) {
+  const [step, setStep] = useState(0);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const go = (n: number) => setStep(Math.max(0, Math.min(LAST, n)));
+
+  // 포커스가 창의 어느 버튼에 있든 좌우 화살표로 넘김. 창(Panel)이 글쇠를 뒤로 보내지 않으므로 먼저 받음
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      setStep((s) => Math.max(0, Math.min(LAST, s + by)));
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  const onTouchStart = (e: TouchEvent) => {
+    touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const from = touch.current;
+    touch.current = null;
+    if (!from || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - from.x;
+    const dy = e.changedTouches[0].clientY - from.y;
+    if (Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) go(step + (dx < 0 ? 1 : -1));
+  };
+
+  return (
+    <Panel title="사용법" aside={`${step + 1} / ${STEPS.length}`} wide onClose={onClose}>
+      <style>{SCENE_CSS}</style>
+      <div role="group" aria-label="단계 바로 가기" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+        {STEPS.map((s, i) => (
+          <button
+            key={s.tab}
+            type="button"
+            aria-current={i === step ? 'step' : undefined}
+            onClick={() => go(i)}
+            className={`min-h-9 min-w-0 flex-1 whitespace-nowrap rounded-lg text-[11.5px] font-semibold tracking-tight transition coarse:min-h-10 md:text-xs ${i === step ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+          >
+            {s.tab}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-3 touch-pan-y overflow-hidden rounded-2xl ring-1 ring-slate-200" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div className="flex transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `translateX(-${step * 100}%)` }}>
+          {STEPS.map(({ title, Art, short, long }, i) => (
+            <section key={title} data-on={i === step ? '' : undefined} aria-hidden={i !== step} aria-label={`${i + 1}단계`} className="w-full shrink-0">
+              <div className="aspect-[360/250] w-full bg-indigo-50 md:aspect-auto md:h-[clamp(200px,40dvh,300px)]">
+                <Art />
+              </div>
+              <div className="border-t border-slate-200 bg-white px-4 pb-8 pt-6 text-center md:px-8 md:pb-10 md:pt-8">
+                <h3 className="text-base font-bold text-slate-900 md:text-lg">
+                  <span className="mr-1.5 inline-grid h-[22px] w-[22px] -translate-y-px place-items-center rounded-full bg-indigo-600 align-middle text-xs font-bold text-white">{i + 1}</span>
+                  {title}
+                </h3>
+                <p className="mt-2.5 min-h-[2lh] break-keep text-sm leading-relaxed text-slate-700 [text-wrap:balance] md:hidden">{short}</p>
+                <p className="mt-2.5 hidden min-h-[2lh] break-keep text-[15px] leading-relaxed text-slate-700 [text-wrap:balance] md:block">{long}</p>
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+      <p className="sr-only" role="status">
+        {step + 1}단계, {STEPS[step].title}
+      </p>
+
+      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className="min-h-11 justify-self-start rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:invisible">
+          이전
+        </button>
+        <div className="flex">
+          {STEPS.map((s, i) => (
+            <button key={s.tab} type="button" onClick={() => go(i)} aria-label={`${i + 1}단계로`} className="grid h-11 w-6 place-items-center">
+              <span className={`h-2 rounded-full transition-all ${i === step ? 'w-5 bg-indigo-600' : 'w-2 bg-slate-300'}`} />
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={step === LAST ? onClose : () => go(step + 1)} className="min-h-11 justify-self-end rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700">
+          {step === LAST ? '시작하기' : '다음'}
+        </button>
+      </div>
+    </Panel>
+  );
+}
