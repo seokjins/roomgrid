@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { requireOnline } from '../../lib/requireOnline';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useCloudStore } from '../../store/cloudStore';
 import { lazyPanel } from './lazyPanel';
@@ -27,7 +28,8 @@ export function ShareButtons() {
   const [qr, setQr] = useState<string | null>(null);
 
   const openQr = async () => {
-    if (navigator.onLine) setQr('');
+    if (!requireOnline()) return;
+    setQr('');
     const url = await share();
     // 기다리는 동안 닫았으면 다시 열지 않음
     setQr((cur) => (cur === null ? null : url));

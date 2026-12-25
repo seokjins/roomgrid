@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CONTACT_EMAIL } from '../data/policies';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { copyText } from '../lib/clipboard';
 import { CATEGORIES, MAX_MESSAGE, MIN_MESSAGE, sendInquiry, type Category, type SendResult } from '../lib/inquiry';
+import { isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 const MAILTO = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('[RoomGrid 문의]')}`;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OFFLINE = `인터넷 연결 후 문의를 보낼 수 있습니다. (${CONTACT_EMAIL})`;
-const PROBLEMS: Record<Exclude<SendResult, 'sent'>, string> = {
-  offline: OFFLINE,
+const PROBLEMS: Record<Exclude<SendResult, 'sent' | 'offline'>, string> = {
   full: `지금 문의가 많아 접수하지 못했어요. ${CONTACT_EMAIL} 로 보내 주세요`,
   failed: `문의를 보내지 못했어요. 잠시 후 다시 시도하거나 ${CONTACT_EMAIL} 로 보내 주세요`,
 };
@@ -27,24 +28,10 @@ const EMPTY: Draft = { category: null, email: null, message: '' };
 /** 창을 실수로 닫아도 쓰던 글이 남도록 보관. 보내면 비움 */
 let draft = EMPTY;
 
-function useOnline() {
-  const [online, setOnline] = useState(navigator.onLine);
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
-  return online;
-}
-
 interface Props {
   /** 로그인한 회원의 이메일. 답변받을 이메일에 미리 채움 */
   memberEmail?: string;
-  notify: (kind: 'success' | 'error', text: string) => void;
+  notify: (kind: 'success' | 'error' | 'info', text: string) => void;
   /** 개인정보처리방침으로 가는 글자 (앱에서는 창, 페이지에서는 링크) */
   privacy: ReactNode;
   /** 접수 뒤 이어서 할 일 */
@@ -59,7 +46,7 @@ export function ContactView({ memberEmail = '', notify, privacy, after }: Props)
   const [sent, setSent] = useState(false);
   const sending = useRef(false);
   const done = useRef<HTMLDivElement>(null);
-  const online = useOnline();
+  const online = useNetworkStatus();
   const email = form.email ?? memberEmail;
 
   useEffect(() => {
@@ -81,6 +68,7 @@ export function ContactView({ memberEmail = '', notify, privacy, after }: Props)
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (sending.current) return;
+    if (!isOnline()) return notify('info', NETWORK_MESSAGE);
     const address = email.trim();
     const message = form.message.trim();
     if (!form.category) return setError('문의 유형을 골라 주세요');
@@ -92,6 +80,7 @@ export function ContactView({ memberEmail = '', notify, privacy, after }: Props)
     const result = await sendInquiry(form.category, address, message);
     sending.current = false;
     setBusy(false);
+    if (result === 'offline') return notify('info', NETWORK_MESSAGE);
     if (result !== 'sent') return setError(PROBLEMS[result]);
     draft = EMPTY;
     setForm(EMPTY);
@@ -192,7 +181,7 @@ export function ContactView({ memberEmail = '', notify, privacy, after }: Props)
               {OFFLINE}
             </p>
           )}
-          {error && (online || error !== OFFLINE) && (
+          {error && (
             <p role="alert" className="break-keep rounded-lg bg-red-50 px-3 py-2 text-sm leading-snug text-red-700">
               {error}
             </p>

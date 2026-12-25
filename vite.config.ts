@@ -128,7 +128,8 @@ const RENDER_FILES = ['**/RenderStudio-*.js', '**/vendor-pathtracer-*.js'];
 const chunkFileNames = ({ name }: { name: string }) => `assets/${name === 'index' ? 'shared' : '[name]'}-[hash].js`;
 
 export default defineConfig({
-  build: { rollupOptions: { input: { index: 'index.html', contact: 'contact.html' }, output: { manualChunks, chunkFileNames } } },
+  // three.js 는 나눌 수 없는 한 덩어리(약 1.08MB)이고 첫 화면 뒤에 따로 받으므로 그 크기까지는 경고하지 않음
+  build: { chunkSizeWarningLimit: 1150, rollupOptions: { input: { index: 'index.html', contact: 'contact.html' }, output: { manualChunks, chunkFileNames } } },
   plugins: [
     react(),
     preloadScene,

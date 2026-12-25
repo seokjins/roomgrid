@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { moveOldRooms, openRoom, removeRoom, saveRoom, syncRooms, useMyRooms, type SavedRoom } from '../../lib/myRooms';
+import { isOnline, NETWORK_MESSAGE } from '../../lib/network';
 import { useAuthStore } from '../../store/authStore';
 import { useCloudStore } from '../../store/cloudStore';
 import { Panel } from './Panel';
@@ -90,7 +91,9 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
     const result = saveRoom(name);
     if (result === 'full') return showToast('error', '계정에는 방을 100개까지 저장할 수 있어요. 안 쓰는 방을 지우고 다시 시도해 주세요');
     if (result === 'no-space') return showToast('error', '저장 공간이 부족해 저장하지 못했어요. 저장된 방을 지우고 다시 시도해 주세요');
-    showToast('success', '저장되었습니다', TOAST_MS);
+    // 회원: 이 기기에는 저장되고, 계정에는 다시 연결되면 저절로 올라감 (lib/auth.ts)
+    if (member && !isOnline()) showToast('info', `기기에 저장했어요. 계정 동기화는 ${NETWORK_MESSAGE}`, 4000);
+    else showToast('success', '저장되었습니다', TOAST_MS);
     onClose();
   };
 

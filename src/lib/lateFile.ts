@@ -1,5 +1,6 @@
 import { useCloudStore } from '../store/cloudStore';
 import { checkForUpdate } from './appUpdate';
+import { requireOnline } from './requireOnline';
 
 /**
  * 누를 때 받는 파일을 받지 못했을 때의 안내.
@@ -7,6 +8,7 @@ import { checkForUpdate } from './appUpdate';
  */
 export function fileMissing(error: unknown) {
   console.error(error);
+  if (!requireOnline()) return;
   useCloudStore.getState().showToast('error', '필요한 파일을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요');
   checkForUpdate();
 }

@@ -3,6 +3,7 @@ import type { ToastKind } from '../components/layout/ToastBubble';
 import { copyText } from '../lib/clipboard';
 import { LayoutUnavailable, loadLayout, uploadLayout } from '../lib/layoutApi';
 import { keepCurrentWork } from '../lib/myRooms';
+import { isNetworkError, isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
 import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
 
@@ -27,8 +28,6 @@ interface CloudState {
   copyShareLink: () => Promise<string | null>;
   showToast: (kind: ToastKind, text: string, ms?: number) => void;
 }
-
-const OFFLINE = '인터넷 연결 후 공유할 수 있습니다';
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;
@@ -60,14 +59,16 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     } catch (e) {
       if (signal?.aborted) return false;
       set({ status: 'error', retryable: !(e instanceof LayoutUnavailable) });
-      get().showToast('error', e instanceof Error ? e.message : '불러오기 실패');
+      if (e instanceof LayoutUnavailable) get().showToast('error', e.message);
+      else if (isNetworkError(e)) get().showToast('info', NETWORK_MESSAGE);
+      else get().showToast('error', '방을 불러오지 못했어요. 잠시 후 다시 시도해 주세요');
       return false;
     }
   },
 
   share: async () => {
-    if (!navigator.onLine) {
-      get().showToast('info', OFFLINE);
+    if (!isOnline()) {
+      get().showToast('info', NETWORK_MESSAGE);
       return null;
     }
     if (uploading) await uploading;
@@ -84,8 +85,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
       (e: unknown) => {
         console.error(e);
         set({ status: 'error' });
-        const network = !navigator.onLine || /fetch|network|load failed/i.test(String(e));
-        if (network) get().showToast('info', OFFLINE);
+        if (isNetworkError(e)) get().showToast('info', NETWORK_MESSAGE);
         else get().showToast('error', '공유 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요');
         return null;
       },
@@ -97,6 +97,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
 
   copyShareLink: async () => {
     const shared = get().share();
+    if (!isOnline()) return shared; // 안내만 띄우고 클립보드는 건드리지 않음
     try {
       // 주소를 다 만들 때까지 기다렸다 복사하면 iPhone 이 막으므로, 누른 순간에 복사를 걸어 둠
       await copyText(

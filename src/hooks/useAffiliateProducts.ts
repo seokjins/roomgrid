@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AFFILIATE_FALLBACK, completeProducts, type AffiliateProduct } from '../data/affiliateCatalog';
+import { isOnline } from '../lib/network';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 
 export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
@@ -20,6 +21,7 @@ function fetchProducts(): Promise<readonly AffiliateProduct[]> {
   pending ??= (async () => {
     try {
       if (!isSupabaseConfigured) return AFFILIATE_FALLBACK;
+      if (!isOnline()) return cache?.products ?? AFFILIATE_FALLBACK;
       const supabase = await getSupabase();
       const { data, error } = await supabase
         .from('affiliate_products')
@@ -58,7 +60,7 @@ export function useAffiliateProducts(): readonly AffiliateProduct[] | null {
 
 /** 클릭 기록. 기다리지 않고 보내며, 실패해도 링크 열기에는 영향이 없음 */
 export function trackAffiliateClick(click: { product: AffiliateProduct; furnitureType: string; source: AffiliateSource; roomSize: string }): void {
-  if (!isSupabaseConfigured) return;
+  if (!isSupabaseConfigured || !isOnline()) return;
   getSupabase()
     .then((supabase) =>
       supabase.from('affiliate_clicks').insert({

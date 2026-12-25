@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { createPortal } from 'react-dom';
 import { APP_ICON } from '../../lib/appIcon';
 import { authMessage, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
+import { isNetworkError } from '../../lib/network';
+import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
 import { useAuthStore } from '../../store/authStore';
 import { PolicyLink } from './PolicyLinks';
 
@@ -60,7 +62,7 @@ function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !requireOnline()) return;
     const address = email.trim();
     if (!EMAIL.test(address)) return setError('이메일 주소 형식을 확인해 주세요');
     if (password.length < MIN_PASSWORD) return setError(`비밀번호는 ${MIN_PASSWORD}자 이상이어야 해요`);
@@ -71,7 +73,8 @@ function EmailForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void
         if (mode === 'login') await signInWithEmail(address, password);
         else if (!(await signUpWithEmail(address, password))) setMailed(address);
       } catch (err) {
-        setError(authMessage(err));
+        if (isNetworkError(err)) showNetworkToast();
+        else setError(authMessage(err));
       }
     });
   };
@@ -175,11 +178,12 @@ function GateCard({ leaving }: { leaving: boolean }) {
     void job().finally(() => setBusy(false));
   };
   const google = () =>
+    requireOnline() &&
     run(() =>
       signInWithGoogle().then(
         // 화면이 Google 로 넘어갈 때까지 버튼을 다시 누르지 않게
         () => new Promise((resolve) => window.setTimeout(resolve, 5000)),
-        (e) => setError(authMessage(e)),
+        (e) => (isNetworkError(e) ? showNetworkToast() : setError(authMessage(e))),
       ),
     );
   const close = () => useAuthStore.setState({ gate: 'closed', problem: null });

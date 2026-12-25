@@ -3,6 +3,7 @@ import type { AffiliateProduct } from '../../data/affiliateCatalog';
 import { trackAffiliateClick, type AffiliateSource } from '../../hooks/useAffiliateProducts';
 import { copyText } from '../../lib/clipboard';
 import { planFill } from '../../lib/colors';
+import { requireOnline } from '../../lib/requireOnline';
 import { useCloudStore } from '../../store/cloudStore';
 import type { ShoppingItem } from '../../utils/affiliateMatcher';
 import { FurnitureSymbol } from '../editor2d/plan/FurnitureSymbol';
@@ -76,7 +77,11 @@ export function CoupangLink({ item, product, source, roomSize, compact, classNam
       target="_blank"
       rel="noopener noreferrer sponsored"
       referrerPolicy="no-referrer"
-      onClick={track}
+      onClick={(e) => {
+        // 끊긴 채로 열면 브라우저의 오류 화면이 뜨므로 안내만
+        if (requireOnline()) track();
+        else e.preventDefault();
+      }}
       // 가운데 버튼으로 새 탭에 여는 경우
       onAuxClick={(e) => e.button === 1 && track()}
       className={`flex ${compact ? 'min-h-9' : 'min-h-11'} items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 font-semibold text-white hover:bg-indigo-700 ${className}`}

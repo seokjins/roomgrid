@@ -13,6 +13,7 @@ import { HistoryControls } from './components/editor2d/HistoryControls';
 import { MobileSelectionBar } from './components/editor2d/MobileSelectionBar';
 import { OpeningInspector } from './components/editor2d/OpeningInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
+import { OfflineBanner } from './components/layout/OfflineBanner';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
@@ -104,6 +105,7 @@ export default function App() {
         <ViewToggle className="min-w-0 flex-1" />
         <ShowroomButton />
       </div>
+      <OfflineBanner />
 
       <main
         className={`px-safe grid min-h-0 flex-1 ${

@@ -5,6 +5,7 @@ import { useLayoutStore } from '../store/layoutStore';
 import type { LayoutSnapshot } from '../types/layout';
 import { loadLayouts } from './layoutApi';
 import { extractLayoutId, isSnapshot } from './snapshot';
+import { isNetworkError, isOnline } from './network';
 import { getSupabase, isSupabaseConfigured } from './supabase';
 
 /**
@@ -148,14 +149,14 @@ export function syncRooms(): Promise<void> {
       again = false;
       const uid = owner;
       if (!uid) break;
-      if (!navigator.onLine) {
+      if (!isOnline()) {
         useMyRooms.setState({ sync: 'offline' }); // 다시 연결되면 맞춤 (lib/auth.ts)
         break;
       }
       useMyRooms.setState({ sync: 'busy' });
       const result = await syncOnce(uid).catch((e: unknown) => {
         console.warn(e);
-        return !navigator.onLine || /fetch|network|load failed/i.test(String((e as Error | null)?.message)) ? ('offline' as const) : ('failed' as const);
+        return isNetworkError(e) ? ('offline' as const) : ('failed' as const);
       });
       if (owner === uid) useMyRooms.setState({ sync: result });
       else again = true;

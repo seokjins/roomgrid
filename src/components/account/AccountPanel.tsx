@@ -3,6 +3,8 @@ import { APP_VERSION, CONTACT_EMAIL, COUPANG_NOTICE } from '../../data/policies'
 import { authMessage, deleteAccount, signOut } from '../../lib/auth';
 import { copyText } from '../../lib/clipboard';
 import { syncRooms, unsavedCount } from '../../lib/myRooms';
+import { isNetworkError } from '../../lib/network';
+import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
 import { useAuthStore } from '../../store/authStore';
 import { useCloudStore } from '../../store/cloudStore';
 import { Panel } from '../layout/Panel';
@@ -28,6 +30,7 @@ function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () =>
   const [error, setError] = useState<string | null>(null);
 
   const remove = async () => {
+    if (!requireOnline()) return;
     setBusy(true);
     setError(null);
     try {
@@ -36,7 +39,8 @@ function DeletePanel({ email, onClose, onDone }: { email: string; onClose: () =>
       onDone();
     } catch (e) {
       console.error(e);
-      setError((e as { code?: string }).code === '42501' ? '로그인이 만료되었어요. 다시 로그인한 뒤 탈퇴해 주세요' : `탈퇴하지 못했어요. ${authMessage(e)}`);
+      if (isNetworkError(e)) showNetworkToast();
+      else setError((e as { code?: string }).code === '42501' ? '로그인이 만료되었어요. 다시 로그인한 뒤 탈퇴해 주세요' : `탈퇴하지 못했어요. ${authMessage(e)}`);
       setBusy(false);
     }
   };
@@ -155,7 +159,7 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel title="계정/앱 정보" onClose={onClose}>
       {member ? (
-        <MemberSection email={member.email} onDelete={() => setDeleting(true)} />
+        <MemberSection email={member.email} onDelete={() => requireOnline() && setDeleting(true)} />
       ) : (
         <>
           <p className="break-keep text-sm text-slate-600">지금은 게스트로 이용 중이에요. 로그인하면 저장한 방을 휴대폰과 PC에서 이어서 쓸 수 있어요.</p>

@@ -3,6 +3,7 @@ import { useAuthStore, type Member } from '../store/authStore';
 import { useBootStore } from '../store/bootStore';
 import { useCloudStore } from '../store/cloudStore';
 import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
+import { isNetworkError, NETWORK_MESSAGE } from './network';
 import { storedMember } from './session';
 import { urlLayoutId } from './snapshot';
 import { getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
@@ -17,7 +18,6 @@ const toast = (kind: 'success' | 'error' | 'info', text: string, ms?: number) =>
 /** 로그인을 마치고 돌아올 앱 주소. Supabase 의 Redirect URLs 에 있어야 함 */
 const returnUrl = () => `${(import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin).replace(/\/+$/, '')}/`;
 
-const OFFLINE = '인터넷에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요';
 const MESSAGES: Record<string, string> = {
   invalid_credentials: '이메일 또는 비밀번호가 맞지 않아요',
   email_not_confirmed: '아직 이메일 인증을 하지 않았어요. 받은 편지함의 인증 링크를 먼저 눌러 주세요',
@@ -39,9 +39,9 @@ const MESSAGES: Record<string, string> = {
 
 /** 서버와 브라우저의 오류를 화면에 보일 한국어로 */
 export function authMessage(error: unknown): string {
-  const e = (error ?? {}) as { code?: string; message?: string; status?: number; name?: string };
+  const e = (error ?? {}) as { code?: string; message?: string; status?: number };
   if (e.code && MESSAGES[e.code]) return MESSAGES[e.code];
-  if (!navigator.onLine || e.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(e.message ?? '')) return OFFLINE;
+  if (isNetworkError(error)) return NETWORK_MESSAGE;
   if (e.status === 429) return MESSAGES.over_request_rate_limit;
   return '잠시 문제가 생겼어요. 조금 뒤 다시 시도해 주세요';
 }
