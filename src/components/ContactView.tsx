@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useBackLayer } from '../hooks/useBackLayer';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { CATEGORIES, listInquiries, PAGE, storedPasskey, storePasskey, type Category, type InquiryRow, type Problem } from '../lib/inquiry';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -76,6 +77,7 @@ export function ContactView({ isMember, notify, privacy }: Props) {
     setScreen(next);
   };
   const back = () => go({ name: 'list' });
+  useBackLayer(screen.name !== 'list', back);
 
   if (!isSupabaseConfigured) return <p className="py-8 text-center text-sm text-slate-600">지금은 문의게시판을 쓸 수 없어요.</p>;
 

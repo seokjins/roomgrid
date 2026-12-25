@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ROOM_LIMITS, ROOM_PRESETS, clampDimension, roomArea, type RoomDimension } from '../../lib/roomSize';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import { useLayoutStore } from '../../store/layoutStore';
 import { Panel } from './Panel';
@@ -158,6 +159,8 @@ export function RoomSizeControl() {
   const rootRef = useRef<HTMLDivElement>(null);
   const area = roomArea(room);
   const areaText = `${area.m2}㎡ · 약 ${area.pyeong}평`;
+  // 휴대폰의 시트는 Panel 이 직접 등록함
+  useBackLayer(open && !phone, () => setOpen(false));
 
   // 버튼 아래 창: 바깥 클릭 / Esc 로 닫기
   useEffect(() => {

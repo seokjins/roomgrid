@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { FrameInspector } from '../editor2d/FrameInspector';
@@ -84,6 +85,8 @@ export function MobileDrawer() {
   useEffect(() => {
     if (selectedId) setOpen(false);
   }, [selectedId, setOpen]);
+
+  useBackLayer(open, () => setOpen(false));
 
   if (!open) return null;
 

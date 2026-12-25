@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { fileMissing } from '../../lib/lateFile';
 import { ErrorBoundary } from '../ErrorBoundary';
 
@@ -9,6 +10,7 @@ const SPINNER_AFTER = 250;
 /** 창 파일을 받는 동안: 창이 열렸을 때와 같은 어두운 배경만 먼저 깔아 둠. 누르면 취소 */
 function PanelLoading({ onClose }: { onClose: () => void }) {
   const [slow, setSlow] = useState(false);
+  useBackLayer(true, onClose);
   useEffect(() => {
     const timer = window.setTimeout(() => setSlow(true), SPINNER_AFTER);
     return () => window.clearTimeout(timer);

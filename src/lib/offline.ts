@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { useBootStore } from '../store/bootStore';
 
 /** 3D 가 끝내 준비되지 않아도 이때는 등록함 (ms) */
@@ -10,7 +11,8 @@ const REST = 2000;
  * 첫 화면의 3D 가 뜬 뒤에 시작해 첫 진입과 인터넷을 나눠 쓰지 않게 함.
  */
 export function registerOffline() {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // 안드로이드 앱은 파일이 앱 안에 들어 있어 따로 저장할 필요가 없음
+  if (Capacitor.isNativePlatform() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   let done = false;
   const register = () => {
     if (done) return;

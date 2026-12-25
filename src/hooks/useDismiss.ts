@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { useBackLayer } from './useBackLayer';
 
 /**
  * 떠 있는 창(팝오버)이 열려 있는 동안 바깥을 누르거나 Esc 를 누르면 닫음.
@@ -7,6 +8,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 export function useDismiss(ref: RefObject<HTMLElement>, open: boolean, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
+  useBackLayer(open, onClose);
 
   useEffect(() => {
     if (!open) return;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useLock } from '../../hooks/useLock';
 import { APP_ICON } from '../../lib/appIcon';
 import { acceptConsent, authMessage, declineConsent, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
@@ -272,6 +273,8 @@ function GateCard({ leaving }: { leaving: boolean }) {
     e.stopPropagation();
     if (e.key === 'Escape' && menu) close();
   };
+  // 뒤로 가기: 메뉴에서 연 창은 닫고, 앱을 켤 때의 시작 화면에서는 펼친 이메일 칸만 접음. 필수 동의 화면은 닫지 못함
+  useBackLayer(!leaving && !pending && !returning && (menu || emailOpen), () => (menu ? close() : setEmailOpen(false)));
   const notice = error ?? problem;
 
   return createPortal(

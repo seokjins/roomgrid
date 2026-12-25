@@ -6,7 +6,7 @@ import { consentRecord, needsConsent } from './consent';
 import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
 import { isNetworkError, NETWORK_MESSAGE } from './network';
 import { storedLogin } from './session';
-import { urlLayoutId } from './snapshot';
+import { appUrl, urlLayoutId } from './snapshot';
 import { getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
 
 /** 게스트로 시작했다는 기록. 같은 세션(탭)에서는 시작 화면을 다시 띄우지 않음 */
@@ -17,7 +17,7 @@ export const MIN_PASSWORD = 6;
 const toast = (kind: 'success' | 'error' | 'info', text: string, ms?: number) => useCloudStore.getState().showToast(kind, text, ms);
 
 /** 로그인을 마치고 돌아올 앱 주소. Supabase 의 Redirect URLs 에 있어야 함 */
-const returnUrl = () => `${(import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin).replace(/\/+$/, '')}/`;
+const returnUrl = () => `${appUrl()}/`;
 
 const MESSAGES: Record<string, string> = {
   invalid_credentials: '이메일 또는 비밀번호가 맞지 않아요',

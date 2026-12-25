@@ -11,3 +11,12 @@ dist
 .vercel
 .env*
 !.env.example
+
+# Android 로컬 빌드 결과와 서명 키 (android/ 의 설정 파일은 커밋함)
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.jks
+*.keystore
+keystore.properties

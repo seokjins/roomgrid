@@ -1,6 +1,7 @@
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { frameColor, planFill } from '../../lib/colors';
 import { OPENING_LABEL } from '../../lib/openings';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
@@ -33,8 +34,11 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const expandedFor = useUiStore((s) => s.sizeFor);
   const setExpandedFor = useUiStore((s) => s.setSizeFor);
 
-  if (!selectedId || (!item && !opening && !frame)) return null;
-  const expanded = expandedFor === selectedId;
+  const exists = !!(item || opening || frame);
+  const expanded = exists && expandedFor === selectedId;
+  useBackLayer(expanded, () => setExpandedFor(null));
+
+  if (!selectedId || !exists) return null;
   if (flush && !opening && !expanded) return null;
   const toggle = () => setExpandedFor(expanded ? null : selectedId);
   const close = () => (expanded ? setExpandedFor(null) : select(null));

@@ -1,16 +1,26 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { SHOWROOMS, getShowroom, showroomStore, type ShowroomId } from '../../data/showrooms';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useShowroomItems } from '../../hooks/useShowroomItems';
 import { useUiStore } from '../../store/uiStore';
 import { itemName } from '../../utils/affiliateMatcher';
 import { AffiliateDisclosure } from '../AffiliateDisclosure';
 import { CoupangLink, CopyButton, Preview, SECURITY_NOTICE } from '../shopping/ProductParts';
 
+/** 상품 창이 열려 있으면 그것만, 아니면 쇼룸을 닫음 */
+function stepBack() {
+  const { showroom, closeShowroom } = useUiStore.getState();
+  const layout = showroom && showroomStore(showroom).getState();
+  if (layout && layout.selectedId) layout.select(null);
+  else closeShowroom();
+}
+
 /**
  * 쇼룸이 열려 있는 동안: Esc 로 상품 창 → 쇼룸 순서로 닫기, 뒤쪽 에디터의 단축키와 포커스 차단, 닫으면 누른 버튼으로 포커스 복귀
  */
 export function useShowroomDialog(ref: RefObject<HTMLElement>) {
   const open = useUiStore((s) => s.showroom !== null);
+  useBackLayer(open, stepBack);
   useEffect(() => {
     const dialog = ref.current;
     if (!open || !dialog) return;
@@ -29,10 +39,7 @@ export function useShowroomDialog(ref: RefObject<HTMLElement>) {
       if (e.key === 'Tab') return;
       e.stopPropagation();
       if (e.key !== 'Escape') return;
-      const { showroom, closeShowroom } = useUiStore.getState();
-      const layout = showroom && showroomStore(showroom).getState();
-      if (layout && layout.selectedId) layout.select(null);
-      else closeShowroom();
+      stepBack();
     };
     window.addEventListener('keydown', onKey, true);
     return () => {

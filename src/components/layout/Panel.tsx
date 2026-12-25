@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../../hooks/useBackLayer';
 
 interface Props {
   title: string;
@@ -18,6 +19,7 @@ interface Props {
 export function Panel({ title, aside, wide = false, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
+  useBackLayer(true, onClose);
 
   // 열려 있는 동안 뒤 화면은 누르거나 포커스할 수 없게. 닫으면 누른 버튼으로 포커스 복귀
   useEffect(() => {
@@ -45,7 +47,7 @@ export function Panel({ title, aside, wide = false, onClose, children }: Props) 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center md:px-4 md:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pt-[calc(1rem+env(safe-area-inset-top,0px))]"
       // 창 안에서 누른 채 바깥에서 뗀 경우(글자 선택)는 닫지 않음
       onPointerDown={(e) => (pressed.current = e.target === e.currentTarget)}
       onClick={(e) => pressed.current && e.target === e.currentTarget && onClose()}
@@ -61,7 +63,7 @@ export function Panel({ title, aside, wide = false, onClose, children }: Props) 
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`${wide ? 'max-h-[92dvh]' : 'max-h-[80dvh]'} w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem)] md:rounded-2xl ${wide ? 'md:max-w-2xl' : 'md:max-w-md'}`}
+        className={`${wide ? 'max-h-[92dvh]' : 'max-h-[80dvh]'} w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:rounded-2xl ${wide ? 'md:max-w-2xl' : 'md:max-w-md'}`}
       >
         <header className="sticky top-0 z-10 flex items-center gap-2 bg-white pb-1 pl-4 pr-2 pt-2">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>

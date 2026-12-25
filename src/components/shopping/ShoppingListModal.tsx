@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { AffiliateProduct } from '../../data/affiliateCatalog';
 import { useAffiliateProducts } from '../../hooks/useAffiliateProducts';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useLayoutStore } from '../../store/layoutStore';
 import { buildShoppingList, sizeTableText, type ShoppingItem } from '../../utils/affiliateMatcher';
 import { AffiliateDisclosure } from '../AffiliateDisclosure';
@@ -58,6 +59,7 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  useBackLayer(true, onClose);
 
   // 열려 있는 동안: Esc 로 닫기, 뒤쪽 에디터 단축키(R·Delete 등) 차단, 배경 스크롤 잠금, 닫으면 누른 버튼으로 포커스 복귀
   useEffect(() => {
@@ -86,7 +88,7 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="shopping-title"
         tabIndex={-1}
-        className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl outline-none sm:max-h-none sm:max-w-md sm:rounded-none"
+        className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-white shadow-2xl outline-none sm:max-h-none sm:max-w-md sm:rounded-none sm:pr-[env(safe-area-inset-right,0px)]"
       >
         <header className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-4 sm:pt-[max(1rem,env(safe-area-inset-top))]">
           <div className="flex items-start gap-2">

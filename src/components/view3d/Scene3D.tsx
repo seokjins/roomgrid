@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { Suspense, lazy, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping, SRGBColorSpace, Vector3, type Group, type Intersection, type Raycaster } from 'three';
+import { useBackLayer } from '../../hooks/useBackLayer';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
 import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
@@ -219,6 +220,7 @@ export function Scene3D() {
     if (box && !saving) setStudio({ width: box.clientWidth, height: box.clientHeight, frozen: false });
   };
   const closeStudio = () => setStudio(null);
+  useBackLayer(studio !== null, closeStudio);
   const savePhoto = async () => {
     const box = frame.current;
     if (!box || saving) return;

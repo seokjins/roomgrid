@@ -250,7 +250,7 @@ export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props
 
   return createPortal(
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="render-title" tabIndex={-1} className="light fixed inset-0 z-50 flex flex-col bg-slate-950 text-white outline-none">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-safe pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         <h2 id="render-title" className="order-1 text-base font-bold sm:text-lg">
           고화질 실사 렌더
         </h2>
@@ -306,7 +306,7 @@ export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props
         )}
       </div>
 
-      <footer className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">
+      <footer className="shrink-0 px-safe pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
           <p role="status" className="text-sm font-semibold tabular-nums">
             {error ? '중단됨' : status}

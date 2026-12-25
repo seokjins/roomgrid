@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import type { Furniture, LayoutSnapshot, PlantStyle } from '../types/layout';
 import { normalizeColor } from './colors';
@@ -68,12 +69,14 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const isLocalHost = () => LOCAL_HOSTS.includes(window.location.hostname);
 
 /**
- * 공유 주소. VITE_PUBLIC_APP_URL(연결한 도메인)이 있으면 그 주소를, 없으면 지금 열린 주소를 씀.
- * 안드로이드 앱(Capacitor) 안에서는 지금 주소가 https://localhost 이므로 앱을 만들 때 꼭 넣어야 함.
+ * 다른 기기에서도 열리는 앱 주소 (끝에 / 없음). VITE_PUBLIC_APP_URL(연결한 도메인)이 있으면 그 주소를, 없으면 지금 열린 주소를 씀.
+ * 안드로이드 앱(Capacitor) 안에서는 지금 주소가 https://localhost 이므로 웹 주소를 대신 씀.
  */
+export const appUrl = () => (import.meta.env.VITE_PUBLIC_APP_URL || (Capacitor.isNativePlatform() ? 'https://roomgrid.vercel.app' : window.location.origin)).replace(/\/+$/, '');
+
+/** 공유 주소 */
 export function shareUrl(id: string): string {
-  const base = import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin;
-  return `${base.replace(/\/+$/, '')}/?id=${id}`;
+  return `${appUrl()}/?id=${id}`;
 }
 
 /** 주소창의 ?id= (공유 링크로 연 방) */
