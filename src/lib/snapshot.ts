@@ -72,7 +72,7 @@ export const isLocalHost = () => LOCAL_HOSTS.includes(window.location.hostname);
  * 다른 기기에서도 열리는 앱 주소 (끝에 / 없음). VITE_PUBLIC_APP_URL(연결한 도메인)이 있으면 그 주소를, 없으면 지금 열린 주소를 씀.
  * 안드로이드 앱(Capacitor) 안에서는 지금 주소가 https://localhost 이므로 웹 주소를 대신 씀.
  */
-export const appUrl = () => (import.meta.env.VITE_PUBLIC_APP_URL || (Capacitor.isNativePlatform() ? 'https://roomgrid.vercel.app' : window.location.origin)).replace(/\/+$/, '');
+export const appUrl = () => (import.meta.env.VITE_PUBLIC_APP_URL || (Capacitor.isNativePlatform() ? 'https://roomgrid.kr' : window.location.origin)).replace(/\/+$/, '');
 
 /** 공유 주소 */
 export function shareUrl(id: string): string {
