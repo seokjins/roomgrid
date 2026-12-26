@@ -1,7 +1,7 @@
 import type { UserMetadata } from '@supabase/supabase-js';
 
 /** 회원가입 필수 동의의 약관 버전. data/policies.ts 의 시행일(since)과 같게 */
-const CONSENT_VERSION = '2026-12-26';
+const CONSENT_VERSION = '2026-12-27';
 /** 이 시각 뒤에 Google 로 처음 가입한 사람만 동의를 받음. 그 전의 회원은 다시 묻지 않음 */
 const CONSENT_SINCE = Date.parse('2026-12-25T19:10:00Z');
 /** Supabase Auth 의 user_metadata 에 남기는 이름. Google 이 로그인할 때마다 채우는 이름들과 겹치지 않게 */
