@@ -3,6 +3,7 @@ import { FRAME_DEFAULT } from '../../lib/wallFrames';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import { AddOpeningButtons } from './OpeningButtons';
 
 function Card({ label, size, fill, round, onClick }: { label: string; size: string; fill: string; round?: boolean; onClick: () => void }) {
   return (
@@ -54,6 +55,7 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
           </button>
         ))}
       </div>
+      {tab === 'all' && <AddOpeningButtons className="mb-2" />}
       <div className={`grid gap-1.5 ${gridClass}`}>
         {types.map((type) => {
           const item = FURNITURE_CATALOG[type];

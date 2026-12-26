@@ -77,6 +77,17 @@ function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'nor
 
   const list = openings.filter((o) => o.wall === wall).sort((a, b) => a.offset - b.offset);
   const stops = [0, ...list.flatMap((o) => [o.offset, o.offset + o.width]), L];
+  /** 구간 i 의 숫자가 차지하는 자리 [시작, 끝] (cm) */
+  const numberSpan = (i: number): [number, number] => {
+    const mid = (stops[i] + stops[i + 1]) / 2;
+    const half = (textEm(String(Math.round(stops[i + 1] - stops[i]))) * m.font * u) / 2;
+    return [mid - half, mid + half];
+  };
+  /** 좁은 빈 구간의 숫자가 옆 문·창문의 숫자와 닿으면 적지 않음 (치수선 눈금은 그대로) */
+  const crowded = (i: number) => {
+    const [a, b] = numberSpan(i);
+    return (i > 0 && numberSpan(i - 1)[1] > a - u) || (i < stops.length - 2 && numberSpan(i + 1)[0] < b + u);
+  };
   const hasOverall = wall === 'N' || wall === 'W';
 
   return (
@@ -88,7 +99,7 @@ function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'nor
           {stops.map((a, i) => tick(a, m.chain, `t${i}`))}
           {stops.slice(1).map((b, i) => {
             const a = stops[i];
-            if (b - a < 0.5) return null;
+            if (b - a < 0.5 || (i % 2 === 0 && crowded(i))) return null;
             const op = i % 2 === 1 ? list[(i - 1) / 2] : null;
             const color = op && op.id === selectedId ? ACCENT : DIM;
             return text((a + b) / 2, m.chainText, String(Math.round(b - a)), `n${i}`, m.font, color, op ? 700 : 500);

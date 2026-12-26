@@ -871,7 +871,7 @@ function Floor({ room, interior }: { room: Room; interior: InteriorSettings }) {
 interface Props {
   room: Room;
   openings: Opening[];
-  doorBlocked: boolean;
+  blockedDoors: Set<string>;
   interior: InteriorSettings;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -879,7 +879,7 @@ interface Props {
   showGuides: boolean;
 }
 
-export function RoomShell({ room, openings, doorBlocked, interior, selectedId, onSelect, showGuides }: Props) {
+export function RoomShell({ room, openings, blockedDoors, interior, selectedId, onSelect, showGuides }: Props) {
   const W = M(room.width);
   const D = M(room.depth);
   const H = M(room.wallHeight);
@@ -927,7 +927,7 @@ export function RoomShell({ room, openings, doorBlocked, interior, selectedId, o
         {openings
           .filter((o): o is DoorOpening => o.kind === 'door')
           .map((d) => (
-            <DoorSwingFloor key={d.id} door={d} room={room} blocked={doorBlocked} />
+            <DoorSwingFloor key={d.id} door={d} room={room} blocked={blockedDoors.has(d.id)} />
           ))}
       </group>
     </group>

@@ -9,7 +9,7 @@ import { capturePlan } from './planCapture';
 import { roomArea } from './roomSize';
 import { saveImage } from './saveImage';
 import { CELL_H, CELL_W, composeSheet, fileStamp, labelArea, type SheetInfo } from './sheet';
-import { FACING_LABEL, computeSun, formatHour, mainWindowFacing } from './sun';
+import { FACING_LABEL, computeSun, formatHour, wallFacing } from './sun';
 import { getViewCapturer, nextFrames } from './viewCapture';
 import { useCloudStore } from '../store/cloudStore';
 import { useLayoutStore } from '../store/layoutStore';
@@ -36,6 +36,8 @@ function buildInfo(): SheetInfo {
   // 창마다 스타일이 다르면 모두 적음 (커튼이 없는 창은 빼고)
   const treatments = [...new Set(openings.map((o) => (o.kind === 'window' ? treatmentOf(o) : 'none')))].filter((t) => t !== 'none');
 
+  const windows = [...new Set(openings.flatMap((o) => (o.kind === 'window' ? [FACING_LABEL[wallFacing(o.wall, facing)]] : [])))];
+
   return {
     dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
     finishes: [
@@ -47,7 +49,7 @@ function buildInfo(): SheetInfo {
       { text: `조명 ${getCeilingLight(interior.ceilingLight).short}${interior.coveOn ? '·간접등' : ''} ${getLight(interior.lightId).name}` },
       ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}` }] : []),
     ],
-    context: `창 ${FACING_LABEL[mainWindowFacing(openings, facing)]} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} · ${date} 저장`,
+    context: `${windows.length ? `창 ${windows.join('·')}` : '창 없음'} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} · ${date} 저장`,
     diagnosis:
       conflicts.length === 0
         ? { ok: true, text: '충돌 0건 · 가구 겹침 없음 · 문 스윙 확보' }

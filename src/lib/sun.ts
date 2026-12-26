@@ -52,6 +52,12 @@ export function mainWindow(openings: Opening[]): WindowOpening | null {
   return best;
 }
 
+/** 화면에 적는 창문 방위. 창이 여러 개면 대표 창 기준임을 밝히고, 없으면 없다고 적음 */
+export const windowFacingText = (openings: Opening[], facing: Facing): string => {
+  const count = openings.filter((o) => o.kind === 'window').length;
+  return count ? `${count > 1 ? '큰 창' : '창문'} ${FACING_LABEL[mainWindowFacing(openings, facing)]}` : '창문 없음';
+};
+
 /** 대표 창의 실제 방위 (창이 없으면 아래쪽 벽 방위) */
 export const mainWindowFacing = (openings: Opening[], facing: Facing): Facing => wallFacing(mainWindow(openings)?.wall ?? 'S', facing);
 

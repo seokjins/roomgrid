@@ -189,7 +189,7 @@ export function InsidePanel({ preset, onPreset, saving, onSave, onRender, above 
                 </div>
               </div>
             )}
-            {tool === 'window' && <TreatmentPicker columns="grid-cols-4" />}
+            {tool === 'window' && hasWindow && <TreatmentPicker columns="grid-cols-4" />}
             {tool === 'fov' && <FovSlider className="flex" />}
           </div>
         )}

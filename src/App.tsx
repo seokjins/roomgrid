@@ -24,7 +24,7 @@ import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
 import { showroomStore } from './data/showrooms';
 import { checkForUpdate } from './lib/appUpdate';
-import { FACING_LABEL, mainWindowFacing } from './lib/sun';
+import { windowFacingText } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
 import { useAuthStore } from './store/authStore';
@@ -80,7 +80,7 @@ function PanelHeader({ title, sub }: { title: string; sub: string }) {
 
 export default function App() {
   // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
-  const windowFacing = useLayoutStore((s) => mainWindowFacing(s.openings, s.facing));
+  const windowFacing = useLayoutStore((s) => windowFacingText(s.openings, s.facing));
   const view = useUiStore((s) => s.view);
   const showroom = useUiStore((s) => s.showroom);
   const stage = useRef<HTMLElement>(null);
@@ -123,7 +123,7 @@ export default function App() {
         >
           <div className={mobile ? 'border-b border-slate-100 px-3 py-0.5' : 'border-b border-slate-100 px-4 pt-3'}>
             <div className="flex items-center gap-2">
-              <PanelHeader title="2D 평면 에디터" sub={`단위 cm · 창문 ${FACING_LABEL[windowFacing]}`} />
+              <PanelHeader title="2D 평면 에디터" sub={`단위 cm · ${windowFacing}`} />
               <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {mobile && <MobileDrawerToggle />}
                 <HistoryControls />

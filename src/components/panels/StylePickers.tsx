@@ -227,9 +227,10 @@ export function CeilingCaption() {
 
 export function TreatmentCaption() {
   const treatment = useLayoutStore((s) => {
-    const win = s.openings.find((o) => o.kind === 'window');
-    return getTreatment(win?.kind === 'window' ? treatmentOf(win) : 'none');
+    const styles = new Set(s.openings.flatMap((o) => (o.kind === 'window' ? [treatmentOf(o)] : [])));
+    return styles.size > 1 ? null : getTreatment([...styles][0] ?? 'none');
   });
+  if (!treatment) return <Caption name="창마다 다름" text="하나를 고르면 모든 창문에 적용돼요" />;
   return <Caption name={treatment.label} text={treatment.description} />;
 }
 

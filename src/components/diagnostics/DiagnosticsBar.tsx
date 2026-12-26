@@ -24,7 +24,7 @@ const BADGE = 'relative inline-flex shrink-0 items-center gap-1 whitespace-nowra
 const ROW = 'flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition';
 
 /** 배지를 누르면 펼쳐지는 자세한 내용. 항목을 누르면 그 가구를 고르고 닫힘 */
-function DetailPanel({ conflicts, coaching, passage, labelOf, onPick, onClose }: { conflicts: Conflict[]; coaching: Coaching[]; passage: ReturnType<typeof minPassage>; labelOf: (id: string) => string; onPick: (id: string) => void; onClose: () => void }) {
+function DetailPanel({ conflicts, coaching, passage, labelOf, windowless, onPick, onClose }: { conflicts: Conflict[]; coaching: Coaching[]; passage: ReturnType<typeof minPassage>; labelOf: (id: string) => string; windowless: boolean; onPick: (id: string) => void; onClose: () => void }) {
   return (
     <Panel title="공간 진단" onClose={onClose}>
       {conflicts.length > 0 && (
@@ -44,7 +44,7 @@ function DetailPanel({ conflicts, coaching, passage, labelOf, onPick, onClose }:
       )}
       <h3 className="mb-2 text-sm font-semibold text-slate-800">채광·환경 코칭</h3>
       {coaching.length === 0 ? (
-        <p className="break-keep rounded-xl bg-emerald-50 px-3 py-3 text-sm leading-relaxed text-emerald-800">지금 배치는 채광, 외풍, 소음 모두 양호해요.</p>
+        <p className="break-keep rounded-xl bg-emerald-50 px-3 py-3 text-sm leading-relaxed text-emerald-800">{windowless ? '창문이 없는 방이라 햇빛이 들지 않아요. 외풍과 소음은 걱정 없어요.' : '지금 배치는 채광, 외풍, 소음 모두 양호해요.'}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {coaching.map((c) => (
@@ -83,6 +83,7 @@ export function DiagnosticsBar() {
   const showToast = useCloudStore((s) => s.showToast);
   const room = useLayoutStore((s) => s.room);
   const passage = useMemo(() => minPassage(room, furniture), [room, furniture]);
+  const windowless = useLayoutStore((s) => !s.openings.some((o) => o.kind === 'window'));
   const [detail, setDetail] = useState(false);
   const ok = conflicts.length === 0;
 
@@ -120,12 +121,12 @@ export function DiagnosticsBar() {
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label={`채광·환경 코칭: ${coaching.length ? coaching.map((c) => c.title).join(', ') : '양호'}. 자세히 보기`}
+          aria-label={`채광·환경 코칭: ${coaching.length ? coaching.map((c) => c.title).join(', ') : windowless ? '창문 없음' : '양호'}. 자세히 보기`}
           onClick={() => setDetail(true)}
           className={`${BADGE} ml-auto ring-1 ${coaching.length ? 'bg-amber-100 text-amber-800 ring-amber-300' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}`}
         >
           <span aria-hidden="true">{coaching.length ? '⚠' : '☀'}</span>
-          {coaching.length === 0 ? '채광 양호' : coaching.length === 1 ? `${COACHING_SHORT[coaching[0].kind]} 주의` : `주의 ${coaching.length}건`}
+          {coaching.length === 0 ? (windowless ? '창문 없음' : '채광 양호') : coaching.length === 1 ? `${COACHING_SHORT[coaching[0].kind]} 주의` : `주의 ${coaching.length}건`}
         </button>
       </div>
 
@@ -168,7 +169,7 @@ export function DiagnosticsBar() {
 
         {coaching.length === 0 ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
-            ✓ 채광·외풍·소음 양호
+            {windowless ? '창문 없음 · 외풍·소음 양호' : '✓ 채광·외풍·소음 양호'}
           </span>
         ) : (
           coaching.map((c) => (
@@ -196,6 +197,7 @@ export function DiagnosticsBar() {
           coaching={coaching}
           passage={passage}
           labelOf={labelOf}
+          windowless={windowless}
           onPick={(id) => {
             select(id);
             setDetail(false);

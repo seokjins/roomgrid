@@ -94,10 +94,11 @@ export function fitFurniture(f: Furniture, to: Room): Furniture {
   return sized === f && pos.x === f.x && pos.y === f.y ? f : { ...sized, ...pos };
 }
 
-export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[]) {
+export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], loading = false) {
   const fitted = fitOpenings(
     openings.map((op) => fitOpening(sanitizeOpening(op), from, to)),
     to,
+    loading,
   );
   return {
     openings: fitted,

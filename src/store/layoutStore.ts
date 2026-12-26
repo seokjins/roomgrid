@@ -11,7 +11,8 @@ import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
-import { clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf } from '../lib/openings';
+import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf, widthRange } from '../lib/openings';
+import { findOpeningSpot } from '../lib/openingSpot';
 import type {
   DoorHinge,
   DoorSwingDir,
@@ -93,6 +94,10 @@ export interface LayoutState {
   /** 가구·액자 색 변경 (null 이면 기본 색으로) */
   setItemColor: (id: string, color: string | null) => void;
   removeFurniture: (id: string) => void;
+  /** 문·창문을 벽의 빈자리에 추가하고 고른 상태로. 기본 폭보다 좁게 넣었으면 그 폭을 돌려줌 */
+  addOpening: (kind: Opening['kind']) => 'ok' | 'limit' | 'no-space' | { width: number };
+  /** 문·창문 삭제. 방에 문이 하나는 남아야 하므로 마지막 문이면 false */
+  removeOpening: (id: string) => boolean;
   /**
    * 문·창문을 벽 위 원하는 위치로 (다른 벽으로 옮기기 포함).
    * 모서리 10cm·다른 개구부 간격을 지키는 가장 가까운 자리로 보정. 그 벽에 자리가 없으면 false.
@@ -200,7 +205,7 @@ function pick<T extends object, K extends keyof T>(obj: T, keys: K[]): Partial<P
 }
 
 let seq = 0;
-const newId = (type: FurnitureType | 'frame') => `${type}-${Date.now().toString(36)}-${++seq}`;
+const newId = (type: FurnitureType | 'frame' | Opening['kind']) => `${type}-${Date.now().toString(36)}-${++seq}`;
 
 /** 되돌리기 후에도 선택을 유지할지: 가구·문·창문·액자가 아직 존재하면 유지 */
 const keepSelection = (entry: HistoryEntry, id: string | null) =>
@@ -414,6 +419,29 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     });
   },
 
+  addOpening: (kind) => {
+    const s = get();
+    if (s.openings.filter((o) => o.kind === kind).length >= MAX_OPENINGS[kind]) return 'limit';
+    const made = findOpeningSpot(newId(kind), kind, s.room, s.openings, s.furniture, s.wallFrames);
+    if (!made) return 'no-space';
+    set({ openings: [...s.openings, made], selectedId: made.id, dirty: true, ...recordHistory(s, null) });
+    return made.width < defaultOpening(made, s.room).width ? { width: made.width } : 'ok';
+  },
+
+  removeOpening: (id) => {
+    const s = get();
+    const cur = s.openings.find((o) => o.id === id);
+    if (!cur) return true;
+    if (cur.kind === 'door' && s.openings.filter((o) => o.kind === 'door').length === 1) return false;
+    set({
+      openings: s.openings.filter((o) => o.id !== id),
+      selectedId: s.selectedId === id ? null : s.selectedId,
+      dirty: true,
+      ...recordHistory(s, null),
+    });
+    return true;
+  },
+
   moveOpening: (id, wall, offset) => {
     const s = get();
     const cur = s.openings.find((o) => o.id === id);
@@ -438,9 +466,12 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       cur.kind === 'door'
         ? { ...cur, ...pick(patch, ['width', 'height', 'hinge', 'swing']) }
         : { ...cur, ...pick(patch, ['width', 'height', 'sillHeight']) };
-    const sized = clampOpeningSize(merged, s.room, s.openings);
+    // 옆의 문·창문을 넘어가지 않게 지금 놓인 빈틈 안에서만 넓힘
+    const room = widthRange(cur, s.room, s.openings, true).max;
+    const sized = clampOpeningSize({ ...merged, width: Math.min(merged.width, room) }, s.room, s.openings);
     const desired = sized.width === cur.width ? cur.offset : resizedOffset(cur, sized.width, s.room);
-    const next = placeOpening(sized, cur.wall, desired, s.room, s.openings) ?? sized;
+    const next = placeOpening(sized, cur.wall, desired, s.room, s.openings);
+    if (!next) return;
     const same = (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === cur[k as keyof typeof cur]);
     if (same) return;
     set({
@@ -467,7 +498,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (!cur) return;
     const base = defaultOpening(cur, s.room);
     // 기본 자리가 다른 개구부와 겹치면 가장 가까운 빈 자리로
-    const next = placeOpening(base, base.wall, base.offset, s.room, s.openings) ?? clampOpeningSize(base, s.room, s.openings);
+    const next = placeOpening(base, base.wall, base.offset, s.room, s.openings) ?? placeOpening(base, cur.wall, cur.offset, s.room, s.openings) ?? cur;
     set({ openings: s.openings.map((o) => (o.id === id ? next : o)), dirty: true, ...recordHistory(s, null) });
   },
 
@@ -518,7 +549,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   applySnapshot: (snapshot, meta) => {
     // 범위를 벗어난 저장본(수동 편집 등)도 안전하게: 방 크기를 보정하고 벽 밖 요소를 안쪽으로
     const room = normalizeRoom(snapshot.room);
-    const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture.map(sanitizeFurniture), sanitizeFrames(snapshot.wallFrames));
+    const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture.map(sanitizeFurniture), sanitizeFrames(snapshot.wallFrames), true);
     lastRecord = { key: '', time: 0 };
     set({
       room,

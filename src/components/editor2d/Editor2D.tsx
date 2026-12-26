@@ -126,10 +126,9 @@ export function Editor2D() {
   const nudgeFurniture = useLayoutStore((s) => s.nudgeFurniture);
   const facing = useLayoutStore((s) => s.facing);
   const floor = useLayoutStore((s) => planFloorTint(floorShownColor(s.interior)));
-  const { conflicts, conflictIds } = useConflicts();
+  const { conflictIds, blockedDoors } = useConflicts();
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
-  const blockedDoors = new Set(conflicts.filter((c) => c.type === 'door').map((c) => c.id.split(':')[1]));
 
   const touchEdit = useMediaQuery(TOUCH_EDIT_QUERY);
   const selectedItem = touchEdit ? furniture.find((f) => f.id === selectedId) ?? null : null;

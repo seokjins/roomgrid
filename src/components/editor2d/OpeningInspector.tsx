@@ -23,6 +23,7 @@ import { useLayoutStore, type OpeningPatch } from '../../store/layoutStore';
 import type { DoorOpening, Opening, Wall } from '../../types/layout';
 import { TreatmentPicker } from '../panels/StylePickers';
 import { NumberStepper } from './NumberStepper';
+import { AddOpeningButtons, RemoveOpeningButton } from './OpeningButtons';
 import { WallPicker, WallPosition } from './WallControls';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기/위치]로 펼치는 본문(머리줄 없음) */
@@ -133,7 +134,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
       name="가로"
       short="W"
       value={op.width}
-      range={widthRange(op, room, openings)}
+      range={widthRange(op, room, openings, true)}
       step={OPENING_STEP}
       compact={sheet}
       onChange={(v) => apply({ width: v })}
@@ -267,6 +268,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
           </button>
           {presetButtons}
         </div>
+        <AddOpeningButtons className="mt-2" />
       </div>
     );
   }
@@ -289,6 +291,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
           >
             ↺ 기본
           </button>
+          <RemoveOpeningButton op={op} className="touch-target shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium" />
           <button
             type="button"
             onClick={() => select(null)}
@@ -304,6 +307,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
         {doorControls && <div className="mt-2">{doorControls}</div>}
         {styleControls && <div className="mt-2">{styleControls}</div>}
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
+        <AddOpeningButtons className="mt-2" />
       </section>
     );
   }
@@ -340,6 +344,8 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
       >
         <span aria-hidden>↺</span> 기본 위치·크기로 초기화
       </button>
+      <RemoveOpeningButton op={op} className="w-full rounded-md border bg-white px-2 py-1.5 text-[11px] font-medium shadow-sm coarse:min-h-11" />
+      <AddOpeningButtons />
       <p className="text-[10px] leading-snug text-slate-400">도면에서 끌어 옮기고, 다른 벽 쪽으로 끌면 그 벽으로 옮겨져요.</p>
     </section>
   );

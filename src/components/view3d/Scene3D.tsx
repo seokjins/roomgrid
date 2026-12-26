@@ -139,7 +139,7 @@ export function Scene3D() {
   const select = useLayoutStore((s) => s.select);
   const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
   const interior = useLayoutStore((s) => s.interior);
-  const { conflictIds, doorBlocked } = useConflicts();
+  const { conflictIds, blockedDoors } = useConflicts();
   const sheetBusy = useSheetStore((s) => s.busy);
   // [2D] 화면에서는 3D 패널이 숨겨지므로 렌더 루프를 멈춰 태블릿 배터리·발열 절약
   const showroom = useUiStore((s) => s.showroom);
@@ -292,7 +292,7 @@ export function Scene3D() {
               <RoomShell
                 room={room}
                 openings={openings}
-                doorBlocked={doorBlocked}
+                blockedDoors={blockedDoors}
                 interior={interior}
                 selectedId={selectedId}
                 onSelect={select}

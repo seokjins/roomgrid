@@ -7,6 +7,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { FurnitureInspector, RotateIcon } from './FurnitureInspector';
 import { FrameInspector } from './FrameInspector';
+import { RemoveOpeningButton } from './OpeningButtons';
 import { OpeningInspector } from './OpeningInspector';
 
 const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
@@ -94,6 +95,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
             삭제
           </button>
         )}
+        {opening && <RemoveOpeningButton op={opening} className={`${BTN} bg-white`} />}
         <button
           type="button"
           onClick={close}

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ROOM_LIMITS, ROOM_PRESETS, clampDimension, roomArea, type RoomDimension } from '../../lib/roomSize';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import { useIsPhone } from '../../hooks/useMediaQuery';
+import { explainMoved } from '../../lib/openingActions';
 import { useLayoutStore } from '../../store/layoutStore';
+import type { Room } from '../../types/layout';
 import { Panel } from './Panel';
 
 const FIELDS: { key: RoomDimension; label: string; hint?: string }[] = [
@@ -114,7 +116,11 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 function RoomSizeForm() {
   const room = useLayoutStore((s) => s.room);
-  const resizeRoom = useLayoutStore((s) => s.resizeRoom);
+  const resizeRoom = (patch: Partial<Room>) => {
+    const { openings, resizeRoom: resize } = useLayoutStore.getState();
+    resize(patch);
+    explainMoved(openings);
+  };
   return (
     <>
       <div className="grid grid-cols-2 gap-1.5">

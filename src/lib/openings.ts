@@ -26,6 +26,12 @@ export const WINDOW_LIMITS = { width: { min: 60 }, height: { min: 60 }, sillHeig
 export const DOOR_DEFAULT = { width: 90, height: 210, hinge: 'right' as DoorHinge, swing: 'inward' as DoorSwingDir };
 export const WINDOW_DEFAULT = { width: 120, height: 120, sillHeight: 90 };
 
+/**
+ * 방 하나에 둘 수 있는 개수. 가장 작은 방(200×200cm)은 벽마다 최소 폭(60cm) 두 개씩, 모두 8개까지 들어가므로
+ * 이 안에서는 방을 어떻게 줄여도 서로 겹치지 않는다. 창마다 유리·커튼·햇살을 그리므로 휴대폰 3D 속도도 지켜 줌
+ */
+export const MAX_OPENINGS: Record<Opening['kind'], number> = { door: 3, window: 5 };
+
 export interface OpeningPreset {
   id: string;
   label: string;
@@ -111,15 +117,37 @@ export function sanitizeOpening(op: Opening): Opening {
 /** 같은 벽의 다른 개구부들 */
 const sameWall = (op: Opening, others: Opening[], wall: Wall = op.wall) => others.filter((o) => o.id !== op.id && o.wall === wall);
 
-/** 벽 위 가로 폭 범위: 모서리 여백과 같은 벽 다른 개구부(+간격)를 뺀 길이까지 */
-export function widthRange(op: Opening, room: Room, openings: Opening[], wall: Wall = op.wall): NumRange {
-  const L = wallLength(wall, room);
-  const taken = sameWall(op, openings, wall).reduce((sum, o) => sum + o.width + OPENING_GAP, 0);
-  const space = L - EDGE_MARGIN * 2 - taken;
+/** 벽에서 다른 개구부(+간격)와 모서리 여백을 뺀 빈틈들 [시작, 끝] */
+function gapsOn(op: Opening, room: Room, openings: Opening[], wall: Wall): [number, number][] {
+  const gaps: [number, number][] = [];
+  let from = EDGE_MARGIN;
+  for (const o of sameWall(op, openings, wall).sort((a, b) => a.offset - b.offset)) {
+    gaps.push([from, o.offset - OPENING_GAP]);
+    from = Math.max(from, o.offset + o.width + OPENING_GAP);
+  }
+  gaps.push([from, wallLength(wall, room) - EDGE_MARGIN]);
+  return gaps;
+}
+
+/**
+ * 벽 위 가로 폭 범위: 모서리와 같은 벽의 다른 개구부 사이 빈틈 안에서.
+ * here 면 지금 놓인 빈틈(폭을 늘려도 이웃을 넘지 않게), 아니면 그 벽에서 가장 넓은 빈틈
+ */
+export function widthRange(op: Opening, room: Room, openings: Opening[], here = false): NumRange {
+  const gaps = gapsOn(op, room, openings, op.wall);
+  const mine = here && gaps.find(([a, b]) => op.offset >= a - 0.5 && op.offset + op.width <= b + 0.5);
+  const space = mine ? mine[1] - mine[0] : Math.max(...gaps.map(([a, b]) => b - a));
   const kindMax = op.kind === 'door' ? DOOR_LIMITS.width.max : Infinity;
   const kindMin = op.kind === 'door' ? DOOR_LIMITS.width.min : WINDOW_LIMITS.width.min;
   const max = Math.max(kindMin, Math.floor(Math.min(kindMax, space)));
   return { min: kindMin, max, byRoom: space < kindMax };
+}
+
+/** 예전 규칙의 최대 폭: 빈틈이 나뉜 것은 보지 않고 벽 길이에서 이웃들의 폭만 뺌 (예전 방을 열 때만) */
+function savedWidthMax(op: Opening, room: Room, openings: Opening[]): number {
+  const space = sameWall(op, openings).reduce((left, o) => left - o.width - OPENING_GAP, wallLength(op.wall, room) - EDGE_MARGIN * 2);
+  const [min, max] = op.kind === 'door' ? [DOOR_LIMITS.width.min, DOOR_LIMITS.width.max] : [WINDOW_LIMITS.width.min, Infinity];
+  return Math.max(min, Math.floor(Math.min(max, space)));
 }
 
 /** 높이 범위: 문은 180~230cm, 창은 60cm~(천장고-창대) */
@@ -149,8 +177,9 @@ export function offsetRange(op: Pick<Opening, 'width'>, wall: Wall, room: Room):
 const clampTo = (v: number, r: NumRange) => clamp(Math.round(v), r.min, r.max);
 
 /** 치수(폭·높이·창대)를 방·벽 범위 안으로 (위치는 그대로) */
-export function clampOpeningSize<T extends Opening>(op: T, room: Room, openings: Opening[]): T {
-  const width = clampTo(op.width, widthRange(op, room, openings));
+export function clampOpeningSize<T extends Opening>(op: T, room: Room, openings: Opening[], asSaved = false): T {
+  const range = widthRange(op, room, openings);
+  const width = clampTo(op.width, asSaved ? { ...range, max: savedWidthMax(op, room, openings) } : range);
   if (op.kind === 'door') {
     const height = clampTo(op.height, heightRange(op, room));
     return width === op.width && height === op.height ? op : { ...op, width, height };
@@ -186,9 +215,9 @@ export function freeOffset(width: number, desired: number, L: number, blocked: [
  * 개구부를 (다른 벽으로 옮기는 경우 포함) 벽 위 원하는 위치에 놓음.
  * 치수를 벽에 맞게 줄이고, 모서리·다른 개구부를 피해 가장 가까운 빈 자리로. 자리가 없으면 null.
  */
-export function placeOpening<T extends Opening>(op: T, wall: Wall, desiredOffset: number, room: Room, openings: Opening[]): T | null {
+export function placeOpening<T extends Opening>(op: T, wall: Wall, desiredOffset: number, room: Room, openings: Opening[], asSaved = false): T | null {
   const moved = { ...op, wall };
-  const sized = clampOpeningSize(moved, room, openings);
+  const sized = clampOpeningSize(moved, room, openings, asSaved);
   const blocked = sameWall(sized, openings, wall).map((o) => [o.offset, o.offset + o.width] as [number, number]);
   const offset = freeOffset(sized.width, Math.round(desiredOffset), wallLength(wall, room), blocked);
   if (offset === null) return null;
@@ -197,23 +226,44 @@ export function placeOpening<T extends Opening>(op: T, wall: Wall, desiredOffset
 
 /**
  * 여러 개구부를 차례로 배치하며 겹침·벽 밖 이탈을 해소 (방 크기 변경·저장본 불러오기 후).
- * 자리가 없으면 다른 벽 중 가장 긴 벽의 가운데로 옮기고, 그래도 안 되면 치수만 보정해 둔다.
+ * 자리가 없으면 다른 벽 중 가장 긴 벽의 가운데로 옮기고, 어느 벽에도 없으면 모두 최소 폭으로 다시 줄 세운다.
+ * loading: 저장본을 열 때. 문·창문을 더할 수 없던 때의 방(하나씩)은 그때 규칙 그대로 놓아 모습이 달라지지 않게 함
  */
-export function fitOpenings(openings: Opening[], room: Room): Opening[] {
+export function fitOpenings(openings: Opening[], room: Room, loading = false): Opening[] {
+  const asSaved = loading && openings.length <= 2;
   const placed: Opening[] = [];
-  for (const op of openings) {
-    let next = placeOpening(op, op.wall, op.offset, room, placed);
+  for (const [i, op] of openings.entries()) {
+    let next = placeOpening(op, op.wall, op.offset, room, placed, asSaved);
     if (!next) {
       const walls = WALLS.filter((w) => w !== op.wall).sort((a, b) => wallLength(b, room) - wallLength(a, room));
       for (const w of walls) {
-        next = placeOpening(op, w, (wallLength(w, room) - op.width) / 2, room, placed);
+        // 그 벽에 원래 있던 것은 밀어내지 않음
+        const others = asSaved ? placed : [...placed, ...openings.slice(i + 1).filter((o) => o.wall === w)];
+        next = placeOpening(op, w, (wallLength(w, room) - op.width) / 2, room, others, asSaved);
         if (next) break;
       }
     }
-    placed.push(next ?? clampOpeningSize(op, room, placed));
+    if (!next && !asSaved) return packOpenings(openings, room);
+    placed.push(next ?? clampOpeningSize(op, room, placed, true));
   }
   // 바뀐 것이 없으면 같은 배열 유지 (불필요한 렌더·기록 방지)
   return placed.every((p, i) => p === openings[i] || shallowEqual(p, openings[i])) ? openings : placed;
+}
+
+/** 빈틈이 흩어져 자리가 나지 않을 때: 되도록 원래 벽에, 최소 폭으로 나란히 놓음 */
+function packOpenings(openings: Opening[], room: Room): Opening[] {
+  const slim = WINDOW_LIMITS.width.min;
+  const room4 = (wall: Wall) => Math.floor((wallLength(wall, room) - EDGE_MARGIN * 2 + OPENING_GAP) / (slim + OPENING_GAP));
+  const rows: Record<Wall, Opening[]> = { N: [], E: [], S: [], W: [] };
+  for (const op of openings) {
+    const wall = [op.wall, ...WALLS].find((w) => rows[w].length < room4(w)) ?? op.wall;
+    rows[wall].push(op);
+  }
+  const spots = new Map<string, { wall: Wall; offset: number }>();
+  for (const wall of WALLS) {
+    rows[wall].sort((a, b) => a.offset - b.offset).forEach((op, i) => spots.set(op.id, { wall, offset: EDGE_MARGIN + i * (slim + OPENING_GAP) }));
+  }
+  return openings.map((op) => ({ ...clampOpeningSize(op, room, []), width: slim, ...spots.get(op.id) }));
 }
 
 function shallowEqual(a: object, b: object) {

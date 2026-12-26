@@ -36,6 +36,7 @@ function useEnv() {
 
   const sun = computeSun(hour, facing);
   const main = mainWindow(openings);
+  const windows = openings.filter((o) => o.kind === 'window').length;
   const mainWall = main?.wall ?? 'S';
   const mainFacing = wallFacing(mainWall, facing);
   // 어느 창이든 해가 그 벽 바깥쪽에 있으면 직사광 유입
@@ -55,14 +56,18 @@ function useEnv() {
       : hasLamp
         ? ['💡 스탠드만 켜짐', '스탠드 켜짐']
         : ['🌙 불을 모두 끔', '불 꺼짐']
-    : sunIn
-      ? ['창으로 직사광 유입', '직사광']
-      : ['간접광 (직사광 없음)', '간접광'];
+    : !main
+      ? ['창문이 없어 햇빛이 들지 않음', '창문 없음']
+      : sunIn
+        ? ['창으로 직사광 유입', '직사광']
+        : ['간접광 (직사광 없음)', '간접광'];
 
   return {
     sun,
     hour,
     facing: mainFacing,
+    /** 방위 버튼이 무엇의 방위인지: 창이 없으면 도면 아래쪽 벽 */
+    facingOf: !main ? '아래 벽 방위' : windows > 1 ? '큰 창 방위' : '창문 방위',
     chooseFacing: (f: Facing) => setFacing(roomFacingFor(mainWall, f)),
     slide: (h: number) => {
       pauseDay();
@@ -81,7 +86,7 @@ type Env = ReturnType<typeof useEnv>;
 
 function FacingButtons({ env, className }: { env: Env; className: string }) {
   return (
-    <div role="radiogroup" aria-label="창문 방위" className={`rounded-md bg-slate-100 p-0.5 ${className}`}>
+    <div role="radiogroup" aria-label={env.facingOf} className={`rounded-md bg-slate-100 p-0.5 ${className}`}>
       {FACING_ORDER.map((f) => (
         <button
           key={f}
@@ -149,7 +154,7 @@ export function EnvToolbar() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="flex items-center gap-2">
-        <span className="whitespace-nowrap text-xs font-medium text-slate-500">창문 방위</span>
+        <span className="whitespace-nowrap text-xs font-medium text-slate-500">{env.facingOf}</span>
         <FacingButtons env={env} className="flex" />
       </div>
 
@@ -190,7 +195,7 @@ export function EnvBar() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="env-popover"
-        aria-label={`채광 설정: ${env.clock} ${env.sun.phase.label}, 창문 ${FACING_LABEL[env.facing]}, ${env.lightShort}`}
+        aria-label={`채광 설정: ${env.clock} ${env.sun.phase.label}, ${env.facingOf} ${FACING_LABEL[env.facing]}, ${env.lightShort}`}
         className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap pl-3 text-xs text-slate-600"
       >
         <span>{env.sun.phase.icon}</span>
@@ -218,7 +223,7 @@ export function EnvBar() {
           className="absolute inset-x-2 top-full mt-1.5 flex max-w-md flex-col gap-1.5 rounded-xl border border-white/60 bg-white/85 dark:border-white/10 dark:bg-white/95 p-2 shadow-lg backdrop-blur-md [--touch:38px]"
         >
           <div className="flex items-center gap-2">
-            <span className="shrink-0 whitespace-nowrap pl-1 text-xs font-medium text-slate-600">창문 방위</span>
+            <span className="shrink-0 whitespace-nowrap pl-1 text-xs font-medium text-slate-600">{env.facingOf}</span>
             <FacingButtons env={env} className="grid min-w-0 flex-1 grid-cols-4" />
             <button type="button" onClick={() => setOpen(false)} aria-label="채광 설정 닫기" className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-sm text-slate-500">
               ✕

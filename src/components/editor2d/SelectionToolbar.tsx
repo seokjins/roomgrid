@@ -5,7 +5,9 @@ import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
 import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { frameSummary } from '../../lib/wallFrames';
+import { removeOpeningOrExplain } from '../../lib/openingActions';
 import { useLayoutStore } from '../../store/layoutStore';
+import { RemoveOpeningButton } from './OpeningButtons';
 
 /** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
 export function SelectionToolbar() {
@@ -23,15 +25,18 @@ export function SelectionToolbar() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      const { selectedId: id, furniture, wallFrames } = useLayoutStore.getState();
+      const { selectedId: id, furniture, wallFrames, openings } = useLayoutStore.getState();
       if (e.key === 'Escape') return select(null);
       if (!id) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && wallFrames.some((f) => f.id === id)) {
         e.preventDefault();
         return removeWallFrame(id);
       }
-      // 회전·삭제는 가구에만 (문·창문은 삭제하지 않음)
-      if ( !furniture.some((f) => f.id === id)) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && openings.some((o) => o.id === id)) {
+        e.preventDefault();
+        return removeOpeningOrExplain(id);
+      }
+      if (!furniture.some((f) => f.id === id)) return;
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         rotateFurniture(id);
@@ -59,7 +64,7 @@ export function SelectionToolbar() {
           {detail} · {WALL_PLAN_LABEL[opening.wall]} ({startName} {Math.round(opening.offset)} / {endName}{' '}
           {Math.round(L - opening.offset - opening.width)})
         </span>
-        <span className="ml-auto hidden shrink-0 text-[11px] text-slate-400 md:inline">드래그: 벽 위 이동 · 다른 벽으로 끌면 전환</span>
+        <RemoveOpeningButton op={opening} className="touch-target ml-auto shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
       </div>
     );
   }
