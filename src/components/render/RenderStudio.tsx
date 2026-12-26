@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTouchDevice } from '../../hooks/useMediaQuery';
+import { isMobileGPU } from '../../lib/gpuProfile';
 import { saveImage } from '../../lib/saveImage';
 import { dateStamp } from '../../lib/sheet';
 import { RENDER_PRESETS, RenderJob, type PresetId, type Progress, type RenderResult, type Stage } from '../../lib/trace/job';
@@ -104,7 +105,7 @@ interface Props {
 
 /** [고화질 실사 렌더] 창: 지금 실내뷰를 얼려 패스 트레이싱으로 정지 이미지를 만듦 */
 export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props) {
-  const touch = useTouchDevice();
+  const touch = useTouchDevice() || isMobileGPU();
   const [presetId, setPresetId] = useState<PresetId>('standard');
   /** 다시 그릴 때마다 하나씩 오름 */
   const [round, setRound] = useState(0);

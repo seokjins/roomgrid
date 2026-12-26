@@ -607,7 +607,7 @@ function Baseboards({ length, gaps, material }: { length: number; gaps: [number,
 /** 벽 맨 위(천장 쪽 12cm)와 맨 아래(걸레받이 위 10cm)가 아주 조금 어두워지는 그늘: 벽이 평평한 판자처럼 보이지 않게 */
 const SHADE = { top: 0.12, bottom: 0.1 };
 function WallShade({ panels, height, lift, lit }: { panels: Hole[]; height: number; lift: number; /** 간접등이 비추는 벽: 불이 켜지면 윗 그늘이 걷힘 */ lit: boolean }) {
-  const fx = useLookStore((s) => s.fx);
+  const ao = useLookStore((s) => s.ao);
   const alphaMap = useFadeMap();
   const kit = useMemo(
     () =>
@@ -622,10 +622,10 @@ function WallShade({ panels, height, lift, lit }: { panels: Hole[]; height: numb
   useEffect(() => () => kit.forEach((m) => m.dispose()), [kit]);
   useDaylight(
     ({ level }) => {
-      kit[0].opacity = (fx ? 0.1 : 0.14) * (lit ? 1 - 0.85 * level : 1);
-      kit[1].opacity = fx ? 0.09 : 0.13;
+      kit[0].opacity = (ao ? 0.1 : 0.14) * (lit ? 1 - 0.85 * level : 1);
+      kit[1].opacity = ao ? 0.09 : 0.13;
     },
-    [kit, fx, lit],
+    [kit, ao, lit],
   );
   const base = BASEBOARD.height;
   return (
@@ -815,7 +815,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
 
 /** 벽·바닥·벽 모서리의 그늘 (앰비언트 오클루전 근사): 걸레받이가 바닥에 붙어 보이게. 후처리 AO 가 켜지면 겹쳐 짙어지지 않게 옅게 */
 function EdgeShade({ length, height, lift }: { length: number; height: number; lift: number }) {
-  const fx = useLookStore((s) => s.fx);
+  const ao = useLookStore((s) => s.ao);
   const alphaMap = useFadeMap();
   const depth = 0.34;
   const side = 0.4;
@@ -823,7 +823,7 @@ function EdgeShade({ length, height, lift }: { length: number; height: number; l
     <>
       <mesh position={[length / 2, 0.002, 0.012 + depth / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
         <planeGeometry args={[length, depth]} />
-        <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={fx ? 0.3 : 0.5} depthWrite={false} />
+        <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={ao ? 0.3 : 0.5} depthWrite={false} />
       </mesh>
       {[
         { x: side / 2, turn: Math.PI / 2 },
@@ -831,7 +831,7 @@ function EdgeShade({ length, height, lift }: { length: number; height: number; l
       ].map(({ x, turn }) => (
         <mesh key={turn} position={[x, height / 2, lift + 0.0015]} rotation={[0, 0, turn]} renderOrder={1}>
           <planeGeometry args={[height, side]} />
-          <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={fx ? 0.07 : 0.16} depthWrite={false} />
+          <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={ao ? 0.07 : 0.16} depthWrite={false} />
         </mesh>
       ))}
     </>

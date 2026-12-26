@@ -33,6 +33,9 @@ const STEP = 0.08;
 /** 옆으로 끌 때 눈앞 이 거리의 물체가 손가락을 따라옴 (m) */
 const NEAR_DEPTH = 2.5;
 
+/** 손가락이 한 번 움직인 신호로 걸을 수 있는 최대 거리 (m): 손가락이 튀어도 멀리 날아가지 않게 */
+const STRIDE = 0.8;
+
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 /** 부드러운 제한(softPitch)을 거친 뒤 각도가 원하는 값이 되도록 */
 const rawPitch = (pitch: number) => {
@@ -185,14 +188,16 @@ export function InteriorControls({ room, openings, furniture, request, memory, o
     };
     const look = (yaw: number, pitch: number) => {
       const goal = view.current?.goal;
-      if (!goal) return;
+      if (!goal || !Number.isFinite(yaw + pitch)) return;
       if (yaw || pitch) latest.current.onMove();
       goal.yaw += yaw;
       goal.pitch = clamp(goal.pitch + pitch, PITCH.min * 1.7, PITCH.max * 1.7);
     };
     const walk = (forward: number, side: number) => {
       const goal = view.current?.goal;
-      if (!goal) return;
+      if (!goal || !Number.isFinite(forward + side)) return;
+      forward = clamp(forward, -STRIDE, STRIDE);
+      side = clamp(side, -STRIDE, STRIDE);
       if (forward || side) latest.current.onMove();
       const [fx, fz] = forwardOf(goal.yaw);
       const [rx, rz] = rightOf(goal.yaw);

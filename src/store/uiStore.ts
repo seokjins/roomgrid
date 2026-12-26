@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { CategoryId } from '../data/furnitureCatalog';
 import type { ShowroomId } from '../data/showrooms';
 import { PHONE_QUERY, isTouchDevice } from '../hooks/useMediaQuery';
+import { isMobileGPU } from '../lib/gpuProfile';
 
 /** 화면 구성: 2D만 · 2D+3D 분할 (태블릿 이상) · 3D만 */
 export type ViewMode = '2d' | 'split' | '3d';
@@ -56,7 +57,7 @@ type Prefs = Pick<UiState, 'view' | 'drawerOpen' | 'quality'>;
 
 function loadPrefs(): Prefs {
   // 휴대폰·태블릿은 표준, 데스크톱은 고화질로 시작 (직접 바꾸면 기기에 기억)
-  const fallback: Prefs = { view: 'split', drawerOpen: true, quality: isTouchDevice() ? 'standard' : 'high' };
+  const fallback: Prefs = { view: 'split', drawerOpen: true, quality: isTouchDevice() || isMobileGPU() ? 'standard' : 'high' };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fallback;

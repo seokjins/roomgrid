@@ -25,6 +25,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { isMobileGPU } from '../../lib/gpuProfile';
 import { MAX_HOUR } from '../../lib/sun';
 import { DECOR_LAYER } from './parts';
 import { keepShadowMap, requestShadowUpdate } from './shadowUpdate';
@@ -61,7 +62,8 @@ const PIECE_PIXELS = 140_000;
 const MAX_PIXELS = 3_200_000;
 /** 재생을 시작할 때(시계를 잠깐 세워 둔 동안) 한 프레임에 그리는 조각 수 */
 const PRIME = 8;
-const SAMPLES = 4;
+/** 가장자리 다듬기(MSAA). 모바일 GPU 는 실수 버퍼의 MSAA 를 쓰지 않고, 촘촘히 그려 줄이는 것(OVER)과 마지막 패스(SmoothEffect)로 다듬음 */
+const SAMPLES = isMobileGPU() ? 0 : 4;
 /** 햇빛을 받는 면만 따로 그릴 때 쓰는 층 */
 const SURFACE_LAYER = 3;
 

@@ -1,4 +1,5 @@
 import { isTouchDevice } from '../hooks/useMediaQuery';
+import { isMobileGPU } from './gpuProfile';
 import { useCloudStore } from '../store/cloudStore';
 import { saveImage } from './saveImage';
 import { dateStamp } from './sheet';
@@ -8,7 +9,7 @@ import { getViewCapturer } from './viewCapture';
 const LONG_SIDE = { touch: { min: 1920, max: 2400 }, desktop: { min: 2560, max: 3840 } };
 
 const longSide = (screenSide: number) => {
-  const { min, max } = LONG_SIDE[isTouchDevice() ? 'touch' : 'desktop'];
+  const { min, max } = LONG_SIDE[isTouchDevice() || isMobileGPU() ? 'touch' : 'desktop'];
   return Math.min(max, Math.max(min, Math.round(screenSide * window.devicePixelRatio)));
 };
 

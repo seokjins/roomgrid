@@ -15,6 +15,8 @@ const LENS = (10 * Math.PI) / 180;
  * 카메라를 기울이지 않고 화면을 밀어, 벽 모서리와 문틀이 사다리꼴로 휘지 않고 곧게 선다.
  */
 export function aimInside(cam: PerspectiveCamera, pose: InsidePose, fov: number, aspect: number) {
+  // 화면 크기를 모르거나 자리가 숫자가 아니면 투영 행렬이 깨져 아무것도 안 보이므로 직전 시점을 그대로 둠
+  if (!(aspect > 0) || !Number.isFinite(aspect + fov + pose.x + pose.z + pose.yaw + pose.pitch)) return;
   const vertical = insideFov(fov, aspect);
   const lens = LENS * Math.tanh(pose.pitch / LENS);
   cam.fov = vertical;

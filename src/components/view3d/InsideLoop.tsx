@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { dayHour, dayPace, useDayClock, waitDay } from '../../store/dayClock';
 import { useLayoutSource, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { DayBlend } from './dayBlend';
 import { repeatDaylight, showDaylight } from './daylight';
 import { holdEnvironment } from './environment';
@@ -30,7 +31,7 @@ const STALL = 100;
 /** 재생 중 카메라가 이만큼 멈춰 있으면 미리 그리기를 시작 (ms) */
 const CALM = 140;
 /** 고화질로 멈췄을 때의 해상도 배율과 최대 픽셀 수 (그래픽 메모리 보호) */
-const SHARP = { ratio: 1.5, pixels: 3_200_000 };
+const SHARP = { ratio: 1.5, pixels: isMobileGPU() ? MOBILE_LIMIT.pixels : 3_200_000 };
 /** 재생 중 매 프레임 방 전체를 새로 그려도 되는 그래픽 장치인지: 한 장에 이만큼(ms) 안에 그릴 수 있을 때 */
 const BUDGET = { sharp: 9.5, plain: 11.5 };
 /** 재생을 멈추고 이만큼 지나면 미리 그린 그림의 메모리를 돌려줌 (ms) */

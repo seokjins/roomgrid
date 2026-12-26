@@ -1,9 +1,11 @@
 import { useThree } from '@react-three/fiber';
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, ToneMapping } from '@react-three/postprocessing';
-import { BloomEffect, Effect, EffectPass, ToneMappingMode, type EffectComposer as Composer, type MipmapBlurPass, type Pass } from 'postprocessing';
+import { BloomEffect, Effect, EffectAttribute, EffectPass, ToneMappingMode, type EffectComposer as Composer, type MipmapBlurPass, type Pass } from 'postprocessing';
 import { useEffect, useMemo, useRef } from 'react';
 import { ACESFilmicToneMapping, HalfFloatType, Material, Mesh, PlaneGeometry, Scene, Texture, Uniform, Vector2, WebGLRenderTarget, type ShaderMaterial } from 'three';
+import { isMobileGPU } from '../../lib/gpuProfile';
 import { GRADE } from '../../lib/grade';
+import { broken, darkness, gpuCaps, suspicious } from './gpuCaps';
 import { setPipeline, stillFor, useLookStore } from './look';
 import { compileForEffects, whenReady } from './warm';
 
@@ -15,8 +17,8 @@ const MAX_WAIT = 20_000;
  */
 const START = { rest: 1200, still: 350, limit: 6000 };
 
-/** 가장자리 다듬기(MSAA) 표본 수. 창틀·책상 다리·모니터 테두리의 계단을 없앰 */
-const SAMPLES = 4;
+/** 가장자리 다듬기(MSAA) 표본 수. 창틀·책상 다리·모니터 테두리의 계단을 없앰. 모바일 GPU 는 실수 버퍼의 MSAA 가 불안정해 마지막 패스에서 대신함 (SmoothEffect) */
+const SAMPLES = isMobileGPU() ? 0 : 4;
 
 /**
  * 천장·벽·가구 모서리의 접촉 음영 (단위 m). falloff 를 아주 짧게 잡아, 벽에서 떨어진 가구 뒤로
@@ -39,6 +41,46 @@ class ShadeEffect extends Effect {
         outputColor = vec4(inputColor.rgb * texture2D(shadeMap, uv).rgb, inputColor.a);
       }`,
       { uniforms: new Map([['shadeMap', new Uniform(map)]]) },
+    );
+  }
+}
+
+/**
+ * MSAA 없이 가장자리의 계단을 다듬음 (FXAA). 톤매핑 전의 아주 밝은 값이 섞여 있어, 1 아래로 눌러 섞은 뒤 되돌린다.
+ * postprocessing 의 FXAA 는 1 을 넘는 밝은 값을 고려하지 않아 쓰지 않음
+ */
+class SmoothEffect extends Effect {
+  constructor() {
+    super(
+      'SmoothEffect',
+      /* glsl */ `vec3 pressed(const in vec2 at) {
+        vec3 c = max(texture2D(inputBuffer, at).rgb, vec3(0.0));
+        return c / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)));
+      }
+      float edge(const in vec3 c) { return sqrt(dot(c, vec3(0.2126, 0.7152, 0.0722))); }
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec3 center = pressed(uv);
+        float m = edge(center);
+        float nw = edge(pressed(uv + vec2(-1.0, 1.0) * texelSize));
+        float ne = edge(pressed(uv + texelSize));
+        float sw = edge(pressed(uv - texelSize));
+        float se = edge(pressed(uv + vec2(1.0, -1.0) * texelSize));
+        float low = min(m, min(min(nw, ne), min(sw, se)));
+        float high = max(m, max(max(nw, ne), max(sw, se)));
+        outputColor = inputColor;
+        if (high - low < max(0.03, high * 0.1)) return;
+        vec2 dir = vec2((sw + se) - (nw + ne), (ne + se) - (nw + sw));
+        float soft = max((nw + ne + sw + se) * 0.03125, 0.0078125);
+        dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + soft), -8.0, 8.0) * texelSize;
+        vec3 a = 0.5 * (pressed(uv - dir / 6.0) + pressed(uv + dir / 6.0));
+        vec3 b = 0.5 * a + 0.25 * (pressed(uv - dir * 0.5) + pressed(uv + dir * 0.5));
+        float l = edge(b);
+        vec3 c = l < low || l > high ? a : b;
+        outputColor.rgb = c / max(1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+      }`,
+      // 원본 화면을 직접 읽으므로 톤매핑보다 먼저 실행되어야 함. EffectPass 는 attributes 가 큰 것부터 실행하는데
+      // ToneMapping 이 CONVOLUTION 이라(한 패스에 하나만 허용) 그보다 큰, 순서만 정하는 값을 씀
+      { attributes: (EffectAttribute.CONVOLUTION << 1) as EffectAttribute },
     );
   }
 }
@@ -101,6 +143,7 @@ function release(composer: Composer, ao: object | null) {
  * EffectComposer 는 효과와 버퍼를 만들어 주는 역할만 하고, 그리는 순서는 여기서 정한다.
  * 음영은 따로 계산해 두고 나머지 효과와 함께 한 패스로 합쳐, 화면을 여러 번 덮어 그리는 비용을 없앤다.
  * 톤매핑은 마지막에 한 번만 적용한다(후처리 버퍼에는 three 가 톤매핑을 넣지 않음). 노출은 시간대별 값을 그대로 쓴다.
+ * 접촉 음영은 그것이 쓰는 버퍼를 지원하는 PC 에서만 켠다 (gpuCaps). 없으면 나머지 효과만 입힌다.
  * 여기서는 준비만 하고, 화면은 InsideLoop·CaptureBridge 가 drawFrame 으로 그린다. 준비되기 전에는 기본 렌더러로 보인다.
  */
 export default function PostEffects({ onFail }: { onFail: (error: unknown) => void }) {
@@ -109,16 +152,19 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
   const camera = useThree((s) => s.camera);
   const composer = useRef<Composer>(null);
   const ao = useRef<ShadePass>(null);
+  const shaded = gpuCaps(gl).shade;
 
   useEffect(() => {
     const c = composer.current;
     const shade = ao.current;
-    if (!c || !shade) return;
-    shade.configuration.renderMode = 1;
-    shade.configuration.colorMultiply = false;
-    const shadeMap = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+    if (!c || (shaded && !shade)) return;
+    if (shade) {
+      shade.configuration.renderMode = 1;
+      shade.configuration.colorMultiply = false;
+    }
+    const shadeMap = shade && new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
     const effects = c.passes.flatMap((p) => (p instanceof EffectPass ? (p as unknown as { effects: Effect[] }).effects : []));
-    const finish = new EffectPass(camera, new ShadeEffect(shadeMap.texture), ...effects);
+    const finish = new EffectPass(camera, ...(SAMPLES === 0 ? [new SmoothEffect()] : []), ...(shadeMap ? [new ShadeEffect(shadeMap.texture)] : []), ...effects);
     finish.initialize(gl, false, HalfFloatType);
     finish.renderToScreen = true;
     // 넓은 벽의 은은한 밝기 변화가 띠로 끊겨 보이지 않게
@@ -152,6 +198,19 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
       Object.assign(last, { width, height });
       return true;
     };
+    /** 멈춘 화면을 그릴 때마다 확인할지. PC 는 처음 켤 때 한 번만 */
+    const always = isMobileGPU();
+    let checked = false;
+    /** 후처리한 그림이 거의 검은데 후처리 없이 그리면 밝다면 이 기기에서는 고장 → 오류로 알려 후처리를 끔 (화면에는 방금 그린 밝은 그림이 남음) */
+    const check = () => {
+      checked = true;
+      const seen = darkness(gl.domElement);
+      if (!suspicious(seen)) return;
+      gl.setRenderTarget(null);
+      gl.render(scene, camera);
+      if (broken(seen, darkness(gl.domElement))) throw new Error('후처리 화면이 검게 나옴');
+      finish.render(gl, c.inputBuffer, null as never);
+    };
     const start = () => {
       setPipeline({
         render: ({ smooth = true, keepShade = false }) => {
@@ -166,11 +225,12 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
           turns = 0;
           gl.setRenderTarget(c.inputBuffer);
           gl.render(scene, camera);
-          if (resized || !keepShade) {
+          if (shade && shadeMap && (resized || !keepShade)) {
             shadeMap.setSize(last.width, last.height);
             shade.render(gl, c.inputBuffer, shadeMap);
           }
           finish.render(gl, c.inputBuffer, null as never);
+          if (!checked || (always && smooth && !keepShade)) check();
         },
         finish: (picture) => {
           gl.autoClear = true;
@@ -182,15 +242,15 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
         },
         fail: onFail,
       });
-      useLookStore.setState({ fx: true });
+      useLookStore.setState({ fx: true, ao: shade !== null });
     };
     restore();
     let timer = 0;
     let cancel = () => {};
     try {
-      keepInside(ao.current);
+      keepInside(shade);
       compileForEffects(gl, scene, camera);
-      compilePasses([shade, finish], (s, onScreen) => (onScreen ? gl.compile(s, camera) : compileForEffects(gl, s, camera)));
+      compilePasses(shade ? [shade, finish] : [finish], (s, onScreen) => (onScreen ? gl.compile(s, camera) : compileForEffects(gl, s, camera)));
       cancel = whenReady(gl, MAX_WAIT, () => {
         const ready = performance.now();
         timer = window.setTimeout(function wait() {
@@ -208,26 +268,26 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
       cancel();
       window.clearTimeout(timer);
       setPipeline(null);
-      useLookStore.setState({ fx: false });
+      useLookStore.setState({ fx: false, ao: false });
       restore();
       release(c, shade);
-      shadeMap.dispose();
+      shadeMap?.dispose();
       finish.fullscreenMaterial.dispose();
     };
-  }, [gl, scene, camera, onFail]);
+  }, [gl, scene, camera, onFail, shaded]);
 
   // 자식이 새로 만들어지면 패스를 다시 쌓으므로 한 번만 만듦
   const effects = useMemo(
     () => (
       <>
-        <N8AO ref={ao as never} quality="medium" halfRes {...AO} />
+        {shaded ? <N8AO ref={ao as never} quality="medium" halfRes {...AO} /> : <></>}
         <Bloom mipmapBlur {...GLOW} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <BrightnessContrast brightness={GRADE.brightness} contrast={GRADE.contrast} />
         <HueSaturation saturation={GRADE.saturation} />
       </>
     ),
-    [],
+    [shaded],
   );
 
   return (

@@ -1,13 +1,16 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { PerspectiveCamera, Vector2, Vector3 } from 'three';
+import { isMobileGPU } from '../../lib/gpuProfile';
 import { insidePreset } from '../../lib/interiorView';
 import { nextFrames, registerLiveView, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
 import { perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
 import { FOV } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
+import { broken, darkness, safeScale, suspicious } from './gpuCaps';
 import { aimInside, releaseInside } from './insideCamera';
-import { drawFrame, useLookStore } from './look';
+import { drawFrame, drawPlain, useLookStore } from './look';
+import { requestShadowUpdate } from './shadowUpdate';
 
 interface OrbitLike {
   target: Vector3;
@@ -92,6 +95,8 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         gl.setSize(width, height, false);
       };
       const draw = () => drawFrame(gl, scene, cam);
+      // 휴대폰·태블릿은 후처리 버퍼를 새로 만들지 않고 기본 렌더로 찍음 (전체뷰 컷과 같은 톤매핑)
+      const plain = isMobileGPU();
 
       const results: HTMLCanvasElement[] = [];
       try {
@@ -100,7 +105,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           const aspect = shot.width / shot.height;
           const inside = shot.kind === 'corner' || shot.kind === 'photo';
           // 코너 컷과 사진은 천장까지 닫힌 실내뷰 모습으로 (선택 테두리·충돌 표시 없이), 나머지는 위가 트인 모형으로
-          useLookStore.setState({ shot: inside ? 'inside' : 'overview', marks: !inside });
+          useLookStore.setState({ shot: inside ? 'inside' : 'overview', marks: !inside, plain });
           const aim = () => {
             if (shot.kind === 'photo') return;
             if (shot.kind === 'corner') aimInside(cam, insidePreset('corner1', r, o, f, aspect), FOV.default, aspect);
@@ -108,26 +113,49 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           };
 
           aim();
-          if (inside) await effectsReady();
+          if (inside && !plain) await effectsReady();
           // 출력 해상도로 드로잉 버퍼만 바꿈 (CSS 크기는 그대로 → 레이아웃 변화 없음)
-          resize(shot.width, shot.height, 1);
+          const scale = safeScale(gl, shot.width, shot.height);
+          resize(Math.round(shot.width * scale), Math.round(shot.height * scale), 1);
           aim();
 
           // 벽 가시성(useFrame)·그림자가 새 시점 기준으로 갱신되도록 1~2 프레임 대기 후 직접 렌더
           await nextFrames(2);
           aim();
-          draw();
+          if (inside && plain) drawPlain(gl, scene, cam);
+          else draw();
           // 찍는 사이에 그래픽 연결이 끊기면 빈 그림이 저장되지 않게
           if (gl.getContext().isContextLost()) throw new Error('그래픽 장치 연결이 끊겼습니다.');
 
           const out = document.createElement('canvas');
           out.width = shot.width;
           out.height = shot.height;
-          out.getContext('2d')?.drawImage(gl.domElement, 0, 0, shot.width, shot.height);
+          const ctx = out.getContext('2d');
+          const keep = () => {
+            if (!ctx) return;
+            ctx.clearRect(0, 0, shot.width, shot.height);
+            ctx.imageSmoothingQuality = 'high';
+            // 그린 직후 같은 자리에서 바로 옮겨 담음
+            ctx.drawImage(gl.domElement, 0, 0, shot.width, shot.height);
+          };
+          keep();
+          if (inside) {
+            const first = darkness(out);
+            if (suspicious(first)) {
+              // 거의 검은 그림: 기본 렌더로 한 번만 다시 그려 보고, 훨씬 밝게 나오면 그것으로 바꿈. 불 끈 밤이면 다시 그려도 어두우므로 처음 것을 그대로 씀
+              gl.resetState();
+              requestShadowUpdate();
+              await nextFrames(2);
+              aim();
+              drawPlain(gl, scene, cam);
+              if (gl.getContext().isContextLost()) throw new Error('그래픽 장치 연결이 끊겼습니다.');
+              if (broken(first, darkness(gl.domElement))) keep();
+            }
+          }
           results.push(out);
         }
       } finally {
-        useLookStore.setState({ shot: null, marks: true });
+        useLookStore.setState({ shot: null, marks: true, plain: false });
         resize(saved.size.x, saved.size.y, saved.pixelRatio);
         cam.up.copy(saved.up);
         cam.fov = saved.fov;

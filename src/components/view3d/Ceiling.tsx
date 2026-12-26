@@ -95,6 +95,7 @@ function CornerShade({ length, from, to, height, inset, material }: { length: nu
 function useCeilingMaterials() {
   const { color, cove, coveOn } = useCeilingLight();
   const fx = useLookStore((s) => s.fx);
+  const ao = useLookStore((s) => s.ao);
   const kit = useMemo(() => {
     const spot = createTexture(softSpotTexture());
     const fade = createTexture(edgeFadeTexture());
@@ -145,9 +146,9 @@ function useCeilingMaterials() {
       kit.box.emissiveIntensity = coveOn ? 0.35 * level : 0;
       kit.halo.color.set(color);
       kit.halo.opacity = (fx ? 0.1 : 0.2) * level;
-      kit.shade.opacity = fx ? 0.05 : 0.15;
+      kit.shade.opacity = ao ? 0.05 : 0.15;
     },
-    [kit, color, cove, coveOn, fx],
+    [kit, color, cove, coveOn, fx, ao],
   );
   return kit;
 }

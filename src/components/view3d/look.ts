@@ -14,9 +14,13 @@ interface LookState {
   fx: boolean;
   /** 후처리를 쓰기로 하고 준비하는 중인지 (고화질 실내뷰) */
   fxPending: boolean;
+  /** 후처리의 접촉 음영(AO)까지 켜져 있는지. 꺼져 있으면 바닥·모서리에 미리 그려 둔 그늘을 짙게 씀 */
+  ao: boolean;
+  /** 사진을 후처리 없이 찍는 중 (모바일 GPU). 그동안 후처리를 새로 준비하지 않음 */
+  plain: boolean;
 }
 
-export const useLookStore = create<LookState>()(() => ({ shot: null, marks: true, fx: false, fxPending: false }));
+export const useLookStore = create<LookState>()(() => ({ shot: null, marks: true, fx: false, fxPending: false, ao: false, plain: false }));
 
 export function useLook(): Look {
   const shot = useLookStore((s) => s.shot);
@@ -73,6 +77,12 @@ function attempt(gl: WebGLRenderer, draw: (p: Pipeline) => void): boolean {
 /** 화면 한 장 그리기: 후처리가 켜져 있으면 후처리로, 꺼져 있거나 오류가 나면 기본 렌더러로 (화면이 비지 않게) */
 export function drawFrame(gl: WebGLRenderer, scene: Object3D, camera: Camera, options: DrawOptions = {}) {
   if (!attempt(gl, (p) => p.render(options))) gl.render(scene, camera);
+}
+
+/** 후처리를 거치지 않고 기본 렌더러로 한 장. 톤매핑·색공간은 전체뷰와 같음 */
+export function drawPlain(gl: WebGLRenderer, scene: Object3D, camera: Camera) {
+  gl.setRenderTarget(null);
+  gl.render(scene, camera);
 }
 
 /** 미리 그려 둔 방 그림을 마무리해 화면에 냄. 후처리가 꺼졌으면 false */

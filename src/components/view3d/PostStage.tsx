@@ -1,6 +1,8 @@
-import { Suspense, lazy, useCallback, useLayoutEffect, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import { Suspense, lazy, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useCloudStore } from '../../store/cloudStore';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { gpuCaps } from './gpuCaps';
 import { useLook, useLookStore } from './look';
 
 /** 후처리 묶음은 첫 화면 용량에 넣지 않고 따로 불러옴 */
@@ -14,7 +16,12 @@ const PostEffects = lazy(loadPostEffects);
 export function PostStage({ enabled }: { enabled: boolean }) {
   const inside = useLook() === 'inside';
   const [failed, setFailed] = useState(false);
-  const wanted = enabled && inside && !failed;
+  const gl = useThree((s) => s.gl);
+  const plain = useLookStore((s) => s.plain);
+  const on = useRef(false);
+  // 후처리 없이 찍는 동안에는 이미 켜져 있던 것만 그대로 두고 새로 준비하지 않음
+  const wanted = enabled && inside && !failed && (!plain || on.current) && gpuCaps(gl).effects;
+  on.current = wanted;
 
   const fail = useCallback((error: unknown) => {
     console.warn('post effects disabled', error);

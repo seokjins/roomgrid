@@ -6,6 +6,7 @@ import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
 import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
 import type { InsidePreset } from '../../lib/interiorView';
+import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { fileMissing } from '../../lib/lateFile';
 import { computeSun } from '../../lib/sun';
 import { forgetTap, PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
@@ -68,7 +69,7 @@ const QUALITY_LABEL: Record<Quality, string> = { high: '고화질', standard: '�
 function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room: Room; high: boolean }) {
   // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
   void furniture;
-  const fx = useLookStore((s) => s.fx);
+  const ao = useLookStore((s) => s.ao);
   return (
     <ContactShadows
       floorY={FLOOR_Y}
@@ -76,8 +77,8 @@ function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room
       width={M(room.width)}
       depth={M(room.depth)}
       resolution={high ? 1024 : 512}
-      around={{ reach: 1.3, blur: 0.26, opacity: fx ? 0.7 : 0.9 }}
-      contact={{ reach: 0.2, blur: 0.09, opacity: fx ? 0.8 : 0.95 }}
+      around={{ reach: 1.3, blur: 0.26, opacity: ao ? 0.7 : 0.9 }}
+      contact={{ reach: 0.2, blur: 0.09, opacity: ao ? 0.8 : 0.95 }}
     />
   );
 }
@@ -169,9 +170,12 @@ export function Scene3D() {
   // 셰이더 준비가 끝난 화질. 준비 중에는 렌더를 멈춰 첫 화면은 배경만, 화질 전환 때는 직전 화면을 그대로 보여 줌
   const [compiled, setCompiled] = useState<Quality | null>(null);
   const preparing = compiled !== quality;
-  const touch = useTouchDevice();
+  const narrow = useTouchDevice();
+  // 태블릿은 화면이 넓고 마우스·펜이 붙어 있어도 모바일 GPU 의 한도를 따름
+  const mobileGpu = isMobileGPU();
+  const touch = narrow || mobileGpu;
   const shown = compiled ?? quality;
-  const maxDpr = touch ? Math.max(1, Math.min(MAX_DPR[shown], Math.sqrt(TOUCH_PIXELS / (window.screen.width * window.screen.height)))) : MAX_DPR[shown];
+  const maxDpr = touch ? Math.max(1, Math.min(MAX_DPR[shown], mobileGpu ? MOBILE_LIMIT.dpr : Infinity, Math.sqrt(TOUCH_PIXELS / (window.screen.width * window.screen.height)))) : MAX_DPR[shown];
   // 준비 화면(SceneSkeleton)은 첫 그림이 실제로 나온 뒤에 걷음. 3D 를 쓸 수 없거나 복구 안내가 떠 있으면 가리지 않게 바로
   const booting = compiled === null && !broken && !isContextLost;
   useLayoutEffect(() => {
@@ -284,7 +288,7 @@ export function Scene3D() {
             <DayDriver />
             <MarkWarmup />
             <group position={[0, FLOOR_Y, 0]}>
-              <SceneLighting shadowSize={SHADOW_SIZE[quality][touch ? 'touch' : 'desktop']} />
+              <SceneLighting shadowSize={Math.min(SHADOW_SIZE[quality][touch ? 'touch' : 'desktop'], mobileGpu ? MOBILE_LIMIT.shadow : Infinity)} />
               <RoomShell
                 room={room}
                 openings={openings}

@@ -45,6 +45,8 @@ export const INSIDE_PRESETS: { id: InsidePreset; label: string; short: string }[
  * 위아래로 아주 긴 화면(폭이 높이의 2/3 미만)은 80° 로는 방 폭이 모자라므로, 고른 화각에 따라 94° 까지 더 넓힌다.
  */
 export function insideFov(fov: number, aspect: number): number {
+  // 화면 크기를 아직 모르면(0) 0 으로 나누게 됨
+  if (!(aspect > 0 && aspect < Infinity)) return fov;
   const half = Math.tan((fov * D2R) / 2);
   const t = half * Math.min(1, 1.9 / aspect) * Math.max(1, 1.2 / aspect);
   const tall = Math.min(1, Math.max(0, (0.66 - aspect) / 0.09));
@@ -99,6 +101,8 @@ const isFree = (a: Walkable, x: number, z: number) => x >= a.x0 && x <= a.x1 && 
 
 /** 벽과 키 큰 가구를 뚫지 않는 자리로. 가구 안이면 가장 가까운 바깥 면으로 밀어냄 */
 export function keepInside(a: Walkable, x: number, z: number): { x: number; z: number } {
+  // 숫자가 아닌 자리는 한 번 들어오면 계속 남아 화면이 비므로 방 가운데로
+  if (!Number.isFinite(x + z)) [x, z] = [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2];
   let p = clampTo(a, x, z);
   for (let pass = 0; pass < 3; pass++) {
     const r = a.blocks.find((b) => inBlock(p.x, p.z, b));
