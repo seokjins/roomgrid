@@ -6,16 +6,17 @@ import { useCloudStore } from '../store/cloudStore';
 import { consentRecord, needsConsent } from './consent';
 import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
 import { isNetworkError, NETWORK_MESSAGE } from './network';
+import { MIN_PASSWORD } from './password';
 import { storedLogin } from './session';
 import { appUrl, urlLayoutId } from './snapshot';
 import { getSupabase, isGoogleEnabled, isSupabaseConfigured } from './supabase';
 
 /** 게스트로 시작했다는 기록. 같은 세션(탭)에서는 시작 화면을 다시 띄우지 않음 */
 const GUEST_KEY = 'roomgrid:guest';
-/** 비밀번호 최소 글자 수 (Supabase 설정과 같게) */
-export const MIN_PASSWORD = 6;
 
 const toast = (kind: 'success' | 'error' | 'info', text: string, ms?: number) => useCloudStore.getState().showToast(kind, text, ms);
+
+export { MIN_PASSWORD };
 
 /** 로그인을 마치고 돌아올 앱 주소. Supabase 의 Redirect URLs 에 있어야 함 */
 const returnUrl = () => `${appUrl()}/`;
@@ -228,6 +229,21 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   if (!data.session && data.user?.identities?.length === 0) throw { code: 'user_already_exists' };
   return data.session !== null;
 }
+
+/** 메일의 링크가 여는 주소. 앱(https://localhost)에서 요청해도 휴대폰 브라우저에서 열려야 하므로 고정. Supabase 의 Redirect URLs 에 있어야 함 */
+const RESET_URL = 'https://roomgrid.kr/reset-password';
+
+const RESET_MESSAGES: Record<string, string> = {
+  over_email_send_rate_limit: '메일을 너무 자주 요청했어요. 잠시 후 다시 시도해 주세요',
+  email_address_not_authorized: '지금은 이 주소로 메일을 보낼 수 없어요. 문의하기로 알려 주세요',
+};
+
+/** 비밀번호 재설정 메일을 보냄. 가입하지 않은 주소인지는 서버가 알려 주지 않음. 보내지 못하면 보여 줄 이유(message)나 연결 오류를 던짐 */
+export async function sendPasswordReset(email: string) {
+  const { error } = await (await getSupabase()).auth.resetPasswordForEmail(email, { redirectTo: RESET_URL });
+  if (error) throw error;
+}
+export const resetMessage = (error: unknown) => RESET_MESSAGES[(error as { code?: string } | null)?.code ?? ''] ?? authMessage(error);
 
 export async function signOut() {
   const { member } = useAuthStore.getState();

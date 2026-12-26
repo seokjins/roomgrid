@@ -150,6 +150,7 @@ const policyPages: Plugin = {
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       if (/^\/contact\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/contact.html';
+      if (/^\/reset-password\/?(?:\?|$)/.test(req.url ?? '')) req.url = '/reset-password.html';
       const id = req.url?.match(/^\/(privacy|terms)\/?(?:\?|$)/)?.[1] as PolicyId | undefined;
       if (!id) return next();
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -164,12 +165,12 @@ const policyPages: Plugin = {
 /** 버튼을 누를 때만 받는 실사 렌더 파일 */
 const RENDER_FILES = ['**/RenderStudio-*.js', '**/vendor-pathtracer-*.js'];
 
-/** 두 페이지(index, contact)가 함께 쓰는 묶음도 이름이 index 가 되면 앱 버전 확인(src/lib/appUpdate.ts)과 헷갈리므로 바꿈 */
+/** 여러 페이지(index, contact, reset-password)가 함께 쓰는 묶음도 이름이 index 가 되면 앱 버전 확인(src/lib/appUpdate.ts)과 헷갈리므로 바꿈 */
 const chunkFileNames = ({ name }: { name: string }) => `assets/${name === 'index' ? 'shared' : '[name]'}-[hash].js`;
 
 export default defineConfig({
   // three.js 는 나눌 수 없는 한 덩어리(약 1.08MB)이고 첫 화면 뒤에 따로 받으므로 그 크기까지는 경고하지 않음
-  build: { chunkSizeWarningLimit: 1150, rollupOptions: { input: { index: 'index.html', contact: 'contact.html' }, output: { manualChunks, chunkFileNames } } },
+  build: { chunkSizeWarningLimit: 1150, rollupOptions: { input: { index: 'index.html', contact: 'contact.html', 'reset-password': 'reset-password.html' }, output: { manualChunks, chunkFileNames } } },
   plugins: [
     react(),
     themeHead,
@@ -224,7 +225,7 @@ export default defineConfig({
               try {
                 return await Promise.race([online, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('slow')), 4000))]);
               } catch {
-                const page = new URL(request.url).pathname.match(/^\/(privacy|terms|contact)\/?$/)?.[1] ?? 'index';
+                const page = new URL(request.url).pathname.match(/^\/(privacy|terms|contact|reset-password)\/?$/)?.[1] ?? 'index';
                 return (await caches.match(`/${page}.html`, { ignoreSearch: true })) ?? online;
               }
             },

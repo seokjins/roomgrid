@@ -33,6 +33,15 @@ export async function createOAuthClient(): Promise<SupabaseClient> {
   return createClient(url!, key!, { auth: { storageKey: OAUTH_KEY, flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
+/** 재설정 링크의 로그인을 이 탭에만 잠시 보관하는 이름 */
+export const RECOVERY_KEY = 'roomgrid:recovery';
+
+/** 새 비밀번호 화면에만 쓰는 연결. 앱의 로그인(AUTH_KEY)과 섞이지 않게 이 탭에만 보관함. fromUrl: 주소의 토큰을 읽음 */
+export async function createRecoveryClient(fromUrl: boolean): Promise<SupabaseClient> {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(url!, key!, { auth: { storageKey: RECOVERY_KEY, storage: window.sessionStorage, persistSession: true, autoRefreshToken: false, detectSessionInUrl: fromUrl } });
+}
+
 /** 대시보드에서 Google 로그인을 켜 두었는지. 꺼져 있는데 이동하면 오류 글자만 있는 화면에 갇히므로 먼저 확인 */
 export async function isGoogleEnabled(): Promise<boolean> {
   const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } });

@@ -9,16 +9,14 @@ import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
 import { useAuthStore } from '../../store/authStore';
 import { lazyPanel } from '../layout/lazyPanel';
 import { ConsentList, hasConsent, NO_CONSENT, type Consent } from './ConsentList';
+import { BUTTON, EMAIL, INPUT, Notice, Spinner } from './formParts';
 import { PolicyLink } from './PolicyLinks';
+import { ResetRequest } from './ResetRequest';
 
 const DeletePanel = lazyPanel(() => import('./AccountPanel').then((m) => m.DeletePanel));
 
 /** 걷히는 시간 (ms). 아래 duration-200 과 같게 */
 const FADE_MS = 200;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BUTTON = 'flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl px-4 text-[15px] font-semibold transition disabled:cursor-default disabled:opacity-60';
-// 16px 보다 작으면 iPhone 이 화면을 확대함
-const INPUT = 'min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
 function GoogleMark() {
   return (
@@ -31,16 +29,6 @@ function GoogleMark() {
   );
 }
 
-const Spinner = () => <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70" aria-hidden="true" />;
-
-function Notice({ kind, children }: { kind: 'error' | 'info'; children: string }) {
-  return (
-    <p role={kind === 'error' ? 'alert' : 'status'} className={`break-keep rounded-lg px-3 py-2 text-sm leading-snug ${kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-900'}`}>
-      {children}
-    </p>
-  );
-}
-
 const CONSENT_NEEDED = '필수 약관에 모두 동의해 주세요.';
 type Mode = 'login' | 'signup';
 const MODES: { id: Mode; label: string }[] = [
@@ -49,9 +37,9 @@ const MODES: { id: Mode; label: string }[] = [
 ];
 
 /** 이메일 로그인·회원가입 */
-function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; run: (job: () => Promise<void>) => void }) {
+function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; sending: boolean; run: (job: () => Promise<void>) => void; address: string; onForgot: (email: string) => void }) {
   const [mode, setMode] = useState<Mode>('login');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(address);
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [consent, setConsent] = useState(NO_CONSENT);
@@ -143,6 +131,11 @@ function EmailForm({ busy, sending, run }: { busy: boolean; sending: boolean; ru
           {visible ? '숨기기' : '보기'}
         </button>
       </div>
+      {mode === 'login' && (
+        <button type="button" onClick={() => onForgot(email)} disabled={busy} className="-my-1.5 min-h-9 self-end px-1 text-xs font-semibold text-indigo-700 underline underline-offset-2 disabled:opacity-60">
+          비밀번호를 잊으셨나요?
+        </button>
+      )}
       {mode === 'signup' && <ConsentList value={consent} onChange={agree} />}
       {error && (
         <div ref={alert}>
@@ -231,6 +224,10 @@ function GateCard({ leaving }: { leaving: boolean }) {
   if (!leaving) last.current = waiting;
   const pending = last.current;
   const [emailOpen, setEmailOpen] = useState(false);
+  /** 비밀번호 재설정 화면을 보는 중 */
+  const [resetting, setResetting] = useState(false);
+  /** 로그인 칸과 재설정 화면을 오갈 때 이어서 쓰는 이메일 */
+  const [address, setAddress] = useState('');
   const [busy, lock] = useLock();
   const [leavingToGoogle, setLeavingToGoogle] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,6 +304,16 @@ function GateCard({ leaving }: { leaving: boolean }) {
               </p>
             ) : pending ? (
               <ConsentStep email={pending.email} />
+            ) : resetting ? (
+              <ResetRequest
+                busy={busy}
+                run={run}
+                address={address}
+                onBack={(email) => {
+                  setAddress(email);
+                  setResetting(false);
+                }}
+              />
             ) : (
               <div className="mt-6 flex flex-col gap-2.5">
                 {notice && <Notice kind="error">{notice}</Notice>}
@@ -315,7 +322,16 @@ function GateCard({ leaving }: { leaving: boolean }) {
                   {leavingToGoogle ? 'Google로 이동하는 중...' : 'Google 계정으로 계속하기'}
                 </button>
                 {emailOpen ? (
-                  <EmailForm busy={busy} sending={busy && !leavingToGoogle} run={run} />
+                  <EmailForm
+                    busy={busy}
+                    sending={busy && !leavingToGoogle}
+                    run={run}
+                    address={address}
+                    onForgot={(email) => {
+                      setAddress(email);
+                      setResetting(true);
+                    }}
+                  />
                 ) : (
                   <button type="button" onClick={() => setEmailOpen(true)} disabled={busy} className={`${BUTTON} border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>
                     이메일로 로그인 / 회원가입
