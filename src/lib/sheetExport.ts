@@ -8,7 +8,7 @@ import { loadAppIcon } from './appIcon';
 import { capturePlan } from './planCapture';
 import { roomArea } from './roomSize';
 import { saveImage } from './saveImage';
-import { CELL_H, CELL_W, composeSheet, dateStamp, labelArea, type SheetInfo } from './sheet';
+import { CELL_H, CELL_W, composeSheet, fileStamp, labelArea, type SheetInfo } from './sheet';
 import { FACING_LABEL, computeSun, formatHour, mainWindowFacing } from './sun';
 import { getViewCapturer, nextFrames } from './viewCapture';
 import { useCloudStore } from '../store/cloudStore';
@@ -117,7 +117,7 @@ export async function exportSheet(): Promise<void> {
       buildInfo(),
       await icon,
     );
-    await saveImage(sheet, `roomgrid-sheet-${dateStamp()}.png`);
+    await saveImage(sheet, `roomgrid-4cut-${fileStamp()}.png`);
   } catch (err) {
     console.error(err);
     showToast('error', '시트를 만들지 못했어요. 다시 시도해 주세요.');

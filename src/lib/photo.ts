@@ -2,7 +2,7 @@ import { isTouchDevice } from '../hooks/useMediaQuery';
 import { isMobileGPU } from './gpuProfile';
 import { useCloudStore } from '../store/cloudStore';
 import { saveImage } from './saveImage';
-import { dateStamp } from './sheet';
+import { fileStamp } from './sheet';
 import { getViewCapturer } from './viewCapture';
 
 /** 실내 사진의 긴 변 (px). 고해상도 화면에서는 화면 픽셀(CSS 크기 × dpr)보다 작아지지 않게 키우되, 휴대폰·태블릿은 그래픽 메모리를 아낌 */
@@ -26,7 +26,7 @@ export async function saveInteriorPhoto(view: { width: number; height: number })
   const [width, height] = aspect >= 1 ? [long, Math.round(long / aspect)] : [Math.round(long * aspect), long];
   try {
     const [photo] = await capture([{ kind: 'photo', width, height }]);
-    await saveImage(photo, `roomgrid-interior-${dateStamp()}.png`);
+    await saveImage(photo, `roomgrid-interior-${fileStamp()}.png`);
   } catch (err) {
     console.error(err);
     showToast('error', '실내 사진을 저장하지 못했어요. 다시 시도해 주세요.');

@@ -9,10 +9,17 @@ import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
 
 type Status = 'idle' | 'sharing' | 'loading' | 'error';
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   kind: ToastKind;
   text: string;
+  /** 글 옆의 작은 버튼. 누르면 알림을 닫고 실행 */
+  action?: ToastAction;
 }
 
 interface CloudState {
@@ -26,7 +33,7 @@ interface CloudState {
   share: () => Promise<string | null>;
   /** 공유 주소를 만들어 복사. 주소는 만들었지만 복사가 막혔으면 그 주소를 돌려줌 */
   copyShareLink: () => Promise<string | null>;
-  showToast: (kind: ToastKind, text: string, ms?: number) => void;
+  showToast: (kind: ToastKind, text: string, ms?: number, action?: ToastAction) => void;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -39,9 +46,9 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
   toast: null,
   retryable: false,
 
-  showToast: (kind, text, ms = 2800) => {
+  showToast: (kind, text, ms = 2800, action) => {
     clearTimeout(toastTimer);
-    set({ toast: { id: ++toastSeq, kind, text } });
+    set({ toast: { id: ++toastSeq, kind, text, action } });
     toastTimer = setTimeout(() => set({ toast: null }), ms);
   },
 
