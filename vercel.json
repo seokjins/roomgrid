@@ -4,6 +4,8 @@
     { "source": "/privacy/", "destination": "/privacy.html" },
     { "source": "/contact", "destination": "/contact.html" },
     { "source": "/contact/", "destination": "/contact.html" },
+    { "source": "/confirm-email", "destination": "/confirm-email.html" },
+    { "source": "/confirm-email/", "destination": "/confirm-email.html" },
     { "source": "/reset-password", "destination": "/reset-password.html" },
     { "source": "/reset-password/", "destination": "/reset-password.html" },
     { "source": "/terms", "destination": "/terms.html" },

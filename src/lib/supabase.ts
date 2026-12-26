@@ -42,6 +42,12 @@ export async function createRecoveryClient(fromUrl: boolean): Promise<SupabaseCl
   return createClient(url!, key!, { auth: { storageKey: RECOVERY_KEY, storage: window.sessionStorage, persistSession: true, autoRefreshToken: false, detectSessionInUrl: fromUrl } });
 }
 
+/** 가입 인증(/confirm-email)에만 쓰는 연결. 로그인은 앱이 이어받으므로 아무것도 보관하지 않음 */
+export async function createConfirmClient(): Promise<SupabaseClient> {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(url!, key!, { auth: { storageKey: 'roomgrid:confirm', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+}
+
 /** 대시보드에서 Google 로그인을 켜 두었는지. 꺼져 있는데 이동하면 오류 글자만 있는 화면에 갇히므로 먼저 확인 */
 export async function isGoogleEnabled(): Promise<boolean> {
   const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } });

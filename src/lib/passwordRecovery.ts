@@ -1,16 +1,27 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { dropMailToken, isTokenDead, takeMailToken } from './mailToken';
 import { isNetworkError, NETWORK_MESSAGE } from './network';
 import { MIN_PASSWORD } from './password';
 import { storedLogin } from './session';
 import { AUTH_KEY, createRecoveryClient, isSupabaseConfigured, RECOVERY_KEY } from './supabase';
 
+/** token: 아직 쓰지 않은 메일 링크의 토큰. 비밀번호를 바꿀 때 쓰며, 그 전에는 누구의 것인지(email) 모름 */
+export interface ReadyRecovery {
+  state: 'ready';
+  email: string;
+  client: SupabaseClient;
+  token?: string;
+}
 /** 재설정 메일의 링크로 들어온 결과. offline: 링크는 멀쩡할 수 있지만 서버에 확인하지 못함 */
-export type Recovery = { state: 'ready'; email: string; client: SupabaseClient } | { state: 'expired' } | { state: 'offline' };
+export type Recovery = ReadyRecovery | { state: 'expired' } | { state: 'offline' };
 
 /** 서버가 이 시간 안에 답하지 않으면 연결 문제로 봄 (ms) */
 const WAIT_MS = 15_000;
 
+const TOKEN_KEY = 'roomgrid:recovery-token';
+
 const forget = () => {
+  dropMailToken(TOKEN_KEY);
   try {
     sessionStorage.removeItem(RECOVERY_KEY);
   } catch {
@@ -31,9 +42,12 @@ async function open(): Promise<Recovery> {
     cleanUrl();
     return { state: 'expired' };
   }
+  const linked = new URLSearchParams(window.location.search).has('token_hash');
   // 새 링크로 들어왔으면 이 탭에 남은 이전 링크의 것은 버림. 링크 없이 왔으면 새로고침한 경우에만 이어짐
-  if (fromMail) forget();
+  if (fromMail || linked) forget();
+  const token = takeMailToken('recovery', TOKEN_KEY);
   try {
+    if (token) return { state: 'ready', email: '', client: await createRecoveryClient(false), token };
     const client = await createRecoveryClient(fromMail);
     const { error: failure } = await client.auth.initialize();
     if (failure) throw failure;
@@ -67,18 +81,36 @@ const MESSAGES: Record<string, string> = {
   over_request_rate_limit: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요',
 };
 
-/** 새 비밀번호를 저장. 되면 null, 링크가 만료됐으면 'expired', 나머지는 보여 줄 이유 */
-export async function changePassword(client: SupabaseClient, password: string): Promise<null | 'expired' | { message: string }> {
+const FAILED = '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요';
+
+/** 새 비밀번호를 저장. 되면 null, 링크가 만료됐으면 'expired', 나머지는 보여 줄 이유와 이어서 쓸 상태 */
+export async function changePassword(recovery: ReadyRecovery, password: string): Promise<null | 'expired' | { message: string; recovery: ReadyRecovery }> {
+  const { client, token } = recovery;
+  if (token) {
+    const { data, error } = await client.auth.verifyOtp({ token_hash: token, type: 'recovery' });
+    if (error) {
+      if (isNetworkError(error)) return { message: NETWORK_MESSAGE, recovery };
+      if (isTokenDead(error)) {
+        forget();
+        return 'expired';
+      }
+      console.error(error);
+      return { message: MESSAGES[error.code ?? ''] ?? FAILED, recovery };
+    }
+    // 토큰은 한 번만 쓸 수 있음. 비밀번호가 거부되면 여기서 받은 로그인으로 이어서 함
+    dropMailToken(TOKEN_KEY);
+    recovery = { state: 'ready', email: data.user?.email ?? '', client };
+  }
   const { data, error } = await client.auth.updateUser({ password });
   if (error) {
-    if (isNetworkError(error)) return { message: NETWORK_MESSAGE };
-    if (error.code && MESSAGES[error.code]) return { message: MESSAGES[error.code] };
+    if (isNetworkError(error)) return { message: NETWORK_MESSAGE, recovery };
+    if (error.code && MESSAGES[error.code]) return { message: MESSAGES[error.code], recovery };
     if (error.name === 'AuthSessionMissingError' || error.status === 401 || error.status === 403) {
       forget();
       return 'expired';
     }
     console.error(error);
-    return { message: '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요' };
+    return { message: FAILED, recovery };
   }
   // 재설정용 로그인은 여기서 끝냄. 지우지 못해도 이 탭의 기록은 지움
   await client.auth.signOut({ scope: 'local' }).catch(console.warn);
