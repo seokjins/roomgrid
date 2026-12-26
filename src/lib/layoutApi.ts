@@ -2,24 +2,34 @@ import type { LayoutSnapshot } from '../types/layout';
 import { isSnapshot } from './snapshot';
 import { getSupabase } from './supabase';
 
-/** 공유 링크가 가리키는 방 (Supabase layouts 한 줄) */
+/**
+ * 공유한 방. 표(layouts)는 직접 읽거나 쓸 수 없고 함수 두 개로만 다룬다 (supabase/schema.sql).
+ * id 를 아는 방 하나만 받을 수 있어, 다른 사람이 공유한 방의 목록은 볼 수 없다.
+ */
+
+/** 공유 링크가 가리키는 방 */
 export interface LayoutRecord {
   id: string;
   title: string;
+  option_name: string;
   room_data: LayoutSnapshot;
+  created_at: string;
 }
 
 /** 이보다 오래 답이 없으면 연결 문제로 봄 (ms) */
 const UPLOAD_TIMEOUT = 15_000;
 
-/** 현재 배치를 새 행으로 올리고 id 를 받음 (이미 보낸 공유 링크의 내용은 바뀌지 않도록 항상 insert) */
+/** 현재 배치를 새 행으로 올리고 id 를 받음 (이미 보낸 공유 링크의 내용은 바뀌지 않도록 항상 새로 만듦) */
 export async function uploadLayout(title: string, snapshot: LayoutSnapshot): Promise<string> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), UPLOAD_TIMEOUT);
   try {
-    const { data, error } = await (await getSupabase()).from('layouts').insert({ title, room_data: snapshot }).select('id').abortSignal(abort.signal).single();
+    const { data, error } = await (await getSupabase())
+      .rpc('create_shared_layout', { p_title: title, p_option_name: 'A', p_room_data: snapshot })
+      .abortSignal(abort.signal);
     if (error) throw new Error(abort.signal.aborted ? 'network timeout' : error.message);
-    return data.id as string;
+    if (typeof data !== 'string') throw new Error('공유한 방의 id 를 받지 못함');
+    return data;
   } finally {
     clearTimeout(timer);
   }
@@ -29,17 +39,24 @@ export async function uploadLayout(title: string, snapshot: LayoutSnapshot): Pro
 export class LayoutUnavailable extends Error {}
 
 export async function loadLayout(id: string, signal?: AbortSignal): Promise<LayoutRecord> {
-  const query = (await getSupabase()).from('layouts').select('id, title, room_data').eq('id', id);
-  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
+  const query = (await getSupabase()).rpc('get_shared_layout', { p_id: id });
+  const { data: rows, error } = await (signal ? query.abortSignal(signal) : query);
   if (error) throw new Error(`불러오기 실패: ${error.message}`);
+  const data = (rows as LayoutRecord[])[0];
   if (!data) throw new LayoutUnavailable('공유된 방을 찾을 수 없습니다');
   if (!isSnapshot(data.room_data)) throw new LayoutUnavailable('공유된 방을 열 수 없습니다');
-  return data as LayoutRecord;
+  return data;
 }
 
 /** 여러 방을 한 번에 (예전 클라우드 저장본을 저장함으로 옮길 때). 열 수 없는 것은 뺌 */
-export async function loadLayouts(ids: string[]): Promise<(LayoutRecord & { option_name: string; created_at: string })[]> {
-  const { data, error } = await (await getSupabase()).from('layouts').select('id, title, option_name, room_data, created_at').in('id', ids);
-  if (error) throw new Error(error.message);
-  return data.filter((row) => isSnapshot(row.room_data));
+export async function loadLayouts(ids: string[]): Promise<LayoutRecord[]> {
+  const rows = await Promise.all(
+    ids.map((id) =>
+      loadLayout(id).catch((e: unknown) => {
+        if (e instanceof LayoutUnavailable) return null;
+        throw e;
+      }),
+    ),
+  );
+  return rows.filter((row) => row !== null);
 }

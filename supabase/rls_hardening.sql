@@ -2,7 +2,7 @@
 -- 외부(anon·authenticated)에 허용하는 것은 아래가 전부이고, 여기에 없는 권한은 모두 거부된다.
 --   affiliate_products  조회 (판매 중인 상품만)
 --   affiliate_clicks    추가 (다섯 칸만). 조회·수정·삭제 불가
---   layouts             조회, 추가 (세 칸만). 수정·삭제 불가
+--   layouts             직접 접근 불가. shared_layouts.sql 의 함수로만 id 를 아는 한 건을 열고 새로 만듦
 -- 테이블 권한(GRANT)과 행 정책(RLS)을 둘 다 통과해야 하므로, 한쪽을 실수로 열어도 다른 쪽이 막는다.
 -- 상품 관리와 클릭 통계 조회는 Supabase 대시보드에서 한다.
 
@@ -29,9 +29,6 @@ revoke all on table public.affiliate_products, public.affiliate_clicks, public.l
 
 grant select on table public.affiliate_products to anon, authenticated;
 grant insert (product_id, category_key, furniture_type, source, room_size) on table public.affiliate_clicks to anon, authenticated;
-grant select on table public.layouts to anon, authenticated;
--- id 와 created_at 은 서버가 정한다
-grant insert (title, option_name, room_data) on table public.layouts to anon, authenticated;
 
 -- 3) 행 정책
 create policy "active affiliate products are readable by anyone"
@@ -41,14 +38,6 @@ create policy "active affiliate products are readable by anyone"
 create policy "anyone can record an affiliate click"
   on public.affiliate_clicks for insert to anon, authenticated
   with check (source in ('shopping_list', 'showroom_pin', 'showroom_bar'));
-
-create policy "layouts are readable by anyone"
-  on public.layouts for select to anon, authenticated
-  using (true);
-
-create policy "anyone can save a new layout"
-  on public.layouts for insert to anon, authenticated
-  with check (true);
 
 -- 4) 공유 방 한 개는 200KB 미만 (보통 5KB 이하)
 do $$
