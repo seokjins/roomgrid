@@ -37,9 +37,6 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'signup', label: '회원가입' },
 ];
 
-/** 스토어 앱에서는 이메일로 새로 가입할 수 없음: 인증 메일 발송(SMTP)을 설정하기 전에는 가입을 마칠 수 없음 */
-const CAN_SIGN_UP = !Capacitor.isNativePlatform();
-
 /** 이메일 로그인·회원가입 */
 function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; sending: boolean; run: (job: () => Promise<void>) => void; address: string; onForgot: (email: string) => void }) {
   const [mode, setMode] = useState<Mode>('login');
@@ -94,7 +91,7 @@ function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; s
       <div role="status" className="rounded-xl bg-indigo-50 px-4 py-4 text-center">
         <p className="break-keep text-sm font-semibold text-indigo-950">이메일로 발송된 인증 링크를 확인해 주세요</p>
         <p className="mt-1 break-all text-sm text-indigo-900">{mailed}</p>
-        <p className="mt-2 break-keep text-xs leading-relaxed text-slate-600">메일의 링크를 열고 [가입 완료하기]를 누르면 가입이 끝나고 로그인돼요. 메일이 안 보이면 스팸함도 확인해 주세요.</p>
+        <p className="mt-2 break-keep text-xs leading-relaxed text-slate-600">{Capacitor.isNativePlatform() ? '메일의 링크를 열고 [가입 완료하기]를 누른 뒤, 이 앱으로 돌아와 로그인해 주세요.' : '메일의 링크를 열고 [가입 완료하기]를 누르면 가입이 끝나고 로그인돼요.'} 메일이 안 보이면 스팸함도 확인해 주세요.</p>
         <button type="button" onClick={() => pick('login')} className="mt-2 min-h-11 px-3 text-sm font-semibold text-indigo-700">
           로그인으로 돌아가기
         </button>
@@ -104,7 +101,6 @@ function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; s
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-2.5">
-      {CAN_SIGN_UP && (
       <div role="tablist" aria-label="이메일" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
         {MODES.map((m) => (
           <button
@@ -120,7 +116,6 @@ function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; s
           </button>
         ))}
       </div>
-      )}
       <input ref={first} type="email" name="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} aria-label="이메일" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />
       <div className="relative">
         <input
@@ -340,7 +335,7 @@ function GateCard({ leaving }: { leaving: boolean }) {
                   />
                 ) : (
                   <button type="button" onClick={() => setEmailOpen(true)} disabled={busy} className={`${BUTTON} border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100`}>
-                    {CAN_SIGN_UP ? '이메일로 로그인 / 회원가입' : '이메일로 로그인'}
+                    이메일로 로그인 / 회원가입
                   </button>
                 )}
                 <div className="my-0.5 flex items-center gap-3 text-xs text-slate-400" aria-hidden="true">
