@@ -90,7 +90,7 @@ function EmailForm({ busy, sending, run, address, onForgot }: { busy: boolean; s
       <div role="status" className="rounded-xl bg-indigo-50 px-4 py-4 text-center">
         <p className="break-keep text-sm font-semibold text-indigo-950">이메일로 발송된 인증 링크를 확인해 주세요</p>
         <p className="mt-1 break-all text-sm text-indigo-900">{mailed}</p>
-        <p className="mt-2 break-keep text-xs leading-relaxed text-slate-600">링크를 누르면 가입이 끝나고 로그인돼요. 메일이 안 보이면 스팸함도 확인해 주세요.</p>
+        <p className="mt-2 break-keep text-xs leading-relaxed text-slate-600">메일의 링크를 열고 [가입 완료하기]를 누르면 가입이 끝나고 로그인돼요. 메일이 안 보이면 스팸함도 확인해 주세요.</p>
         <button type="button" onClick={() => pick('login')} className="mt-2 min-h-11 px-3 text-sm font-semibold text-indigo-700">
           로그인으로 돌아가기
         </button>
