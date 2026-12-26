@@ -1,12 +1,13 @@
+import { useState } from 'react';
 import { APP_ICON } from '../../lib/appIcon';
 import { useIsPhone } from '../../hooks/useMediaQuery';
-import { resetRoom } from '../../lib/resetRoom';
 import { useLayoutStore } from '../../store/layoutStore';
 import { AccountButton } from '../account/AccountButton';
 import { ContactButton } from '../contact/ContactButton';
 import { GuideButton } from '../guide/GuideButton';
 import { MoreButton } from './MoreButton';
 import { AutosaveStatus, MyRoomsButton } from './MyRoomsButton';
+import { ResetPanel } from './lazyResetPanel';
 import { RoomSizeControl } from './RoomSizeControl';
 import { SheetButton } from './SheetButton';
 import { ShareButtons, ShareMenuButton } from './ShareButtons';
@@ -17,6 +18,7 @@ import { ViewToggle } from './ViewToggle';
 export function TopBar() {
   const count = useLayoutStore((s) => s.furniture.length + s.wallFrames.length);
   const phone = useIsPhone();
+  const [resetting, setResetting] = useState(false);
 
   return (
     // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로. 휴대폰은 사용법 말풍선이 바로 아래 줄 위로 보이게 한 단계 위
@@ -66,9 +68,10 @@ export function TopBar() {
           <ShowroomButton />
           <button
             type="button"
-            onClick={resetRoom}
+            onClick={() => setResetting(true)}
+            aria-haspopup="dialog"
             aria-label="초기화"
-            title="기본 방으로 초기화"
+            title="기본 배치나 빈 방으로 초기화"
             className="touch-target whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 sm:px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
           >
             <span className="min-[1700px]:hidden">↺</span>
@@ -79,6 +82,7 @@ export function TopBar() {
           <AccountButton />
         </div>
       )}
+      {resetting && <ResetPanel onClose={() => setResetting(false)} />}
     </header>
   );
 }

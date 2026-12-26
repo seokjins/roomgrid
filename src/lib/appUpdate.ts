@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { useLayoutStore } from '../store/layoutStore';
+import { metaOf, useLayoutStore } from '../store/layoutStore';
+import { autosaveStamp, setAutosaveStamp } from './autosave';
 import { isSnapshot } from './snapshot';
 
 /**
@@ -51,7 +52,7 @@ export function watchForUpdate() {
 export function applyUpdate() {
   const s = useLayoutStore.getState();
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ snapshot: s.getSnapshot(), id: s.cloudId, title: s.title, visiting: s.visiting, dirty: s.dirty }));
+    sessionStorage.setItem(KEY, JSON.stringify({ snapshot: s.getSnapshot(), id: s.cloudId, ...metaOf(s), stamp: autosaveStamp() ?? null }));
   } catch {
     /* 맡겨 둘 수 없는 환경이면 저장된 배치만 다시 불러옴 */
   }
@@ -64,10 +65,12 @@ export function resumeLayout(): boolean {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return false;
     sessionStorage.removeItem(KEY);
-    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; visiting?: boolean; dirty: boolean };
+    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; visiting?: boolean; dirty: boolean; roomId?: string | null; roomSavedAt?: string | null; stamp?: string | null };
     if (!isSnapshot(v.snapshot)) return false;
-    useLayoutStore.getState().applySnapshot(v.snapshot, { id: v.id, title: String(v.title) });
+    useLayoutStore.getState().applySnapshot(v.snapshot, { id: v.id, title: String(v.title), roomId: v.roomId, roomSavedAt: v.roomSavedAt });
     useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty });
+    // 다시 여는 사이에 다른 탭이 저장했으면 덮어쓰지 않게 (이전 버전이 맡긴 것에는 없음)
+    if (v.stamp !== undefined) setAutosaveStamp(v.stamp ?? undefined);
     return true;
   } catch {
     return false;

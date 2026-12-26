@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { ToastKind } from '../components/layout/ToastBubble';
 import { copyText } from '../lib/clipboard';
 import { LayoutUnavailable, loadLayout, uploadLayout } from '../lib/layoutApi';
-import { keepCurrentWork } from '../lib/myRooms';
+import { keepCurrentWork, NO_ROOM_TO_KEEP } from '../lib/myRooms';
 import { isNetworkError, isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
 import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
@@ -57,7 +57,11 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     try {
       const row = await loadLayout(id, signal);
       if (signal?.aborted) return false;
-      keepCurrentWork();
+      if (!keepCurrentWork()) {
+        set({ status: 'error' });
+        get().showToast('error', NO_ROOM_TO_KEEP, 5000);
+        return false;
+      }
       useLayoutStore.getState().applySnapshot(row.room_data, { id: row.id, title: row.title });
       setUrlLayoutId(row.id);
       set({ status: 'idle' });

@@ -4,7 +4,7 @@ import { useAuthStore, type Member } from '../store/authStore';
 import { useBootStore } from '../store/bootStore';
 import { useCloudStore } from '../store/cloudStore';
 import { consentRecord, needsConsent } from './consent';
-import { adoptGuestRooms, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
+import { adoptGuestRooms, forgetKept, forgetRooms, setRoomsOwner, syncRooms } from './myRooms';
 import { isNetworkError, NETWORK_MESSAGE } from './network';
 import { MIN_PASSWORD } from './password';
 import { storedLogin } from './session';
@@ -282,5 +282,7 @@ export async function deleteAccount() {
   await connect();
   const { error } = await (await getSupabase()).rpc('delete_own_account');
   if (error) throw error;
+  const { member } = useAuthStore.getState();
   await signOut();
+  if (member) forgetKept(member.id);
 }

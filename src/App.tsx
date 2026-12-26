@@ -15,6 +15,7 @@ import { OpeningInspector } from './components/editor2d/OpeningInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
+import { TabNotice } from './components/layout/TabNotice';
 import { Toast } from './components/layout/Toast';
 import { TopBar } from './components/layout/TopBar';
 import { UpdateNotice } from './components/layout/UpdateNotice';
@@ -211,6 +212,7 @@ export default function App() {
       <DiagnosticsBar />
       <Toast />
       <UpdateNotice />
+      <TabNotice />
       <AuthGate />
       <LoadingScreen />
     </div>

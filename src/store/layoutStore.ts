@@ -3,6 +3,7 @@ import { createStore, useStore, type StateCreator, type StoreApi } from 'zustand
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from '../lib/furnitureSize';
+import { freeSpot } from '../lib/freeSpot';
 import { placeFurniture } from '../lib/geometry';
 import { normalizeColor } from '../lib/colors';
 import { nudgeMove, snapMove } from '../lib/planGuides';
@@ -56,6 +57,10 @@ export interface LayoutState {
   visiting: boolean;
   /** cloudId 이후 변경 사항이 있는지 */
   dirty: boolean;
+  /** 저장함의 어느 방을 편집 중인지. 저장하면 그 방에 덮어씀. 저장한 적 없으면 null */
+  roomId: string | null;
+  /** 그 방을 열거나 저장했을 때의 savedAt. 저장함의 것과 다르면 그사이 다른 곳에서 바뀐 것 */
+  roomSavedAt: string | null;
 
   /** 마감재·조명 (room_data 에 함께 저장) */
   interior: InteriorSettings;
@@ -64,7 +69,7 @@ export interface LayoutState {
   /** 시뮬레이션 시각 6~24 (보기 전용, 저장하지 않음) */
   hour: number;
 
-  /** 되돌리기/다시 실행 기록 (방·문·창문·가구·액자·마감재) */
+  /** 되돌리기/다시 실행 기록 (방·문·창문·가구·액자·마감재·방위) */
   past: HistoryEntry[];
   future: HistoryEntry[];
   undo: () => void;
@@ -108,7 +113,8 @@ export interface LayoutState {
   resetOpening: (id: string) => void;
   /** 가구 또는 문·창문 선택 (id 는 서로 겹치지 않음) */
   select: (id: string | null) => void;
-  reset: () => void;
+  /** 처음 상태로. blank 면 방 크기·문·창문·마감재는 두고 가구와 액자만 비움. 되돌리기로 복구됨 */
+  reset: (blank?: boolean) => void;
 
   setTitle: (title: string) => void;
   /** 마감재·색·조명 변경. merge 를 주면 짧은 시간 안의 연속 변경(색 끌어 고르기)을 되돌리기 기록 하나로 합침 */
@@ -118,7 +124,7 @@ export interface LayoutState {
   /** 방 크기 변경 (범위·10cm 스냅 보정, 창문·문·가구 자동 보정) */
   resizeRoom: (patch: Partial<Room>) => void;
   getSnapshot: () => LayoutSnapshot;
-  applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string | null; title: string }) => void;
+  applySnapshot: (snapshot: LayoutSnapshot, meta: { id: string | null; title: string; roomId?: string | null; roomSavedAt?: string | null }) => void;
   /** 공유용으로 올린 뒤: 올리는 동안 고치지 않았으면 지금 배치가 곧 그 링크의 내용 */
   markShared: (id: string, uploaded: LayoutState) => void;
 }
@@ -149,7 +155,13 @@ export interface HistoryEntry {
   furniture: Furniture[];
   wallFrames: WallFrame[];
   interior: InteriorSettings;
+  facing: Facing;
+  /** 초기화처럼 방이 통째로 바뀐 기록에만: 그때 어느 방이었는지 */
+  meta?: RoomMeta;
 }
+
+/** 어느 방을 편집 중인지 */
+export type RoomMeta = Pick<LayoutState, 'title' | 'cloudId' | 'visiting' | 'dirty' | 'roomId' | 'roomSavedAt'>;
 
 /** 끌기 전의 상태 */
 export interface MoveStart {
@@ -157,7 +169,10 @@ export interface MoveStart {
   dirty: boolean;
 }
 
-const entryOf = ({ room, openings, furniture, wallFrames, interior }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior });
+const entryOf = ({ room, openings, furniture, wallFrames, interior, facing }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior, facing });
+export const metaOf = ({ title, cloudId, visiting, dirty, roomId, roomSavedAt }: RoomMeta): RoomMeta => ({ title, cloudId, visiting, dirty, roomId, roomSavedAt });
+/** 되돌리거나 다시 실행할 기록을 적용할 때, 지금 상태를 반대쪽 기록으로 */
+const swapped = (s: LayoutState, to: HistoryEntry): HistoryEntry => (to.meta ? { ...entryOf(s), meta: metaOf(s) } : entryOf(s));
 
 const HISTORY_LIMIT = 60;
 /** 같은 대상을 이 시간 안에 연속 편집하면(드래그·연속 클릭·슬라이더) 하나의 기록으로 합침 */
@@ -165,7 +180,7 @@ const MERGE_MS = 800;
 let lastRecord = { key: '', time: 0 };
 
 /** 변경 직전 상태를 기록하는 patch. key 가 같고 직전 기록과 가까우면 합침(null 이면 항상 새 기록) */
-function recordHistory(s: HistoryEntry & Pick<LayoutState, 'past'>, key: string | null) {
+function recordHistory(s: Omit<HistoryEntry, 'meta'> & Pick<LayoutState, 'past'>, key: string | null) {
   const now = Date.now();
   if (key && key === lastRecord.key && now - lastRecord.time < MERGE_MS) {
     lastRecord.time = now;
@@ -203,6 +218,8 @@ const initialLayout = () => ({
   cloudId: null,
   visiting: false,
   dirty: false,
+  roomId: null,
+  roomSavedAt: null,
   interior: { ...DEFAULT_INTERIOR },
   facing: 'S' as Facing,
   hour: 14,
@@ -217,11 +234,12 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (!prev) return;
     lastRecord = { key: '', time: 0 };
     set({
-      ...prev,
+      ...entryOf(prev),
       past: s.past.slice(0, -1),
-      future: [entryOf(s), ...s.future].slice(0, HISTORY_LIMIT),
+      future: [swapped(s, prev), ...s.future].slice(0, HISTORY_LIMIT),
       selectedId: keepSelection(prev, s.selectedId),
       dirty: true,
+      ...prev.meta,
     });
   },
 
@@ -231,11 +249,12 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (!next) return;
     lastRecord = { key: '', time: 0 };
     set({
-      ...next,
-      past: [...s.past, entryOf(s)].slice(-HISTORY_LIMIT),
+      ...entryOf(next),
+      past: [...s.past, swapped(s, next)].slice(-HISTORY_LIMIT),
       future: s.future.slice(1),
       selectedId: keepSelection(next, s.selectedId),
       dirty: true,
+      ...next.meta,
     });
   },
 
@@ -244,8 +263,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const { room } = s;
     const sized = normalizeSize({ type, ...defaultSize(type), rotation: 0 as Rotation }, room);
     const base = { w: sized.w, d: sized.d, h: sized.h, rotation: 0 as Rotation };
-    const pos = placeFurniture(base, room.width / 2, room.depth / 2, room);
-    const item: Furniture = { id: newId(type), type, ...base, ...pos, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
+    const made: Furniture = { id: newId(type), type, ...base, x: 0, y: 0, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
+    const item = { ...made, ...freeSpot(made, room, s.openings, s.furniture) };
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
   },
 
@@ -454,9 +473,14 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   select: (id) => set({ selectedId: id }),
 
-  reset: () => {
+  reset: (blank) => {
+    const s = get();
     lastRecord = { key: '', time: 0 };
-    set(initialLayout());
+    set({
+      ...initialLayout(),
+      ...(blank && { room: s.room, openings: s.openings, interior: s.interior, facing: s.facing, hour: s.hour, furniture: [] }),
+      past: [...s.past, { ...entryOf(s), meta: metaOf(s) }].slice(-HISTORY_LIMIT),
+    });
   },
 
   setTitle: (title) => set({ title, dirty: true }),
@@ -465,7 +489,10 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if ((Object.keys(patch) as (keyof InteriorSettings)[]).every((k) => patch[k] === s.interior[k])) return;
     set({ interior: { ...s.interior, ...patch }, dirty: true, ...recordHistory(s, merge ? `interior:${merge}` : null) });
   },
-  setFacing: (facing) => set({ facing, dirty: true }),
+  setFacing: (facing) => {
+    const s = get();
+    if (facing !== s.facing) set({ facing, dirty: true, ...recordHistory(s, null) });
+  },
   setHour: (hour) => set({ hour: Math.min(Math.max(hour, MIN_HOUR), MAX_HOUR) }),
 
   resizeRoom: (patch) => {
@@ -507,6 +534,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       cloudId: meta.id,
       visiting: meta.id !== null,
       dirty: false,
+      roomId: meta.roomId ?? null,
+      roomSavedAt: meta.roomSavedAt ?? null,
     });
   },
 

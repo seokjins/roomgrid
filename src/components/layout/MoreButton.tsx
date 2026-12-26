@@ -1,19 +1,18 @@
 import { useState } from 'react';
-import { resetRoom } from '../../lib/resetRoom';
 import { useAuthStore } from '../../store/authStore';
-import { useCloudStore } from '../../store/cloudStore';
 import { AccountPanel } from '../account/AccountButton';
 import { PolicyLink } from '../account/PolicyLinks';
 import { ThemeSwitch } from '../account/ThemeSwitch';
 import { ContactPanel } from '../contact/ContactButton';
 import { GHOST } from './ghost';
+import { ResetPanel } from './lazyResetPanel';
 import { Panel } from './Panel';
 import { SheetRow } from './SheetRow';
 
 /** 휴대폰 상단 맨 오른쪽 [더보기]: 자주 쓰지 않는 기능을 한곳에 */
 export function MoreButton() {
   const email = useAuthStore((s) => s.member?.email);
-  const [open, setOpen] = useState<'menu' | 'account' | 'contact' | null>(null);
+  const [open, setOpen] = useState<'menu' | 'account' | 'contact' | 'reset' | null>(null);
   const close = () => setOpen(null);
 
   return (
@@ -53,12 +52,8 @@ export function MoreButton() {
             />
             <SheetRow
               title="방 초기화"
-              note="기본 방으로 시작. 하던 방은 저장함에 남겨 둬요"
-              onClick={() => {
-                close();
-                resetRoom();
-                useCloudStore.getState().showToast('info', '기본 방으로 초기화했어요', 2200);
-              }}
+              note="기본 배치나 빈 방으로 다시 시작해요"
+              onClick={() => setOpen('reset')}
               icon={
                 <>
                   <path d="M4 10a6 6 0 1 0 1.9-4.4" />
@@ -81,6 +76,7 @@ export function MoreButton() {
         </Panel>
       )}
       {open === 'account' && <AccountPanel onClose={close} />}
+      {open === 'reset' && <ResetPanel onClose={close} />}
       {open === 'contact' && <ContactPanel onClose={close} />}
     </>
   );
