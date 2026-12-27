@@ -108,7 +108,7 @@ const privacy: Policy = {
               '이메일, 계정 식별자(UID), 암호화한 비밀번호, Google이 전달한 이름과 프로필 사진 주소, 약관 동의 기록, 저장한 방 배치, 공유한 배치, 문의 글, 접속 IP와 브라우저 종류',
               '회원 탈퇴 또는 서비스 종료 시까지. 공유한 배치와 게스트의 문의는 삭제 요청 또는 서비스 종료 시까지',
             ],
-            ['Vercel Inc. (privacy@vercel.com)', '미국 및 이용자와 가까운 전 세계 엣지 서버', '웹 애플리케이션 호스팅 및 접속 로그 처리', '접속 IP, 브라우저와 기기 종류, 접속 시각과 주소', '서비스 제공 기간. 접속 로그는 업체가 정한 짧은 기간 뒤 삭제'],
+            ['Cloudflare, Inc. (privacyquestions@cloudflare.com)', '미국, 유럽 경제 지역(EEA) 및 이용자와 가까운 전 세계 엣지 서버', '웹 애플리케이션 호스팅 및 접속 로그 처리', '접속 IP, 브라우저와 기기 종류, 접속 시각과 주소', '서비스 제공 기간. 접속 로그는 업체가 정한 기간 뒤 삭제'],
             ['Google LLC (policies.google.com/privacy)', '미국', 'Google 소셜 로그인(OAuth) 인증 처리. Google 로그인 이용자에 한함', 'Google 계정의 이메일, 이름, 프로필 사진 주소, 계정 식별자, 접속 IP', '인증 처리 및 회원 탈퇴 시까지. Google 계정 자체의 정보는 Google의 방침에 따름'],
             [
               'Plus Five Five, Inc. (서비스명 Resend, privacy@resend.com)',
