@@ -5,7 +5,7 @@ import { useUiStore } from '../../store/uiStore';
 import { repeatDaylight } from './daylight';
 import { useLookStore } from './look';
 import { DECOR_LAYER } from './parts';
-import { requestShadowUpdate, shadowPending, takeShadowUpdate } from './shadowUpdate';
+import { holdShadow, layoutMoved, requestShadowUpdate, shadowPending, takeShadowUpdate } from './shadowUpdate';
 import { capSunMap } from './sunMap';
 
 /** 전체뷰에서 그림자가 이만큼(ms) 이어서 바뀌면 움직이는 중으로 보고, 이만큼 잠잠하면 멈춘 것으로 봄 */
@@ -27,9 +27,13 @@ export function ShadowGate() {
     requestShadowUpdate();
     scene.onBeforeRender = (renderer, _scene, camera) => {
       // 접지 그림자를 굽는 보조 카메라는 장식 레이어(천장·창틀)를 못 보므로, 메인 카메라로 그릴 때만 갱신
-      renderer.shadowMap.needsUpdate = camera.layers.isEnabled(DECOR_LAYER) && takeShadowUpdate();
+      renderer.shadowMap.needsUpdate = camera.layers.isEnabled(DECOR_LAYER) && (useLookStore.getState().shot !== null || !holdShadow()) && takeShadowUpdate();
     };
-    const offLayout = layout.subscribe(() => requestShadowUpdate());
+    const offLayout = layout.subscribe((now, before) => {
+      const moved = now.furniture !== before.furniture || now.wallFrames !== before.wallFrames || now.openings !== before.openings;
+      if (moved) layoutMoved();
+      else requestShadowUpdate();
+    });
     const offUi = useUiStore.subscribe(() => requestShadowUpdate());
     return () => {
       offLayout();

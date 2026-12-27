@@ -27,9 +27,11 @@ import { OVERVIEW_FOV } from './insideCamera';
 import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { InsideLoop } from './InsideLoop';
 import { InteriorControls, type InsideMemory } from './InteriorControls';
+import { drawNearFirst } from './drawOrder';
 import { ItemDrag } from './ItemDrag';
 import { useLookStore } from './look';
 import { disposeSharedMaterials } from './materials';
+import { OverviewLoop } from './OverviewLoop';
 import { OVERVIEWS, OverviewControls, ShowroomOrbit, type OverviewMemory, type OverviewMode } from './OverviewControls';
 import { DECOR_LAYER, PICK_LAYER } from './parts';
 import { PinToggle } from '../showroom/Showroom';
@@ -266,6 +268,7 @@ export function Scene3D() {
               camera.layers.enable(DECOR_LAYER);
               // 문·창 클릭 판정 상자: 화면엔 안 그리고 클릭 판정만
               raycaster.layers.enable(PICK_LAYER);
+              drawNearFirst(gl, camera);
               watch(gl);
             }}
           >
@@ -320,6 +323,7 @@ export function Scene3D() {
             </group>
             <ShadowGate />
             <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
+            {!inside && <OverviewLoop />}
             {inside ? (
               <>
                 <InteriorControls key={showroom ?? 'mine'} room={room} openings={openings} furniture={furniture} request={shot} memory={insideMemory} onCut={cut} onMove={roam} />
@@ -334,7 +338,7 @@ export function Scene3D() {
             {showroom && <PinProjector board={pins} />}
             <PostStage enabled={quality === 'high' && !preparing} />
             <ShaderWarmup variant={quality} onReady={setCompiled} />
-            {!preparing && <IdleWarmup effects={quality === 'high'} />}
+            {!preparing && <IdleWarmup effects={quality === 'high'} interior={interior} />}
           </Canvas>
         </Canvas3DErrorBoundary>
       )}

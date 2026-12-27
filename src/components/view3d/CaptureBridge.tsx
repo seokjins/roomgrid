@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { PerspectiveCamera, Vector2, Vector3 } from 'three';
+import { finesReady } from '../../lib/finishLoader';
 import { isMobileGPU } from '../../lib/gpuProfile';
 import { insidePreset } from '../../lib/interiorView';
 import { nextFrames, registerLiveView, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
@@ -29,6 +30,8 @@ interface Props {
 
 /** 후처리(고화질)가 준비되기를 기다리는 최대 프레임 수. 넘으면 후처리 없이 찍음 */
 const EFFECT_FRAMES = 240;
+/** 마감재 그림을 기다리는 최대 시간 (ms) */
+const FINE_WAIT = 8000;
 
 /**
  * Canvas 안에서 렌더러·씬·카메라·OrbitControls 에 접근해 4컷 시트와 실내 사진을 찍는다.
@@ -113,7 +116,12 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           };
 
           aim();
-          if (inside && !plain) await effectsReady();
+          if (inside) {
+            // 고화질 마감재 그림을 막 그리기 시작했으면 다 될 때까지
+            await nextFrames(1);
+            await Promise.race([finesReady(), new Promise((r) => window.setTimeout(r, FINE_WAIT))]);
+            if (!plain) await effectsReady();
+          }
           // 출력 해상도로 드로잉 버퍼만 바꿈 (CSS 크기는 그대로 → 레이아웃 변화 없음)
           const scale = safeScale(gl, shot.width, shot.height);
           resize(Math.round(shot.width * scale), Math.round(shot.height * scale), 1);

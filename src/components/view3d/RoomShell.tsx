@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -16,7 +16,8 @@ import {
 import { accentShownColor, floorShownColor, getFloor, getWall, wallShownColor, type FinishPreset, type FloorPattern, type WallPattern } from '../../data/interiorCatalog';
 import { COVE_RISE, coveWalls } from '../../lib/ceiling';
 import { mixColor, skirtingColor } from '../../lib/colors';
-import { FLOOR_GLOSS, finishSpec, type FinishSpec } from '../../lib/finishes';
+import { FLOOR_GLOSS, finishSpec, readyFine, type FinishSpec } from '../../lib/finishes';
+import { loadFine } from '../../lib/finishLoader';
 import { BASEBOARD, CASING, wallLift } from '../../lib/wallRelief';
 import { doorSwing, hingeAtStart } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
@@ -29,6 +30,7 @@ import { M, toWorld, wallSpan, wallTransform } from './coords';
 import { useDaylight } from './daylight';
 import { InteriorSky } from './InteriorSky';
 import { useEntered, useLook, useLookStore } from './look';
+import { requestDraw } from './pace';
 import { chromeMat, gapMat, metalMat, paintMat, plasticMat, shadowOnlyMat, windowGlassMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
@@ -82,7 +84,18 @@ export function floorMaterial(pattern: FloorPattern, look: MeshPhysicalMaterialP
 function useFinish(preset: FinishPreset, color: string): FinishUse {
   const high = useUiStore((s) => s.quality === 'high');
   const entered = useEntered();
-  const spec = finishSpec(preset, high && entered);
+  const wanted = high && entered;
+  const [, drawn] = useReducer((n: number) => n + 1, 0);
+  // 고화질 그림은 백그라운드에서 그리는 동안 보통 그림으로 보여 주다가, 다 되면 바꿔 끼움
+  const spec = (wanted && readyFine(preset)) || finishSpec(preset);
+  useEffect(() => {
+    if (!wanted || readyFine(preset)) return;
+    let alive = true;
+    void loadFine(preset).then(() => alive && drawn());
+    return () => {
+      alive = false;
+    };
+  }, [wanted, preset]);
   const { material, louver, maps } = useMemo(() => {
     const maps = createPbrMaps(spec, 1 / spec.tileW, 1 / spec.tileH, spec.turn);
     const look = { ...maps, normalScale: new Vector2(spec.bump, spec.bump), roughness: 1 };
@@ -104,6 +117,8 @@ function useFinish(preset: FinishPreset, color: string): FinishUse {
     material.color.set(color);
     material.color.setRGB(material.color.r / r, material.color.g / g, material.color.b / b);
     louver?.color.copy(material.color);
+    // 멈춰 있던 화면도 바뀐 재질로 다시 그리게
+    requestDraw();
   }, [spec, material, louver, color]);
   return { pattern: preset.pattern, spec, material, color, louver };
 }

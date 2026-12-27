@@ -75,6 +75,15 @@ export function fieldFromContext(ctx: CanvasRenderingContext2D, w: number, h: nu
 /** 텍스처용 캔버스는 CPU 메모리에 둠: 픽셀을 읽거나 WebGL 로 올릴 때 GPU 를 거치지 않아 결과가 항상 같음 */
 export const CPU_CANVAS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 
+/** 빈 캔버스. 백그라운드 스레드(finishWorker)에는 문서가 없으므로 같은 기능의 OffscreenCanvas 로 */
+export function newCanvas(w: number, h: number): HTMLCanvasElement {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return canvas;
+}
+
 const cache = new Map<string, HTMLCanvasElement>();
 
 /** 다시 쓰지 않을 맵을 버림 */
@@ -83,9 +92,7 @@ export const forgetRelief = (...keys: string[]) => keys.forEach((k) => cache.del
 function write(key: string, w: number, h: number, fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
   const hit = cache.get(key);
   if (hit) return hit;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = newCanvas(w, h);
   const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (ctx) {
     const img = ctx.createImageData(w, h);

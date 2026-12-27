@@ -1,6 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { Color, DoubleSide, Matrix4, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget } from 'three';
+import { useLookStore } from './look';
+import { DRAG_EVERY, isDragging, markBaked } from './shadowUpdate';
 
 /**
  * 가구 밑 접지 그림자(AO). drei ContactShadows 와 같은 방식(바닥에서 위를 올려다본 높이 맵을 흐리게)이되
@@ -93,6 +95,7 @@ export function ContactShadows({ floorY, lift, width, depth, around, contact, re
   // 다시 렌더될 때마다(= 배치·방·화질이 바뀔 때) 두 프레임 동안 새로 구움
   const pending = useRef(0);
   pending.current = 2;
+  const baked = useRef({ at: -Infinity, passed: 0 });
 
   const kit = useMemo(() => {
     const quad = new Mesh(new PlaneGeometry(2, 2));
@@ -137,6 +140,12 @@ export function ContactShadows({ floorY, lift, width, depth, around, contact, re
 
   useFrame(() => {
     if (pending.current <= 0) return;
+    // 가구를 끌어 매 프레임 바뀌는 동안에는 몇 프레임에 한 번만 구움. 멈추면 마지막 자리로 다시 구움
+    const now = performance.now();
+    const b = baked.current;
+    if (isDragging() && useLookStore.getState().shot === null && (++b.passed < DRAG_EVERY.frames || now - b.at < DRAG_EVERY.ms)) return;
+    baked.current = { at: now, passed: 0 };
+    markBaked();
     pending.current--;
 
     const { camera, quad, quadScene } = kit;

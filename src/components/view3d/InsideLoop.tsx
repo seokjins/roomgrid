@@ -9,17 +9,12 @@ import { repeatDaylight, showDaylight } from './daylight';
 import { holdEnvironment } from './environment';
 import { gpuCost, timeGpu } from './gpuSpeed';
 import { drawFrame, finishFrame, markMoved, useLookStore } from './look';
+import { SAMPLE, STEPS, TARGET, adapt, changed, drawsAsked, found } from './pace';
 import { requestShadowUpdate } from './shadowUpdate';
 import { capSunMap } from './sunMap';
 
-/** 카메라나 가구가 움직이는 동안의 해상도 단계 (화면 배율 대비). 기기가 느리면 필요한 만큼만 낮춤 */
-const STEPS = [1, 0.85, 0.72, 0.6, 0.5];
 /** 채광을 재생하는 동안에는 시점을 돌리는 중이거나 표준 화질이어도 이 아래로 낮추지 않음 */
 const PLAY_FLOOR = 0.85;
-/** 움직일 때 목표로 하는 프레임 간격 (ms) */
-const TARGET = 22;
-/** 속도를 판단할 때 모아 보는 프레임 수. 가운데 값을 써서 한두 번 튀는 프레임은 무시 */
-const SAMPLE = 7;
 /** 마지막 변화 뒤 이만큼 잠잠하면 선명하게 다시 그림 (ms) */
 const SETTLE = 160;
 /** 배치·설정이 바뀐 뒤 그림자·접지 그늘까지 따라오도록 계속 그리는 시간 (ms) */
@@ -37,21 +32,8 @@ const BUDGET = { sharp: 9.5, plain: 11.5 };
 /** 재생을 멈추고 이만큼 지나면 미리 그린 그림의 메모리를 돌려줌 (ms) */
 const KEEP = 6000;
 
-/** 이 기기에서 찾아 둔 해상도 단계 [기본 렌더, 후처리] (화면을 다시 열어도 이어서 사용) */
-const found = [0, 0];
 /** 재 보니 빨랐는데 막상 재생하면 느린 기기 */
 let heavy = false;
-
-/** 지난번에 그린 시점과 달라졌는지 (화면에서 알아볼 수 없는 차이는 무시) */
-function changed(last: Float64Array, a: number[], b: number[]): boolean {
-  let moved = false;
-  for (let i = 0; i < 16; i++) {
-    if (Math.abs(last[i] - a[i]) > 1e-4 || Math.abs(last[i + 16] - b[i]) > 1e-4) moved = true;
-    last[i] = a[i];
-    last[i + 16] = b[i];
-  }
-  return moved;
-}
 
 /** 시각만 바뀌었는지. 재생·슬라이더로 해만 움직일 때는 가구와 접촉 음영을 다시 계산하지 않아도 됨 */
 const onlyHour = <T extends { hour: number }>(s: T, prev: T) => (Object.keys(s) as (keyof T)[]).every((k) => k === 'hour' || s[k] === prev[k]);
@@ -81,7 +63,7 @@ export function InsideLoop({ high }: { high: boolean }) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const layout = useLayoutSource();
-  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, width: 0, height: 0 });
+  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
   const blend = useRef<DayBlend | null>(null);
 
   // 배치·시간·화질·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
@@ -131,6 +113,10 @@ export function InsideLoop({ high }: { high: boolean }) {
       if (s.lit > s.seen) s.lit = now + LIT;
     }
     s.seen = now;
+    if (s.asked !== drawsAsked()) {
+      s.asked = drawsAsked();
+      s.live = now + LIVE;
+    }
     const canvas = gl.domElement;
     const playing = layout.getState === useLayoutStore.getState && useDayClock.getState().playing;
     camera.updateMatrixWorld();
@@ -265,30 +251,4 @@ function watch(s: { gaps: number[] }, gap: number) {
     heavy = s.gaps.sort((a, b) => a - b)[SAMPLE] > TARGET;
     s.gaps.length = 0;
   }
-}
-
-/** 이어서 움직이는 프레임의 간격으로 기기의 속도를 재고 해상도 단계를 맞춤 */
-function adapt(s: { gaps: number[]; fast: number }, gap: number, kind: number) {
-  if (gap > 250) {
-    s.gaps.length = 0;
-    return;
-  }
-  s.gaps.push(gap);
-  if (s.gaps.length < SAMPLE) return;
-  const typical = s.gaps.sort((a, b) => a - b)[SAMPLE >> 1];
-  s.gaps.length = 0;
-  const step = found[kind];
-  if (typical > TARGET * 1.2 && step < STEPS.length - 1) {
-    // 픽셀 수에 비례한다고 보고 목표 간격에 맞는 단계로
-    const want = STEPS[step] * Math.sqrt(TARGET / typical);
-    const next = STEPS.findIndex((v) => v <= want + 0.03);
-    found[kind] = Math.max(step + 1, next < 0 ? STEPS.length - 1 : next);
-    s.fast = 0;
-  } else if (typical < 18 && step > 0) {
-    // 한참 여유가 있었으면 한 단계만 되돌려 봄
-    if (++s.fast > 12) {
-      found[kind] = step - 1;
-      s.fast = -60;
-    }
-  } else s.fast = Math.min(s.fast, 0);
 }

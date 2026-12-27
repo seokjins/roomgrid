@@ -1,10 +1,11 @@
 import type { FinishPreset, FloorPattern, WallPattern } from '../data/interiorCatalog';
-import { CPU_CANVAS, anisoNoise, fbm, forgetRelief, grayCanvas, normalCanvas, type Field } from './relief';
+import { CPU_CANVAS, anisoNoise, fbm, forgetRelief, grayCanvas, newCanvas, normalCanvas, type Field } from './relief';
 import {
   SIZE,
   drawWeave,
   fieldOf,
   forgetTexture,
+  keepSpec,
   makeSpec,
   paintTone,
   rng,
@@ -688,8 +689,7 @@ const LIME_M = 2.4;
 /** 붓 한 획의 그림 (밝은 획·어두운 획): 붓털마다 시작·끝과 진하기가 다름. 한 획씩 그리지 않고 도장처럼 찍어 빠르게 */
 function brushStamps(rand: () => number): HTMLCanvasElement[] {
   return Array.from({ length: 10 }, (_, n) => {
-    const c = document.createElement('canvas');
-    [c.width, c.height] = [128, 32];
+    const c = newCanvas(128, 32);
     const ctx = c.getContext('2d', CPU_CANVAS)!;
     const v = n % 2 ? 255 : 0;
     for (let y = 0; y < 32; ) {
@@ -1206,6 +1206,24 @@ function keepRecent(key: string) {
     forgetTexture(old);
     forgetRelief(`${old}-n`, `${old}-r`);
   }
+}
+
+/** 고화질 그림을 찾는 이름. 고화질이 따로 없는 마감이면 null */
+export const fineKey = (p: FinishPreset) => (FINE.has(p.pattern) ? `${p.id}@${FINE_SIZE}` : null);
+
+/** 이미 그려 둔 고화질 그림 */
+export function readyFine(p: FinishPreset): FinishSpec | undefined {
+  const key = fineKey(p);
+  const hit = key ? specs.get(key) : undefined;
+  if (key && hit) keepRecent(key);
+  return hit;
+}
+
+/** 백그라운드에서 그려 온 고화질 그림을 넣어 둠 */
+export function keepFine(s: FinishSpec) {
+  keepSpec(s);
+  specs.set(s.key, s);
+  keepRecent(s.key);
 }
 
 /** 마감재 텍스처. 한 번만 그려 두고 항상 같은 객체를 돌려줌. fine = 결이 보이는 마감을 두 배 해상도로 (고화질) */

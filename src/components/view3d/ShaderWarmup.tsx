@@ -1,8 +1,12 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { BufferGeometry, Mesh, MeshStandardMaterial, PlaneGeometry, type Object3D, type WebGLRenderer } from 'three';
+import { getFloor, getWall } from '../../data/interiorCatalog';
+import { loadFine, loadPlaster } from '../../lib/finishLoader';
+import type { InteriorSettings } from '../../types/layout';
 import { loadPostEffects } from './PostStage';
 import { lacquerMaps } from './materials';
+import { stillFor } from './look';
 import { compileForEffects, whenReady } from './warm';
 import { floorMaterial } from './RoomShell';
 import { sampleLouver } from './WallRelief';
@@ -46,6 +50,8 @@ export function ShaderWarmup<K extends string>({ variant, onReady }: { variant: 
 
 /** 첫 화면이 뜬 뒤 이만큼 쉬었다가 나머지를 준비 (ms) */
 const IDLE_DELAY = 1500;
+/** 화면이 이만큼 멈춰 있어야 마감재 그림을 미리 그림 (ms) */
+const QUIET = 1500;
 
 /**
  * 첫 화면이 뜬 뒤 여유 있을 때, 나중에 처음 쓸 셰이더를 뒤에서 준비해 둔다.
@@ -53,12 +59,33 @@ const IDLE_DELAY = 1500;
  *  - 템바보드 루버: 벽 마감을 바꾸는 순간 끊기지 않게
  *  - 바닥 재질 두 가지(코팅막 있는 포세린·대리석, 없는 나머지): 바닥재를 바꾸는 순간 끊기지 않게.
  *    쓰지 않는 쪽의 셰이더가 버려지지 않도록 견본을 계속 갖고 있음
+ *  - 실내뷰에서만 쓰는 천장 벽지와 고화질 벽·바닥 그림: 백그라운드 스레드에서 그려 둠
  *  - 고화질이면 후처리 묶음과 후처리용 셰이더: 실내뷰에 처음 들어갈 때 바로 켜지게
  */
-export function IdleWarmup({ effects }: { effects: boolean }) {
+export function IdleWarmup({ effects, interior }: { effects: boolean; interior: InteriorSettings }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+
+  const { floorId, wallId } = interior;
+  const accentId = interior.accentWall?.wallId;
+  useEffect(() => {
+    const jobs: (() => Promise<void>)[] = [loadPlaster];
+    if (effects) for (const p of [getFloor(floorId), getWall(wallId), accentId && getWall(accentId)]) if (p) jobs.push(() => loadFine(p));
+    // 다른 스레드에서 그려도 코어가 적은 노트북에서는 화면이 함께 느려지므로, 손을 뗀 동안에만 하나씩
+    let timer = window.setTimeout(function next() {
+      const ready = stillFor() > QUIET && !document.hidden;
+      if (ready) {
+        void jobs.shift()?.().then(() => {
+          if (jobs.length && timer) timer = window.setTimeout(next, 100);
+        });
+      } else timer = window.setTimeout(next, 300);
+    }, IDLE_DELAY);
+    return () => {
+      window.clearTimeout(timer);
+      timer = 0;
+    };
+  }, [effects, floorId, wallId, accentId]);
 
   useEffect(() => {
     let louver: ReturnType<typeof sampleLouver> | null = null;

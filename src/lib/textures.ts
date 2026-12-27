@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type Source, type Texture } from 'three';
-import { CPU_CANVAS, anisoNoise, fbm, fieldFromContext, grayCanvas, normalCanvas, type Field } from './relief';
+import { CPU_CANVAS, anisoNoise, fbm, fieldFromContext, grayCanvas, newCanvas, normalCanvas, type Field } from './relief';
 
 /**
  * 외부 이미지 없이 캔버스에 직접 그리는 절차적 텍스처: 공용 도구와 가구·소품용 텍스처 (벽·바닥 마감재는 finishes.ts).
@@ -35,9 +35,7 @@ const specCache = new Map<string, TextureSpec>();
 function cached(key: string, w: number, h: number, draw: Draw) {
   const hit = canvasCache.get(key);
   if (hit) return hit;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = newCanvas(w, h);
   const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (ctx) draw(ctx, w, h);
   canvasCache.set(key, canvas);
@@ -65,6 +63,14 @@ export function makeSpec(key: string, size: [number, number], tile: [number, num
   });
 }
 
+/** 백그라운드에서 그려 온 세트를 넣어 둠. 다음에 찾을 때 다시 그리지 않음 */
+export function keepSpec(s: TextureSpec) {
+  canvasCache.set(s.key, s.canvas);
+  specCache.set(s.key, s);
+}
+
+export const hasSpec = (key: string) => specCache.has(key);
+
 /** 다시 쓰지 않을 그림을 버림 (화면에 쓰는 중이면 그 텍스처가 갖고 있는 것은 그대로) */
 export function forgetTexture(key: string) {
   canvasCache.delete(key);
@@ -73,9 +79,7 @@ export function forgetTexture(key: string) {
 
 /** 임시 캔버스에 그린 뒤 밝기(0~1)만 읽어 높이·거칠기 값으로 사용 */
 export function fieldOf(w: number, h: number, draw: Draw): Field {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = newCanvas(w, h);
   const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (!ctx) return new Float32Array(w * h).fill(0.5);
   draw(ctx, w, h);

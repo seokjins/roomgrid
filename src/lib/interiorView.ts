@@ -289,8 +289,20 @@ function best(s: Scenery, spots: (Spot & { away?: number })[], aim: (at: Spot) =
   return top;
 }
 
-/** 원탭 구도 4개: 방 크기와 문·창문의 실제 위치, 시야를 가리는 가구에 맞춰 매번 다시 계산 */
+const found = new Map<InsidePreset, { of: unknown[]; pose: InsidePose }>();
+
+/** 구도 찾기. 같은 배치에서 여러 번 물어도(화면 전환·사진) 한 번만 계산 */
 export function insidePreset(preset: InsidePreset, room: Room, openings: Opening[], furniture: Furniture[], aspect = 1.5, fov = 52): InsidePose {
+  const of = [room, openings, furniture, aspect, fov];
+  const last = found.get(preset);
+  if (last && last.of.every((v, k) => v === of[k])) return { ...last.pose };
+  const pose = findPreset(preset, room, openings, furniture, aspect, fov);
+  found.set(preset, { of, pose });
+  return { ...pose };
+}
+
+/** 원탭 구도 4개: 방 크기와 문·창문의 실제 위치, 시야를 가리는 가구에 맞춰 매번 다시 계산 */
+function findPreset(preset: InsidePreset, room: Room, openings: Opening[], furniture: Furniture[], aspect: number, fov: number): InsidePose {
   const s = sceneryOf(room, openings, furniture, aspect, fov);
   const { x0, x1, z0, z1 } = s.area;
   const win = mainWindow(openings);

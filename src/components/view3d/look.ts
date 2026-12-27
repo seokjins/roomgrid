@@ -90,10 +90,10 @@ export const finishFrame = (gl: WebGLRenderer, picture: WebGLRenderTarget) => at
 
 let movedAt = -Infinity;
 
-/** 실내뷰 화면이 움직였음을 기록 (InsideLoop) */
+/** 3D 화면이 움직였음을 기록 (InsideLoop · OverviewLoop) */
 export function markMoved(now: number) {
   movedAt = now;
 }
 
-/** 실내뷰 화면이 멈춘 뒤 지난 시간 (ms) */
+/** 3D 화면이 멈춘 뒤 지난 시간 (ms) */
 export const stillFor = () => performance.now() - movedAt;
