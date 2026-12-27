@@ -105,20 +105,29 @@ vec3 skyColor(vec3 dir, vec2 outward) {
   sky += vec3(0.75, 0.82, 1.0) * twinkle * smoothstep(5.0, 12.0, el) * smoothstep(0.55, 1.0, uNight) * 0.9;
 
   // 낮은 산 능선 두 겹. 멀수록 지평선 색에 묻히고, 아래로 갈수록 안개에 잠김
-  float haze = smoothstep(-14.0, 2.0, el);
-  float ridgeFar = 1.6 + 3.4 * noise(vec2(az * 0.05, 3.0)) + 0.5 * noise(vec2(az * 0.21, 8.0));
-  float ridgeNear = -0.6 + 2.4 * noise(vec2(az * 0.075, 21.0)) + 0.4 * noise(vec2(az * 0.33, 5.0));
-  vec3 col = mix(sky, mix(uLow, uCity, 0.24), smoothstep(0.22, -0.22, el - ridgeFar));
-  col = mix(col, mix(uLow, uCity, 0.3 + 0.14 * haze), smoothstep(0.22, -0.22, el - ridgeNear));
-  vec3 warm = mix(vec3(1.0, 0.66, 0.33), vec3(0.72, 0.84, 1.0), step(0.8, hash(floor(vec2(az * 1.7, el * 2.0)))));
-  // 동네는 창살 없는 옅은 윤곽으로만. 창에 불이 켜지는 저녁부터 또렷해짐
-  float dusk = smoothstep(0.1, 0.8, uNight);
-  vec3 mid = city(az + 1.1, el, 9.0, -6.0, 3.2, vec2(0.46, 0.56), 7.0);
-  col = mix(col, mix(uLow, uCity, mix(0.4, 0.74, dusk)), mid.x * mix(0.6, 1.0, dusk));
-  col += warm * mid.x * mid.y * uNight * 1.3;
-  vec3 low = city(az + 3.4, el, 17.0, -15.0, 5.0, vec2(0.95, 1.1), 13.0);
-  col = mix(col, mix(uLow, uCity, mix(0.48, 0.92, dusk)), low.x * mix(0.6, 1.0, dusk));
-  col += warm * low.x * low.y * uNight * 1.5;
+  float haze = smoothstep(-11.0, -1.0, el);
+  float ridgeFar = -0.8 + 4.4 * noise(vec2(az * 0.05, 3.0)) + 0.5 * noise(vec2(az * 0.21, 8.0));
+  float ridgeNear = -4.4 + 4.2 * noise(vec2(az * 0.075, 21.0)) + 0.4 * noise(vec2(az * 0.33, 5.0));
+  vec3 col = mix(sky, mix(mix(uLow, uMid, 0.7), uCity, 0.4), 0.85 * smoothstep(0.22, -0.22, el - ridgeFar));
+  col = mix(col, mix(mix(uLow, uCity, 0.5), mix(uMid, uCity, 0.9) * 0.9, haze), smoothstep(0.22, -0.22, el - ridgeNear));
+
+  // 저녁이 되면 능선 대신 창에 불이 켜진 동네가 드러남
+  float dusk = smoothstep(0.1, 0.6, uNight);
+  if (dusk > 0.0) {
+    vec3 town = sky;
+    vec3 warm = mix(vec3(1.0, 0.66, 0.33), vec3(0.72, 0.84, 1.0), step(0.8, hash(floor(vec2(az * 1.7, el * 2.0)))));
+    vec3 far = city(az, el, 4.6, -0.2, 3.2, vec2(0.24, 0.3), 1.0);
+    town = mix(town, mix(uLow, uCity, 0.42), far.x);
+    town += warm * far.x * far.y * uNight * 0.7;
+    vec3 mid = city(az + 1.1, el, 9.0, -5.0, 4.4, vec2(0.46, 0.56), 7.0);
+    vec3 wall = mix(uLow, uCity, 0.74);
+    town = mix(town, wall * (1.0 - 0.13 * mid.z), mid.x);
+    town += warm * mid.x * mid.y * uNight * 1.3;
+    vec3 low = city(az + 3.4, el, 17.0, -15.0, 6.5, vec2(0.95, 1.1), 13.0);
+    town = mix(town, mix(uLow, uCity, 0.92) * (0.98 - 0.16 * low.z), low.x);
+    town += warm * low.x * low.y * uNight * 1.5;
+    col = mix(col, town, dusk);
+  }
   return col * uGain;
 }`;
 
