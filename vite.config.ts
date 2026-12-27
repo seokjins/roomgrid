@@ -144,7 +144,7 @@ ${body}
 `;
 }
 
-/** /privacy, /terms: 앱과 상관없이 바로 열리는 문서. 배포에서는 vercel.json 의 rewrites 가 주소를 파일로 연결함 */
+/** /privacy, /terms: 앱과 상관없이 바로 열리는 문서. 배포에서는 Vercel 은 vercel.json 의 rewrites 가, Cloudflare Pages 는 기본 동작이 주소를 파일로 연결함 */
 const policyPages: Plugin = {
   name: 'policy-pages',
   configureServer(server) {
@@ -206,7 +206,7 @@ export default defineConfig({
         // 공유 썸네일(og-image.png)은 앱 실행에 필요 없어 제외
         globPatterns: ['**/*.{js,css,html}'],
         // 실사 렌더는 쓰는 사람만 받게 하고, 한 번 받으면 오프라인에서도 쓸 수 있게 아래 runtimeCaching 에서 저장
-        globIgnores: RENDER_FILES,
+        globIgnores: [...RENDER_FILES, 'assets/404.html'],
         // 화면(HTML)은 열 때마다 서버에서 받아 배포한 새 버전이 바로 보이게 함.
         // 미리 저장한 HTML 을 먼저 주면, 배포 뒤 처음 열 때 예전 앱이 예전 규칙(상품 연결 등)대로 움직임.
         // 오프라인이거나 4초 안에 답이 없을 때만 저장해 둔 화면으로 대신함

@@ -1,0 +1,3 @@
+# Cloudflare Pages 응답 헤더. vercel.json 의 headers 와 같은 규칙 (Vercel 을 쓰는 동안은 두 파일을 함께 고칠 것)
+/assets/*
+  Cache-Control: public, max-age=604800, immutable
