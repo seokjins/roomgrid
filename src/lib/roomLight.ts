@@ -130,8 +130,12 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   const patch = sunPatch(sun, room, openings);
   const day = clamp(sun.windowIntensity / 5, 0, 1);
   const lit = level * mix(0.7, 1, night);
-  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.5), sun.sunColor, 0.2 * day);
-  const wallGlow = mixColor(wall, sun.sunColor, 0.3);
+  // 오후에는 햇살이 닿은 자리만 따뜻하게: 되튄 빛에서 햇빛 색을 덜어 흰 벽·천장이 누렇게 뜨지 않게 하고, 노을이 되면 다시 물들임
+  const hour = 6 + ((sun.azimuth - 90) / 180) * 13;
+  const calm = smooth(15, 16, hour) * (1 - smooth(16.8, 18, hour));
+  const tint = 1 - 0.7 * calm;
+  const floorGlow = mixColor(mixColor(floor, '#ffffff', 0.5 + 0.25 * calm), sun.sunColor, 0.2 * day * tint);
+  const wallGlow = mixColor(wall, sun.sunColor, 0.3 * tint);
   const lampGlow = mixColor(mixColor(floor, '#ffffff', 0.45), light, 0.6);
   // 직사광이 없을 때: 창 앞 바닥에 고인 하늘빛
   const near = win ? offWall(win.wall, win.offset + win.width / 2, 1, room) : { x: 0, z: 0 };
@@ -151,7 +155,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
     environment: ROOM_PROBE,
     spot,
     bounce: {
-      color: mixColor(mixColor(sun.sky, mixColor(mixColor(floorGlow, wallGlow, patch.up), sun.sunColor, 0.5), patch.amount), lampGlow, lit),
+      color: mixColor(mixColor(sun.sky, mixColor(mixColor(floorGlow, wallGlow, patch.up), sun.sunColor, 0.5 * tint), patch.amount), lampGlow, lit),
       intensity: mix(mix(0.7 * day, (2.2 * sun.sunIntensity) / 4.4, patch.amount), 1.2 * scale, lit),
       decay: 2,
       // 햇살이 닿은 바로 그 자리에서 퍼져, 책상 밑과 흰 벽이 햇살을 따라 따뜻하게 물듦

@@ -25,6 +25,7 @@ import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
 import { OVERVIEW_FOV } from './insideCamera';
 import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
+import { GroundPad } from './GroundPad';
 import { InsideLoop } from './InsideLoop';
 import { InteriorControls, type InsideMemory } from './InteriorControls';
 import { drawNearFirst } from './drawOrder';
@@ -79,8 +80,8 @@ function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room
       width={M(room.width)}
       depth={M(room.depth)}
       resolution={high ? 1024 : 512}
-      around={{ reach: 1.3, blur: 0.26, opacity: ao ? 0.7 : 0.9 }}
-      contact={{ reach: 0.2, blur: 0.09, opacity: ao ? 0.8 : 0.95 }}
+      around={{ reach: 1.1, blur: 0.3, opacity: ao ? 0.62 : 0.8 }}
+      contact={{ reach: 0.12, blur: 0.05, opacity: ao ? 0.82 : 0.95 }}
     />
   );
 }
@@ -97,7 +98,7 @@ function SkyBackdrop() {
     <div
       // 다크모드는 시간대와 상관없이 차분한 스튜디오 배경 (방 안의 빛과 가구 색은 그대로)
       className="absolute inset-0 transition-[background] duration-300 dark:!bg-[radial-gradient(120%_90%_at_50%_15%,#232c3d_0%,#141923_100%)]"
-      style={{ background: `radial-gradient(120% 90% at 50% 15%, ${sun.backgroundBottom} 0%, ${sun.backgroundTop} 100%)` }}
+      style={{ background: `radial-gradient(130% 110% at 50% 30%, ${sun.backgroundBottom} 0%, ${sun.backgroundTop} 100%)` }}
     />
   );
 }
@@ -321,6 +322,7 @@ export function Scene3D() {
               <SunBeams room={room} openings={openings} />
               <CaptureBridge room={room} openings={openings} furniture={furniture} />
             </group>
+            <GroundPad room={room} />
             <ShadowGate />
             <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
             {!inside && <OverviewLoop />}
@@ -332,7 +334,7 @@ export function Scene3D() {
             ) : showroom ? (
               <ShowroomOrbit key={showroom} room={room} />
             ) : (
-              <OverviewControls mode={view.mode} nonce={view.nonce} room={room} fit={phone} memory={overview} />
+              <OverviewControls mode={view.mode} nonce={view.nonce} room={room} phone={phone} memory={overview} />
             )}
             <ItemDrag items={items} room={room} enabled={!showroom && !sheetBusy && !studio && !saving && !hidden} />
             {showroom && <PinProjector board={pins} />}

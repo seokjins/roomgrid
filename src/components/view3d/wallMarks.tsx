@@ -84,8 +84,9 @@ export function WallGuide({ kind, hole }: { kind: Opening['kind'] | 'frame'; hol
   const h = b1 - b0;
   const cx = (a0 + a1) / 2;
   const cy = (b0 + b1) / 2;
-  const bar = 0.018;
-  const depth = 0.03;
+  // 뒤에 있는 가구를 가리지 않게 가는 선으로만. 고른 문·창은 SelectedOutline 이 또렷하게 표시함
+  const bar = 0.009;
+  const depth = 0.012;
   // 문·창은 벽 두께 가운데, 액자는 방 안쪽 벽면 위
   const z = kind === 'frame' ? 0.015 : -WALL_T / 2;
   const bars: { pos: V3; size: V3 }[] = [
@@ -98,18 +99,18 @@ export function WallGuide({ kind, hole }: { kind: Opening['kind'] | 'frame'; hol
     <>
       <mesh position={[cx, cy, z]} renderOrder={2}>
         <planeGeometry args={[w, h]} />
-        <meshBasicMaterial color={color} transparent opacity={0.14} depthWrite={false} side={DoubleSide} toneMapped={false} />
+        <meshBasicMaterial color={color} transparent opacity={0.03} depthWrite={false} side={DoubleSide} toneMapped={false} />
       </mesh>
       {bars.map((b, i) => (
         <mesh key={i} position={b.pos} renderOrder={2}>
           <boxGeometry args={b.size} />
-          <meshBasicMaterial color={color} transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial color={color} transparent opacity={0.4} depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
       {kind === 'door' && (
         <mesh position={[cx, 0.012, z]} renderOrder={2}>
           <boxGeometry args={[w + 0.1, 0.024, WALL_T + 0.04]} />
-          <meshBasicMaterial color={color} transparent opacity={0.75} depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial color={color} transparent opacity={0.45} depthWrite={false} toneMapped={false} />
         </mesh>
       )}
     </>

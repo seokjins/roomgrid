@@ -37,10 +37,12 @@ interface Props {
   /** 같은 시점 버튼을 다시 눌러도 움직이도록 올리는 값 */
   nonce: number;
   room: Room;
-  /** 휴대폰: 방 전체가 화면 폭에 꽉 차도록 화면 비율에 맞춰 카메라 거리를 정함 */
-  fit: boolean;
+  phone: boolean;
   memory: MutableRefObject<OverviewMemory | null>;
 }
+
+/** 위아래 버튼 줄이 덮는 높이 (px). 방은 그 사이에 들어옴 */
+const BARS = 52;
 
 const aspectOf = (size: { width: number; height: number }) => size.width / Math.max(1, size.height);
 
@@ -130,21 +132,23 @@ export function ShowroomOrbit({ room }: { room: Room }) {
 
 /**
  * 전체뷰 시점: 방을 모형처럼 돌려 봄. 시점 버튼을 누르거나 방 크기가 바뀌면 카메라와 타깃을 옮김.
- * 휴대폰에서는 화면 높이가 바뀔 때(주소창·선택 편집 바)도 맞추되, 손으로 돌려 놓은 시점은 건드리지 않음.
+ * 화면 크기가 바뀔 때(창 크기·주소창·선택 편집 바)도 맞추되, 손으로 돌려 놓은 시점은 건드리지 않음.
  */
-export function OverviewControls({ mode, nonce, room, fit, memory }: Props) {
+export function OverviewControls({ mode, nonce, room, phone, memory }: Props) {
   const { width, depth, wallHeight } = room;
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
   const get = useThree((s) => s.get);
-  const aspect = useThree((s) => (fit ? aspectOf(s.size) : 0));
-  const key = [mode, nonce, width, depth, fit && wallHeight].join();
-  /** 화면에 꽉 찬 시점 (휴대폰만) */
+  const across = useThree((s) => s.size.width);
+  const tall = useThree((s) => s.size.height);
+  const key = [mode, nonce, width, depth, wallHeight].join();
+  /** 버튼에 가리지 않는 자리에 방 전체가 들어오는 시점 */
   const filled = useMemo(() => {
-    if (!aspect) return null;
+    if (across < 2 || tall < 2) return null;
+    const clear = Math.max(tall - BARS * 2, tall * 0.6);
     const { position: p, target: t } = OVERVIEWS[mode];
-    return filledPose({ width, depth, wallHeight }, [p[0] - t[0], p[1] - t[1], p[2] - t[2]], aspect);
-  }, [mode, width, depth, wallHeight, aspect]);
+    return filledPose({ width, depth, wallHeight }, [p[0] - t[0], p[1] - t[1], p[2] - t[2]], across / clear, clear / tall, phone ? 0.96 : 0.92);
+  }, [mode, width, depth, wallHeight, across, tall, phone]);
   const touched = useRef(false);
   const latest = useRef({ key, controls });
   latest.current = { key, controls };

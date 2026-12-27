@@ -14,6 +14,7 @@ const KEYS = [
   { h: 9.5, top: '#4796e6', mid: '#8cc0f0', low: '#d6e9f8', cloud: '#ffffff', cover: 1, city: '#90a4b8', gain: 1.3, night: 0 },
   { h: 12.5, top: '#3389e4', mid: '#7ab8f2', low: '#cfe6f9', cloud: '#ffffff', cover: 1, city: '#90a5ba', gain: 1.38, night: 0 },
   { h: 15.5, top: '#3f8ae0', mid: '#8cc0ee', low: '#f0e0c6', cloud: '#fff9f0', cover: 0.95, city: '#989ca6', gain: 1.34, night: 0 },
+  { h: 16.5, top: '#5a8dd6', mid: '#b4cbe4', low: '#f6e0c0', cloud: '#fff3e2', cover: 0.85, city: '#9a9ba6', gain: 1.3, night: 0 },
   { h: 17.3, top: '#6480c8', mid: '#f2a67c', low: '#ff9f48', cloud: '#ffd0a4', cover: 0.8, city: '#84636e', gain: 1.25, night: 0.12 },
   { h: 18.6, top: '#434a85', mid: '#c26a79', low: '#ff8048', cloud: '#e2866f', cover: 0.7, city: '#443452', gain: 0.85, night: 0.6 },
   { h: 19, top: '#1b2350', mid: '#3f427c', low: '#8c5a7c', cloud: '#4d4676', cover: 0.45, city: '#1c2042', gain: 0.6, night: 0.9 },
@@ -103,18 +104,20 @@ vec3 skyColor(vec3 dir, vec2 outward) {
   float twinkle = step(0.986, hash(floor(star))) * smoothstep(0.32, 0.05, length(fract(star) - 0.5));
   sky += vec3(0.75, 0.82, 1.0) * twinkle * smoothstep(5.0, 12.0, el) * smoothstep(0.55, 1.0, uNight) * 0.9;
 
-  // 먼 건물 → 가까운 건물. 멀수록 지평선 색에 묻힘
-  vec3 col = sky;
+  // 낮은 산 능선 두 겹. 멀수록 지평선 색에 묻히고, 아래로 갈수록 안개에 잠김
+  float haze = smoothstep(-14.0, 2.0, el);
+  float ridgeFar = 1.6 + 3.4 * noise(vec2(az * 0.05, 3.0)) + 0.5 * noise(vec2(az * 0.21, 8.0));
+  float ridgeNear = -0.6 + 2.4 * noise(vec2(az * 0.075, 21.0)) + 0.4 * noise(vec2(az * 0.33, 5.0));
+  vec3 col = mix(sky, mix(uLow, uCity, 0.24), smoothstep(0.22, -0.22, el - ridgeFar));
+  col = mix(col, mix(uLow, uCity, 0.3 + 0.14 * haze), smoothstep(0.22, -0.22, el - ridgeNear));
   vec3 warm = mix(vec3(1.0, 0.66, 0.33), vec3(0.72, 0.84, 1.0), step(0.8, hash(floor(vec2(az * 1.7, el * 2.0)))));
-  vec3 far = city(az, el, 4.6, -0.2, 3.2, vec2(0.24, 0.3), 1.0);
-  col = mix(col, mix(uLow, uCity, 0.42), far.x);
-  col += warm * far.x * far.y * uNight * 0.7;
-  vec3 mid = city(az + 1.1, el, 9.0, -5.0, 4.4, vec2(0.46, 0.56), 7.0);
-  vec3 wall = mix(uLow, uCity, 0.74);
-  col = mix(col, wall * (1.0 - 0.13 * mid.z), mid.x);
+  // 동네는 창살 없는 옅은 윤곽으로만. 창에 불이 켜지는 저녁부터 또렷해짐
+  float dusk = smoothstep(0.1, 0.8, uNight);
+  vec3 mid = city(az + 1.1, el, 9.0, -6.0, 3.2, vec2(0.46, 0.56), 7.0);
+  col = mix(col, mix(uLow, uCity, mix(0.4, 0.74, dusk)), mid.x * mix(0.6, 1.0, dusk));
   col += warm * mid.x * mid.y * uNight * 1.3;
-  vec3 low = city(az + 3.4, el, 17.0, -15.0, 6.5, vec2(0.95, 1.1), 13.0);
-  col = mix(col, mix(uLow, uCity, 0.92) * (0.98 - 0.16 * low.z), low.x);
+  vec3 low = city(az + 3.4, el, 17.0, -15.0, 5.0, vec2(0.95, 1.1), 13.0);
+  col = mix(col, mix(uLow, uCity, mix(0.48, 0.92, dusk)), low.x * mix(0.6, 1.0, dusk));
   col += warm * low.x * low.y * uNight * 1.5;
   return col * uGain;
 }`;

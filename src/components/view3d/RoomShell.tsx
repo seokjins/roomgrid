@@ -44,6 +44,8 @@ import { ChiffonCurtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, 
 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 const T = WALL_T;
+/** 벽을 자른 단면과 바깥면의 색 */
+const SHELL_COLOR = '#f3f2f0';
 const TRIM = '#f6f4ef';
 
 /** 벽·바닥 한 면의 마감: 텍스처 정보 + 재질 + 화면에 보이는 색 */
@@ -719,7 +721,8 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
   // 벽 두께 덩어리: 끝 조각은 모서리를 덮도록 두께만큼 연장
   const ext = T * 100;
   const solid = panels.map((p) => ({ ...p, u0: p.u0 <= 0.01 ? p.u0 - ext : p.u0, u1: p.u1 >= t.length - 0.01 ? p.u1 + ext : p.u1 }));
-  const wallBody = useTintMat(mixColor(finish.color, TRIM, 0.6), 0.95);
+  // 잘린 벽의 윗면·바깥면: 벽지 색과 상관없이 모형처럼 깨끗한 한 가지 색
+  const wallBody = useTintMat(SHELL_COLOR, 0.95);
   const skirting = useTintMat(skirtingColor(finish.color), 0.5);
   const selected = items.find((i) => i.op.id === selectedId);
 
@@ -870,7 +873,7 @@ function DoorSwingFloor({ door, room, blocked }: { door: DoorOpening; room: Room
     <DecorLayer>
       <mesh position={[x, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
         <circleGeometry args={[M(swing.radius), 40, start, Math.abs(diff)]} />
-        <meshBasicMaterial color={blocked ? '#ef4444' : '#f59e0b'} transparent opacity={blocked ? 0.32 : 0.16} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial color={blocked ? '#ef4444' : '#f59e0b'} transparent opacity={blocked ? 0.32 : 0.24} depthWrite={false} toneMapped={false} />
       </mesh>
     </DecorLayer>
   );
@@ -937,10 +940,10 @@ export function RoomShell({ room, openings, blockedDoors, interior, selectedId, 
         </mesh>
       </DecorLayer>
 
-      {/* 문이 열리는 범위 표시는 도면처럼 보는 전체뷰에서만 */}
+      {/* 문이 열리는 범위 표시는 전체뷰에서, 고른 문이거나 가구가 막고 있을 때만 */}
       <group visible={!inside}>
         {openings
-          .filter((o): o is DoorOpening => o.kind === 'door')
+          .filter((o): o is DoorOpening => o.kind === 'door' && (o.id === selectedId || blockedDoors.has(o.id)))
           .map((d) => (
             <DoorSwingFloor key={d.id} door={d} room={room} blocked={blockedDoors.has(d.id)} />
           ))}
