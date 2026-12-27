@@ -12,10 +12,10 @@ import { compileForEffects, whenReady } from './warm';
 /** 이 시간이 지나도 셰이더가 준비되지 않으면 기다리지 않고 켬 (ms) */
 const MAX_WAIT = 20_000;
 /**
- * 셰이더가 준비된 뒤 켤 때까지: 그래픽 드라이버가 마무리할 시간을 주고(rest), 처음 켜는 순간의 짧은 멈춤이
+ * 셰이더가 준비된 뒤 켤 때까지: 그래픽 드라이버가 마무리할 시간을 주고(rest. 후처리를 warm 전부터 미리 만들어 뒀으면 brief), 처음 켜는 순간의 짧은 멈춤이
  * 느껴지지 않게 화면이 잠깐 멈춰 있을 때(still) 켬. 계속 움직이고 있으면 limit 까지만 기다림 (ms)
  */
-const START = { rest: 1200, still: 350, limit: 6000 };
+const START = { rest: 1200, brief: 300, warm: 3000, still: 350, limit: 6000 };
 
 /** 가장자리 다듬기(MSAA) 표본 수. 창틀·책상 다리·모니터 테두리의 계단을 없앰. 모바일 GPU 는 실수 버퍼의 MSAA 가 불안정해 마지막 패스에서 대신함 (SmoothEffect) */
 const SAMPLES = isMobileGPU() ? 0 : 4;
@@ -127,12 +127,17 @@ function keepInside(ao: object | null) {
   material.needsUpdate = true;
 }
 
-/** 끌 때 후처리용 버퍼·재질의 그래픽 메모리를 바로 돌려줌 (다시 켜면 three 가 새로 만듦) */
-function release(composer: Composer, ao: object | null) {
+/** 쉴 때 후처리용 버퍼의 그래픽 메모리를 바로 돌려줌 (다시 켜면 three 가 새로 만듦) */
+function releaseBuffers(composer: Composer, ao: object | null) {
   composer.inputBuffer.dispose();
   composer.outputBuffer.dispose();
+  if (ao) for (const v of Object.values(ao)) if (v instanceof WebGLRenderTarget || v instanceof Texture) v.dispose();
+}
+
+/** 없앨 때는 재질까지 */
+function release(composer: Composer, ao: object | null) {
+  releaseBuffers(composer, ao);
   if (!ao) return;
-  for (const v of Object.values(ao)) if (v instanceof WebGLRenderTarget || v instanceof Texture) v.dispose();
   const materials = new Set<Material>();
   findMaterials(ao, materials);
   materials.forEach((m) => m.dispose());
@@ -146,13 +151,15 @@ function release(composer: Composer, ao: object | null) {
  * 접촉 음영은 그것이 쓰는 버퍼를 지원하는 PC 에서만 켠다 (gpuCaps). 없으면 나머지 효과만 입힌다.
  * 여기서는 준비만 하고, 화면은 InsideLoop·CaptureBridge 가 drawFrame 으로 그린다. 준비되기 전에는 기본 렌더러로 보인다.
  */
-export default function PostEffects({ onFail }: { onFail: (error: unknown) => void }) {
+export default function PostEffects({ active, onFail }: { active: boolean; onFail: (error: unknown) => void }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const composer = useRef<Composer>(null);
   const ao = useRef<ShadePass>(null);
   const shaded = gpuCaps(gl).shade;
+  /** 준비해 둔 후처리를 켜고, 끄는 함수를 돌려줌 */
+  const turnOn = useRef<() => () => void>();
 
   useEffect(() => {
     const c = composer.current;
@@ -245,36 +252,55 @@ export default function PostEffects({ onFail }: { onFail: (error: unknown) => vo
       useLookStore.setState({ fx: true, ao: shade !== null });
     };
     restore();
-    let timer = 0;
-    let cancel = () => {};
     try {
       keepInside(shade);
-      compileForEffects(gl, scene, camera);
       compilePasses(shade ? [shade, finish] : [finish], (s, onScreen) => (onScreen ? gl.compile(s, camera) : compileForEffects(gl, s, camera)));
+    } catch (e) {
+      onFail(e);
+    }
+    const made = performance.now();
+    turnOn.current = () => {
+      let timer = 0;
+      let cancel = () => {};
+      // 미리 준비해 둔 셰이더뿐이면 드라이버를 기다릴 것 없이 바로 켬
+      const fresh = (gl.info.programs ?? []).some((p) => !(p as unknown as { isReady: () => boolean }).isReady());
+      const known = gl.info.programs?.length;
+      try {
+        compileForEffects(gl, scene, camera);
+      } catch (e) {
+        onFail(e);
+      }
+      const rest = performance.now() - made < START.warm ? START.rest : fresh || gl.info.programs?.length !== known ? START.brief : 0;
       cancel = whenReady(gl, MAX_WAIT, () => {
         const ready = performance.now();
         timer = window.setTimeout(function wait() {
           const waited = performance.now() - ready;
           // 사진·4컷 시트를 찍으려고 기다리는 중이면 바로 켬
-          const now = useLookStore.getState().shot !== null || (waited > START.rest && stillFor() > START.still) || waited > START.limit;
+          const now = useLookStore.getState().shot !== null || (waited >= rest && stillFor() > START.still) || waited > START.limit;
           if (now) start();
           else timer = window.setTimeout(wait, 60);
         }, 0);
       });
-    } catch (e) {
-      onFail(e);
-    }
+      return () => {
+        cancel();
+        window.clearTimeout(timer);
+        setPipeline(null);
+        useLookStore.setState({ fx: false, ao: false });
+        restore();
+        releaseBuffers(c, shade);
+        shadeMap?.dispose();
+      };
+    };
     return () => {
-      cancel();
-      window.clearTimeout(timer);
-      setPipeline(null);
-      useLookStore.setState({ fx: false, ao: false });
+      turnOn.current = undefined;
       restore();
       release(c, shade);
       shadeMap?.dispose();
       finish.fullscreenMaterial.dispose();
     };
   }, [gl, scene, camera, onFail, shaded]);
+
+  useEffect(() => (active ? turnOn.current?.() : undefined), [active, gl, scene, camera, onFail, shaded]);
 
   // 자식이 새로 만들어지면 패스를 다시 쌓으므로 한 번만 만듦
   const effects = useMemo(
