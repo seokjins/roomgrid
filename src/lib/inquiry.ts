@@ -14,7 +14,7 @@ export const MAX_REPLY = 2000;
 /** 한 번에 받는 글 수 */
 export const PAGE = 30;
 
-/** 목록의 글. 볼 수 없는 비밀글은 서버가 제목을 가리고 content·admin_reply 를 비워서 보냄 */
+/** 목록의 문의. 예전 서버는 남의 문의도 제목을 가려 함께 보내므로 화면에서 is_mine 만 남김 */
 export interface InquiryRow {
   id: string;
   category: Category;
@@ -38,7 +38,7 @@ export interface InquiryPost extends InquiryRow {
 export type Problem = 'offline' | 'failed' | 'not_found' | 'password_required' | 'wrong_password' | 'locked' | 'private' | 'denied' | 'invalid_input' | 'too_many' | 'full';
 export type Result<T> = { ok: true; data: T } | { ok: false; error: Problem };
 
-/** 게시판은 표를 직접 읽지 못하고 서버 함수로만 다룸 */
+/** 문의는 표를 직접 읽지 못하고 서버 함수로만 다룸 */
 async function call<T>(name: string, args: Record<string, unknown>): Promise<Result<T>> {
   if (!isOnline()) return { ok: false, error: 'offline' };
   try {
@@ -70,11 +70,12 @@ export interface NewInquiry {
   name: string;
   title: string;
   content: string;
-  secret: boolean;
+  /** 게스트가 답변을 볼 때 쓸 비밀번호. 회원은 null */
   password: string | null;
 }
+/** 모든 문의는 비공개 (쓴 사람과 운영자만 봄) */
 export const createInquiry = (q: NewInquiry) =>
-  call<string>('create_inquiry', { p_category: q.category, p_author_name: q.name, p_title: q.title, p_content: q.content, p_is_secret: q.secret, p_post_password: q.password });
+  call<string>('create_inquiry', { p_category: q.category, p_author_name: q.name, p_title: q.title, p_content: q.content, p_is_secret: true, p_post_password: q.password });
 
 export const readInquiry = (id: string, password: string | null, passkey: string | null) =>
   callChecked<{ post: InquiryPost }>('get_inquiry_detail', { p_id: id, p_post_password: password, p_admin_passkey: passkey });
@@ -85,6 +86,30 @@ export const replyInquiry = (id: string, reply: string, passkey: string) =>
   callChecked<{ replied_at: string }>('admin_reply_inquiry', { p_id: id, p_reply: reply, p_admin_passkey: passkey });
 
 export const deleteInquiry = (id: string, passkey: string) => callChecked<unknown>('admin_delete_inquiry', { p_id: id, p_admin_passkey: passkey });
+
+/** 게스트가 이 기기에서 보낸 문의. 서버는 누구의 글인지 모르므로 여기 남긴 목록에서 골라 비밀번호로 엶 */
+export type SentInquiry = Pick<InquiryRow, 'id' | 'category' | 'author_name' | 'title' | 'created_at'>;
+const SENT_KEY = 'roomgrid:inquiries';
+const MAX_SENT = 30;
+
+export function sentInquiries(): SentInquiry[] {
+  try {
+    const rows: unknown = JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]');
+    if (!Array.isArray(rows)) return [];
+    return rows.filter((r: Partial<SentInquiry> | null) => r && [r.id, r.category, r.author_name, r.title, r.created_at].every((v) => typeof v === 'string')) as SentInquiry[];
+  } catch {
+    return [];
+  }
+}
+function saveSent(rows: SentInquiry[]) {
+  try {
+    localStorage.setItem(SENT_KEY, JSON.stringify(rows.slice(0, MAX_SENT)));
+  } catch {
+    // 저장이 막힌 브라우저에서는 목록에 남지 않음
+  }
+}
+export const rememberSent = (row: SentInquiry) => saveSent([row, ...sentInquiries()]);
+export const forgetSent = (id: string) => saveSent(sentInquiries().filter((r) => r.id !== id));
 
 /** 관리자 패스키는 이 탭에만 두고, 탭을 닫거나 로그아웃하면 사라짐 */
 const ADMIN_KEY = 'roomgrid:admin';

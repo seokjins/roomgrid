@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useBackLayer } from '../hooks/useBackLayer';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
-import { CATEGORIES, listInquiries, PAGE, storedPasskey, storePasskey, type Category, type InquiryRow, type Problem } from '../lib/inquiry';
+import { CATEGORIES, listInquiries, PAGE, sentInquiries, storedPasskey, storePasskey, type Category, type InquiryRow, type Problem } from '../lib/inquiry';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { AdminLogin } from './board/AdminLogin';
 import { Badges, Choice, day, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './board/parts';
@@ -17,7 +17,7 @@ interface Props {
   privacy: ReactNode;
 }
 
-/** 문의게시판. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
+/** 문의하기. 일반 이용자는 자기가 보낸 문의만, 관리자는 모든 문의를 봄. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
 export function ContactView({ isMember, notify, privacy }: Props) {
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [category, setCategory] = useState<Category | null>(null);
@@ -30,6 +30,8 @@ export function ContactView({ isMember, notify, privacy }: Props) {
   const online = useNetworkStatus();
   const root = useRef<HTMLDivElement>(null);
   const listTop = useRef(0);
+  /** 서버에서 받은 마지막 글의 시각. [더 보기]는 그다음부터 */
+  const cursor = useRef<string | null>(null);
   const turn = useRef(0);
 
   const leaveAdmin = useCallback(() => {
@@ -47,7 +49,9 @@ export function ContactView({ isMember, notify, privacy }: Props) {
       if (mine !== turn.current) return;
       setBusy(false);
       if (!r.ok) return setProblem(r.error);
-      setRows((old) => (before && old ? [...old, ...r.data] : r.data));
+      cursor.current = r.data[r.data.length - 1]?.created_at ?? null;
+      const visible = passkey ? r.data : r.data.filter((row) => row.is_mine);
+      setRows((old) => (before && old ? [...old, ...visible] : visible));
       setMore(r.data.length === PAGE);
       // 패스키를 바꾼 뒤의 옛 탭
       if (passkey && r.data[0] && !r.data[0].as_admin) {
@@ -79,7 +83,11 @@ export function ContactView({ isMember, notify, privacy }: Props) {
   const back = () => go({ name: 'list' });
   useBackLayer(screen.name !== 'list', back);
 
-  if (!isSupabaseConfigured) return <p className="py-8 text-center text-sm text-slate-600">지금은 문의게시판을 쓸 수 없어요.</p>;
+  // 게스트로 보낸 문의는 서버가 알려 주지 않으므로 이 기기에 남긴 목록을 이어 붙임
+  const sent = passkey || !rows ? [] : sentInquiries().filter((s) => (!category || s.category === category) && !rows.some((r) => r.id === s.id));
+  const shown: InquiryRow[] | null = rows && [...rows, ...sent.map((s) => ({ ...s, content: null, is_secret: true, is_mine: false, admin_reply: null, replied_at: null, as_admin: false }))];
+
+  if (!isSupabaseConfigured) return <p className="py-8 text-center text-sm text-slate-600">지금은 문의를 보낼 수 없어요.</p>;
 
   return (
     <div ref={root} className="flex min-h-[52dvh] flex-col pb-1 md:min-h-[420px]">
@@ -141,9 +149,9 @@ export function ContactView({ isMember, notify, privacy }: Props) {
       {screen.name === 'list' && (
         <>
           <div className="flex items-center justify-between gap-3">
-            <p className="break-keep text-sm leading-snug text-slate-600">궁금한 점이나 불편한 점을 남겨 주세요.</p>
+            <p className="break-keep text-sm leading-snug text-slate-600">궁금한 점이나 불편한 점을 보내 주세요. 보낸 문의는 나와 운영자만 볼 수 있어요.</p>
             <button type="button" onClick={() => go({ name: 'write' })} className={`${PRIMARY} shrink-0`}>
-              글쓰기
+              문의 쓰기
             </button>
           </div>
           <div role="group" aria-label="문의 유형" className="mt-3 flex flex-wrap gap-1.5">
@@ -161,7 +169,7 @@ export function ContactView({ isMember, notify, privacy }: Props) {
             {problem && (
               <div className="mb-3 flex flex-col items-center gap-3 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-700">
                 <p role="alert" className="break-keep">
-                  {problem === 'offline' ? '인터넷 연결 후 문의게시판을 볼 수 있습니다.' : '글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'}
+                  {problem === 'offline' ? '인터넷 연결 후 문의를 볼 수 있습니다.' : '글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'}
                 </p>
                 <button type="button" onClick={() => void load(null)} className={PLAIN}>
                   다시 시도
@@ -174,17 +182,16 @@ export function ContactView({ isMember, notify, privacy }: Props) {
                 글을 불러오는 중...
               </p>
             )}
-            {rows?.length === 0 && !busy && !problem && <p className="flex flex-1 items-center justify-center py-10 text-sm text-slate-600">아직 글이 없어요. 첫 글을 남겨 보세요.</p>}
+            {shown?.length === 0 && !more && !busy && !problem && <p className="flex flex-1 items-center justify-center py-10 text-sm text-slate-600">{passkey ? '받은 문의가 없어요.' : '아직 보낸 문의가 없어요.'}</p>}
             <ul className={`flex flex-col gap-2 transition-opacity ${busy && rows ? 'opacity-60' : ''}`}>
-              {rows?.map((r) => (
+              {shown?.map((r) => (
                 <li key={r.id}>
                   <button type="button" onClick={() => go({ name: 'post', row: r })} className="block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50">
                     <span className="flex flex-wrap items-center gap-1.5">
-                      <Badges category={r.category} replied={r.replied_at !== null} />
-                      {r.is_mine && <span className="text-xs font-semibold text-indigo-700">내 글</span>}
+                      <Badges category={r.category} replied={sent.some((s) => s.id === r.id) ? null : r.replied_at !== null} />
+                      {r.is_mine && <span className="text-xs font-semibold text-indigo-700">내 문의</span>}
                     </span>
                     <span className="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">
-                      {r.is_secret && '🔒 '}
                       {r.title}
                     </span>
                     <span className="mt-1 flex gap-1 text-xs text-slate-600">
@@ -196,7 +203,7 @@ export function ContactView({ isMember, notify, privacy }: Props) {
               ))}
             </ul>
             {more && rows && !problem && (
-              <button type="button" disabled={busy} onClick={() => void load(rows[rows.length - 1].created_at)} className={`${PLAIN} mt-2 w-full`}>
+              <button type="button" disabled={busy} onClick={() => void load(cursor.current)} className={`${PLAIN} mt-2 w-full`}>
                 {busy && <Spinner />}더 보기
               </button>
             )}

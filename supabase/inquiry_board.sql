@@ -1,4 +1,4 @@
--- RoomGrid: 문의게시판 (공개글·비밀글)과 관리자 답변. inquiries.sql 다음에 실행. 여러 번 실행해도 결과가 같다.
+-- RoomGrid: 문의게시판 (공개글·비밀글)과 관리자 답변. inquiries.sql 다음에 실행하고, 이어서 private_inquiries.sql 을 실행. 여러 번 실행해도 결과가 같다.
 --
 -- 앱은 inquiries 표를 직접 읽거나 고칠 수 없고 아래 함수로만 다룬다.
 --   list_inquiries        목록. 비밀글은 관리자가 아니면 제목·본문·답변을 가림

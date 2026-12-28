@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLock } from '../../hooks/useLock';
-import { deleteInquiry, MAX_REPLY, readInquiry, replyInquiry, type InquiryPost, type InquiryRow, type Problem } from '../../lib/inquiry';
+import { deleteInquiry, forgetSent, MAX_REPLY, readInquiry, replyInquiry, type InquiryPost, type InquiryRow, type Problem } from '../../lib/inquiry';
 import { isOnline, NETWORK_MESSAGE } from '../../lib/network';
 import { Badges, dayTime, ErrorNote, FIELD, LABEL, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './parts';
 
@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function PostDetail({ row, passkey, notify, onChanged, onBack, onDenied }: Props) {
-  // 공개글은 목록에 본문이 함께 오므로 바로 보여 줌
+  // 목록에 본문이 함께 왔으면 바로 보여 줌
   const [post, setPost] = useState<InquiryPost | null>(() => (row.content !== null && !passkey ? { ...row, content: row.content, reply_email: null } : null));
   const [problem, setProblem] = useState<Problem | null>(null);
   const [password, setPassword] = useState('');
@@ -30,7 +30,10 @@ export function PostDetail({ row, passkey, notify, onChanged, onBack, onDenied }
         if (r.ok) {
           setPost(r.data.post);
           setProblem(null);
-        } else setProblem(r.error);
+        } else {
+          if (r.error === 'not_found') forgetSent(row.id);
+          setProblem(r.error);
+        }
       }),
     [row.id, passkey, lock],
   );
@@ -55,7 +58,7 @@ export function PostDetail({ row, passkey, notify, onChanged, onBack, onDenied }
             🔒
           </p>
           <label className="break-keep text-base font-semibold text-slate-900">
-            비밀글이에요. 글을 쓸 때 정한 비밀번호를 입력해 주세요
+            문의를 보낼 때 정한 비밀번호를 입력해 주세요
             <input type="password" name="post-password" autoComplete="off" autoFocus maxLength={24} placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} className={`${FIELD} mt-3 min-h-12 text-center font-normal`} />
           </label>
           {problem !== 'password_required' && <ErrorNote>{PROBLEMS[problem]}</ErrorNote>}
@@ -94,8 +97,7 @@ export function PostDetail({ row, passkey, notify, onChanged, onBack, onDenied }
     <article>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badges category={post.category} replied={post.replied_at !== null} />
-        {post.is_secret && <span className="text-xs font-semibold text-slate-600">🔒 비밀글</span>}
-        {post.is_mine && <span className="text-xs font-semibold text-indigo-700">내 글</span>}
+        {post.is_mine && <span className="text-xs font-semibold text-indigo-700">내 문의</span>}
       </div>
       <h3 className="mt-2.5 text-lg font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{post.title}</h3>
       <p className="mt-1 text-xs text-slate-600">

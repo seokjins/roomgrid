@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { CATEGORIES, createInquiry, MAX_CONTENT, MAX_NAME, MAX_TITLE, MIN_CONTENT, MIN_PASSWORD, type Category } from '../../lib/inquiry';
+import { CATEGORIES, createInquiry, MAX_CONTENT, MAX_NAME, MAX_TITLE, MIN_CONTENT, MIN_PASSWORD, rememberSent, type Category } from '../../lib/inquiry';
 import { isOnline } from '../../lib/network';
 import { Choice, ErrorNote, FIELD, LABEL, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './parts';
 
@@ -10,9 +10,8 @@ interface Draft {
   name: string;
   title: string;
   content: string;
-  secret: boolean;
 }
-const EMPTY: Draft = { category: null, name: '', title: '', content: '', secret: false };
+const EMPTY: Draft = { category: null, name: '', title: '', content: '' };
 /** 창을 실수로 닫아도 쓰던 글이 남도록 보관 (비밀번호는 제외). 올리면 비움 */
 let draft = EMPTY;
 /** 올리는 중인 글. 올리는 동안 화면을 나갔다 돌아와도 같은 글을 두 번 올리지 않게 화면 밖에 둠 */
@@ -53,7 +52,7 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
     e.preventDefault();
     if (sending) return;
     if (!isOnline()) return notify('info', OFFLINE);
-    const needsPassword = form.secret && !isMember;
+    const needsPassword = !isMember;
     const { category } = form;
     if (!category) return setError('문의 유형을 골라 주세요');
     if (!form.title.trim()) return setError('제목을 적어 주세요');
@@ -65,14 +64,16 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
   };
 
   const post = async (category: Category, needsPassword: boolean) => {
-    const r = await createInquiry({ category, name: form.name, title: form.title, content: form.content, secret: form.secret, password: needsPassword ? password : null });
+    const r = await createInquiry({ category, name: form.name, title: form.title, content: form.content, password: needsPassword ? password : null });
     setBusy(false);
     if (!r.ok) {
       if (r.error === 'offline') return notify('info', OFFLINE);
-      // 로그인이 풀린 회원의 비밀글. 서버는 게스트로 보고 비밀번호를 요구함
-      if (r.error === 'password_required' && isMember) return setError('로그인이 끝나 비밀글을 올리지 못했어요. 다시 로그인한 뒤 올려 주세요');
+      // 로그인이 풀린 회원의 문의. 서버는 게스트로 보고 비밀번호를 요구함
+      if (r.error === 'password_required' && isMember) return setError('로그인이 끝나 문의를 보내지 못했어요. 다시 로그인한 뒤 보내 주세요');
       return setError(PROBLEMS[r.error]);
     }
+    // 회원의 문의는 계정으로 찾을 수 있으므로 게스트의 것만 기기에 남김
+    if (needsPassword) rememberSent({ id: r.data, category, author_name: form.name.trim() || '익명', title: form.title.trim(), created_at: new Date().toISOString() });
     draft = EMPTY;
     notify('success', '문의가 등록되었습니다');
     onDone();
@@ -123,56 +124,28 @@ export function WriteForm({ isMember, notify, privacy, onCancel, onDone }: Props
         />
       </div>
 
-      <div>
-        <p className={LABEL} id="who-can-read">
-          공개 범위
-        </p>
-        <div role="radiogroup" aria-labelledby="who-can-read" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-          {(
-            [
-              [false, '🌐 공개글', '누구나 열람'],
-              [true, '🔒 비밀글', '작성자·관리자만 열람'],
-            ] as const
-          ).map(([secret, name, note]) => (
-            <button
-              key={name}
-              type="button"
-              role="radio"
-              aria-checked={form.secret === secret}
-              onClick={() => change({ secret })}
-              className={`flex min-h-[52px] flex-col items-center justify-center rounded-lg px-1 ${
-                form.secret === secret ? 'bg-white text-indigo-700 shadow-sm dark:bg-indigo-600 dark:text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className="text-sm font-semibold">{name}</span>
-              <span className="text-xs">{note}</span>
-            </button>
-          ))}
-        </div>
-        {!form.secret ? (
-          <p className="mt-2 break-keep text-xs leading-relaxed text-slate-600">이름, 연락처, 주소 같은 개인정보는 적지 말아 주세요.</p>
-        ) : isMember ? (
-          <p className="mt-2 break-keep rounded-lg bg-indigo-50 px-3 py-2 text-sm leading-snug text-indigo-900">내 계정으로 언제든 다시 확인할 수 있어요</p>
-        ) : (
-          <label className="mt-3 block break-keep text-sm leading-snug text-slate-700">
-            답변 확인 시 필요한 비밀번호를 입력해 주세요
-            <input
-              type="password"
-              name="post-password"
-              autoComplete="new-password"
-              maxLength={24}
-              placeholder={`${MIN_PASSWORD}자리 이상`}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError(null);
-              }}
-              className={`${FIELD} mt-2 min-h-12`}
-            />
-            <span className="mt-1.5 block text-xs text-slate-600">잊어버리면 다시 찾을 수 없어요. 다른 곳에서 쓰지 않는 비밀번호로 정해 주세요.</span>
-          </label>
-        )}
-      </div>
+      {isMember ? (
+        <p className="break-keep rounded-lg bg-indigo-50 px-3 py-2 text-sm leading-snug text-indigo-900">나와 운영자만 볼 수 있고, 답변은 내 계정으로 언제든 확인할 수 있어요</p>
+      ) : (
+        <label className={`${LABEL} break-keep`}>
+          답변 확인용 비밀번호
+          <input
+            type="password"
+            name="post-password"
+            autoComplete="new-password"
+            required
+            maxLength={24}
+            placeholder={`${MIN_PASSWORD}자리 이상`}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
+            className={`${FIELD} mt-2 min-h-12 font-normal`}
+          />
+          <span className="mt-1.5 block text-xs font-normal leading-relaxed text-slate-600">나와 운영자만 볼 수 있어요. 답변은 이 기기의 문의 목록에서 비밀번호로 확인하고, 잊어버리면 다시 찾을 수 없어요. 다른 곳에서 쓰지 않는 비밀번호로 정해 주세요.</span>
+        </label>
+      )}
 
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">

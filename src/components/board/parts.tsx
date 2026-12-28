@@ -18,7 +18,7 @@ export const PROBLEMS: Record<Problem, string> = {
   password_required: `비밀번호를 4자리 이상 입력해 주세요`,
   wrong_password: '비밀번호가 맞지 않아요',
   locked: '비밀번호를 여러 번 틀려 잠시 잠겼어요. 나중에 다시 시도해 주세요',
-  private: '작성자와 관리자만 볼 수 있는 비밀글이에요. 로그인하고 쓴 글이라면 같은 계정으로 로그인해 주세요',
+  private: '보낸 사람과 운영자만 볼 수 있어요. 로그인하고 보낸 문의라면 같은 계정으로 로그인해 주세요',
   denied: '관리자 패스키가 맞지 않아 로그아웃했어요',
   invalid_input: '입력한 내용을 다시 확인해 주세요',
   too_many: '짧은 시간에 글을 여러 개 올렸어요. 10분쯤 뒤에 다시 올려 주세요',
@@ -34,11 +34,12 @@ export const ErrorNote = ({ children }: { children: ReactNode }) => (
 );
 
 const CHIP = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold';
-export function Badges({ category, replied }: { category: string; replied: boolean }) {
+/** replied 가 null 이면 답변이 달렸는지 아직 모름 */
+export function Badges({ category, replied }: { category: string; replied: boolean | null }) {
   return (
     <>
       <span className={`${CHIP} bg-slate-100 text-slate-700`}>{category}</span>
-      <span className={`${CHIP} ${replied ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{replied ? '답변 완료' : '답변 대기'}</span>
+      {replied !== null && <span className={`${CHIP} ${replied ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{replied ? '답변 완료' : '답변 대기'}</span>}
     </>
   );
 }
