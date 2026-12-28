@@ -1,4 +1,4 @@
-import type { Camera, Object3D, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, type Camera, type Object3D, type WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { create } from 'zustand';
 import { useUiStore } from '../../store/uiStore';
 
@@ -74,15 +74,25 @@ function attempt(gl: WebGLRenderer, draw: (p: Pipeline) => void): boolean {
   }
 }
 
+/**
+ * 기본 렌더러로 화면에 그리기 직전의 상태를 정함. 후처리를 준비하는 동안 EffectComposer 가 렌더러의 자동 지우기와 톤매핑을 꺼 두므로,
+ * 그 사이에 그려도 앞 그림이 겹치거나 색이 달라지지 않게 남은 상태에 기대지 않는다. 후처리는 자기 차례에 필요한 값을 스스로 정함
+ */
+function drawToScreen(gl: WebGLRenderer, scene: Object3D, camera: Camera) {
+  gl.setRenderTarget(null);
+  gl.autoClear = true;
+  gl.toneMapping = ACESFilmicToneMapping;
+  gl.render(scene, camera);
+}
+
 /** 화면 한 장 그리기: 후처리가 켜져 있으면 후처리로, 꺼져 있거나 오류가 나면 기본 렌더러로 (화면이 비지 않게) */
 export function drawFrame(gl: WebGLRenderer, scene: Object3D, camera: Camera, options: DrawOptions = {}) {
-  if (!attempt(gl, (p) => p.render(options))) gl.render(scene, camera);
+  if (!attempt(gl, (p) => p.render(options))) drawToScreen(gl, scene, camera);
 }
 
 /** 후처리를 거치지 않고 기본 렌더러로 한 장. 톤매핑·색공간은 전체뷰와 같음 */
 export function drawPlain(gl: WebGLRenderer, scene: Object3D, camera: Camera) {
-  gl.setRenderTarget(null);
-  gl.render(scene, camera);
+  drawToScreen(gl, scene, camera);
 }
 
 /** 미리 그려 둔 방 그림을 마무리해 화면에 냄. 후처리가 꺼졌으면 false */
