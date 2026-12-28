@@ -21,8 +21,8 @@ export function TopBar() {
   const [resetting, setResetting] = useState(false);
 
   return (
-    // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로. 휴대폰은 사용법 말풍선이 바로 아래 줄 위로 보이게 한 단계 위
-    <header className="slim pt-safe px-safe relative z-20 box-content flex h-14 max-sm:z-[21] max-md:h-11 max-md:[--touch:36px] shrink-0 items-center gap-1.5 border-slate-200 bg-white/90 backdrop-blur-md [--safe-pad:0.75rem] dark:border-white/10 dark:bg-[#0f172a]/90 sm:gap-2 sm:border-b md:[--safe-pad:1.25rem] lg:gap-3">
+    // 홈 화면 앱(viewport-fit=cover)에서 상단·좌우 안전 영역만큼 내용을 안쪽으로
+    <header className="slim pt-safe px-safe relative z-20 box-content flex h-14 max-md:h-11 max-md:[--touch:36px] shrink-0 items-center gap-1.5 border-slate-200 bg-white/90 backdrop-blur-md [--safe-pad:0.75rem] dark:border-white/10 dark:bg-[#0f172a]/90 sm:gap-2 sm:border-b md:[--safe-pad:1.25rem] lg:gap-3">
       <div className="flex shrink-0 items-center gap-2 lg:gap-2.5">
         <img src={APP_ICON} width={32} height={32} alt="" draggable={false} className="h-8 w-8 shrink-0 rounded-lg object-cover shadow-sm ring-1 ring-black/5 max-md:h-7 max-md:w-7 dark:ring-white/15" />
         <div className="leading-tight max-[359px]:hidden sm:max-lg:hidden">

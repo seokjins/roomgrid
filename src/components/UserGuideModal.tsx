@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type TouchEvent } from 'react';
+import { useGuideStore } from '../store/guideStore';
 import { Panel } from './layout/Panel';
 import { BarLegend, SceneBar } from './guide/barScene';
 import { SCENE_CSS, ScenePlace, SceneRoom, SceneShare, SceneShop, SceneSun } from './guide/scenes';
@@ -94,6 +95,7 @@ const SWIPE = 45;
 /** 그림으로 보는 6단계 사용법. 뒤의 방은 그대로 두고 위에 뜨는 창 */
 export function UserGuideModal({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
+  const { auto, snooze, finish } = useGuideStore();
   const touch = useRef<{ x: number; y: number } | null>(null);
   const go = (n: number) => setStep(Math.max(0, Math.min(LAST, n)));
 
@@ -176,10 +178,20 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <button type="button" onClick={step === LAST ? onClose : () => go(step + 1)} className="min-h-11 justify-self-end rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700">
+        <button type="button" onClick={step === LAST ? finish : () => go(step + 1)} className="min-h-11 justify-self-end rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700">
           {step === LAST ? '시작하기' : '다음'}
         </button>
       </div>
+      {auto && (
+        <div className="sticky bottom-0 mt-2 flex items-center justify-between border-t border-slate-200 bg-white pt-1">
+          <button type="button" onClick={snooze} className="min-h-11 rounded-lg px-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100">
+            오늘 하루 다시 보지 않기
+          </button>
+          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">
+            닫기
+          </button>
+        </div>
+      )}
     </Panel>
   );
 }

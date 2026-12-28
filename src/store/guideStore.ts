@@ -1,15 +1,16 @@
 import { create } from 'zustand';
 
-/** 사용법을 봤는지 이 기기에 남기는 기록: 없음(처음) · 'hint'(말풍선을 한 번 보임) · '1'(버튼을 눌러 봄) */
-const KEY = 'roomgrid_guide_seen';
+/** 앱을 열 때 사용법을 저절로 띄울지: 없음(띄움) · '2026-12-28'(그날 하루는 띄우지 않음) · 'done'(끝까지 봐서 더 띄우지 않음) */
+const KEY = 'roomgrid_guide_auto';
+/** 이번에 앱을 연 동안 이미 띄웠는지. 새로고침이나 새 버전으로 다시 열 때 또 뜨지 않게 */
+const SHOWN_KEY = 'roomgrid_guide_shown';
 
-const read = () => {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return '1'; // 기록할 수 없는 브라우저에서는 매번 안내하지 않게
-  }
-};
+/** 기기 시계 기준 오늘 (자정이 지나면 바뀜) */
+function today(): string {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 const write = (value: string) => {
   try {
     localStorage.setItem(KEY, value);
@@ -23,25 +24,39 @@ const write = (value: string) => {
  */
 interface GuideState {
   open: boolean;
-  /** 아직 한 번도 열지 않음: 버튼에 점 표시 */
-  fresh: boolean;
+  /** 앱을 열 때 저절로 뜬 창: [오늘 하루 다시 보지 않기]를 함께 보임 */
+  auto: boolean;
   show: () => void;
   close: () => void;
+  /** 오늘 하루 다시 띄우지 않음 */
+  snooze: () => void;
+  /** 마지막 단계의 [시작하기]: 더는 저절로 띄우지 않음 */
+  finish: () => void;
 }
 
 export const useGuideStore = create<GuideState>()((set) => ({
   open: false,
-  fresh: read() !== '1',
-  show: () => {
-    write('1');
-    set({ open: true, fresh: false });
-  },
+  auto: false,
+  show: () => set({ open: true, auto: false }),
   close: () => set({ open: false }),
+  snooze: () => {
+    write(today());
+    set({ open: false });
+  },
+  finish: () => {
+    write('done');
+    set({ open: false });
+  },
 }));
 
-/** 말풍선을 보여 줄 차례면 true. 한 번만 */
-export function takeGuideHint(): boolean {
-  if (read() !== null) return false;
-  write('hint');
-  return true;
+/** 앱을 연 뒤 한 번 부름. 띄울 차례면 사용법을 띄움 */
+export function openGuideOnStart() {
+  try {
+    const seen = localStorage.getItem(KEY);
+    if (seen === 'done' || seen === today() || sessionStorage.getItem(SHOWN_KEY)) return;
+    sessionStorage.setItem(SHOWN_KEY, '1');
+  } catch {
+    return; // 기록할 수 없는 브라우저에서는 매번 뜨지 않게
+  }
+  useGuideStore.setState({ open: true, auto: true });
 }

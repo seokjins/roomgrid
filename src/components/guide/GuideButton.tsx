@@ -2,41 +2,37 @@ import { useEffect, useState } from 'react';
 import { urlLayoutId } from '../../lib/snapshot';
 import { useAuthStore } from '../../store/authStore';
 import { useBootStore } from '../../store/bootStore';
-import { takeGuideHint, useGuideStore } from '../../store/guideStore';
+import { openGuideOnStart, useGuideStore } from '../../store/guideStore';
+import { useUiStore } from '../../store/uiStore';
 import { GHOST } from '../layout/ghost';
 import { lazyPanel } from '../layout/lazyPanel';
 
 const UserGuideModal = lazyPanel(() => import('../UserGuideModal').then((m) => m.UserGuideModal));
 
-/** 말풍선이 떠 있는 시간 (ms) */
-const HINT_MS = 4000;
+/** 시작 화면이 걷히면서 포커스를 되돌린 다음에 띄움 (AuthGate 의 FADE_MS 보다 길게, ms) */
+const START_MS = 300;
 
-/** 상단 [사용법]. 처음 온 사람에게만 점과 4초짜리 말풍선을 보임 (공유 링크로 온 사람은 제외) */
+/** 상단 [사용법]. 앱을 열면 한 번 저절로 뜸 (공유 링크로 온 사람은 제외) */
 export function GuideButton({ phone }: { phone: boolean }) {
-  const { open, fresh, show, close } = useGuideStore();
+  const { open, show, close } = useGuideStore();
   const [shared] = useState(() => urlLayoutId() !== null);
-  const [hint, setHint] = useState(false);
-  // 시작 화면이 닫히고 3D 가 보인 다음에
+  // 로딩 화면과 시작 화면(로그인)이 닫힌 다음에
   const gateClosed = useAuthStore((s) => s.gate === 'closed');
-  const ready = useBootStore((s) => s.finished && s.scene === 'ready') && gateClosed;
+  const ready = useBootStore((s) => s.finished) && gateClosed;
 
   useEffect(() => {
-    if (ready && !shared && takeGuideHint()) setHint(true);
-  }, [ready, shared]);
-  useEffect(() => {
-    if (!hint) return;
-    const timer = window.setTimeout(() => setHint(false), HINT_MS);
+    if (!ready || shared) return;
+    const timer = window.setTimeout(() => {
+      if (!useUiStore.getState().showroom) openGuideOnStart();
+    }, START_MS);
     return () => window.clearTimeout(timer);
-  }, [hint]);
+  }, [ready, shared]);
 
   return (
     <span className="relative inline-flex shrink-0">
       <button
         type="button"
-        onClick={() => {
-          setHint(false);
-          show();
-        }}
+        onClick={show}
         aria-haspopup="dialog"
         aria-label="사용법"
         title="그림으로 보는 사용법"
@@ -52,13 +48,6 @@ export function GuideButton({ phone }: { phone: boolean }) {
         </svg>
         {!phone && <span className="hidden xl:inline">사용법</span>}
       </button>
-      {fresh && !shared && <span aria-hidden="true" className={`pointer-events-none absolute h-2.5 w-2.5 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-[#0f172a] ${phone ? 'right-1 top-1' : '-right-0.5 -top-0.5'}`} />}
-      {hint && (
-        <span role="status" className="pointer-events-none absolute right-0 top-[calc(100%+9px)] z-30 animate-rise whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-lg motion-reduce:animate-none">
-          처음이신가요?
-          <span className="absolute -top-1 right-3.5 h-2.5 w-2.5 rotate-45 bg-indigo-600" aria-hidden="true" />
-        </span>
-      )}
       {open && <UserGuideModal onClose={close} />}
     </span>
   );
