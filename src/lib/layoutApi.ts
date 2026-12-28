@@ -1,5 +1,5 @@
 import type { LayoutSnapshot } from '../types/layout';
-import { isSnapshot } from './snapshot';
+import { isSnapshot, isTooBig } from './snapshot';
 import { getSupabase } from './supabase';
 
 /**
@@ -47,6 +47,8 @@ export async function uploadLayout(title: string, snapshot: LayoutSnapshot): Pro
 
 /** 다시 시도해도 열 수 없는 경우 (지워졌거나 잘못된 배치). 연결 문제와 구분 */
 export class LayoutUnavailable extends Error {}
+/** 방은 있지만 이 버전이 읽지 못함 (새 버전에만 있는 가구 등) */
+export class LayoutUnreadable extends LayoutUnavailable {}
 
 export async function loadLayout(id: string, signal?: AbortSignal): Promise<LayoutRecord> {
   const query = (await getSupabase()).rpc('get_shared_layout', { p_id: id });
@@ -54,19 +56,22 @@ export async function loadLayout(id: string, signal?: AbortSignal): Promise<Layo
   if (error) throw new Error(`불러오기 실패: ${error.message}`);
   const data = (rows as LayoutRecord[])[0];
   if (!data) throw new LayoutUnavailable('공유된 방을 찾을 수 없습니다');
-  if (!isSnapshot(data.room_data)) throw new LayoutUnavailable('공유된 방을 열 수 없습니다');
+  if (!isSnapshot(data.room_data)) throw new LayoutUnreadable('이 버전에서는 열 수 없는 방이에요. 최신 버전으로 업데이트한 뒤 다시 열어 보세요');
+  if (isTooBig(data.room_data)) throw new LayoutUnavailable('가구가 너무 많아 열 수 없는 방이에요');
   return data;
 }
 
-/** 여러 방을 한 번에 (예전 클라우드 저장본을 저장함으로 옮길 때). 열 수 없는 것은 뺌 */
-export async function loadLayouts(ids: string[]): Promise<LayoutRecord[]> {
+/** 여러 방을 한 번에 (예전 클라우드 저장본을 저장함으로 옮길 때). 지워진 것은 빼고, 이 버전이 읽지 못한 것은 나중에 다시 받게 id 를 돌려줌 */
+export async function loadLayouts(ids: string[]): Promise<{ rows: LayoutRecord[]; unread: string[] }> {
+  const unread: string[] = [];
   const rows = await Promise.all(
     ids.map((id) =>
       loadLayout(id).catch((e: unknown) => {
+        if (e instanceof LayoutUnreadable) unread.push(id);
         if (e instanceof LayoutUnavailable) return null;
         throw e;
       }),
     ),
   );
-  return rows.filter((row) => row !== null);
+  return { rows: rows.filter((row) => row !== null), unread };
 }

@@ -60,6 +60,16 @@ const isRoom = (v: unknown): v is SavedRoom => {
   return !!r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.savedAt === 'string' && isSnapshot(r.snapshot);
 };
 
+/**
+ * 이 버전이 읽지 못하는 방 (새 버전에만 있는 가구가 든 방 등). 화면에는 없지만, 목록을 다시 쓸 때 지워지지 않게 원본 그대로 남겨
+ * 최신 버전에서 다시 열 수 있게 함
+ */
+const readHidden = (key = roomsKey()) => readJson(key).filter((v) => {
+  const r = v as Partial<SavedRoom> | null;
+  return typeof r?.id === 'string' && typeof r.snapshot === 'object' && r.snapshot !== null && !isRoom(v);
+});
+const idOf = (v: unknown) => (v as SavedRoom).id;
+
 const readRooms = (key = roomsKey()) => readJson(key).filter(isRoom);
 const readKept = () => readRooms(keptKey());
 
@@ -68,16 +78,22 @@ interface MyRoomsState {
   rooms: SavedRoom[];
   /** 자동 보관. 최신순 */
   kept: SavedRoom[];
+  /** 이 버전이 읽지 못해 목록에 없는 방의 수 */
+  hidden: number;
   /** 예전 클라우드 저장본을 옮기는 중 / 연결이 안 돼 아직 못 옮김 */
   moving: 'idle' | 'busy' | 'offline';
   /** 회원 저장함을 계정과 맞추는 중 · 연결 안 됨 · 100개를 넘음 · 그 밖의 문제 */
   sync: 'idle' | 'busy' | 'offline' | 'full' | 'failed';
 }
 
-export const useMyRooms = create<MyRoomsState>()(() => ({ rooms: readRooms(), kept: readKept(), moving: 'idle', sync: 'idle' }));
+/** 계정에는 있지만 이 버전이 읽지 못한 방. 이 기기에는 원본이 없을 수 있음 */
+let unread: string[] = [];
+const countHidden = () => new Set([...[...readHidden(), ...readHidden(keptKey())].map(idOf), ...unread]).size;
+
+export const useMyRooms = create<MyRoomsState>()(() => ({ rooms: readRooms(), kept: readKept(), hidden: countHidden(), moving: 'idle', sync: 'idle' }));
 
 /** 다른 탭에서 바꾼 내용까지 다시 읽음 */
-export const refreshRooms = () => useMyRooms.setState({ rooms: readRooms(), kept: readKept() });
+export const refreshRooms = () => useMyRooms.setState({ rooms: readRooms(), kept: readKept(), hidden: countHidden() });
 
 /** 다른 탭에서 바꾼 내용까지 읽어 고친 뒤 저장. 저장 공간이 막혔거나 가득 차면 false */
 function update(change: (rooms: SavedRoom[]) => SavedRoom[]): boolean {
@@ -95,11 +111,13 @@ function update(change: (rooms: SavedRoom[]) => SavedRoom[]): boolean {
   return true;
 }
 
-function writeRooms(rooms: SavedRoom[]): boolean {
+/** keepHidden: 읽지 못하는 방 중 남겨 둘 것 */
+function writeRooms(rooms: SavedRoom[], keepHidden: (id: string) => boolean = () => true): boolean {
   rooms.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  const ok = store(roomsKey(), JSON.stringify(rooms));
+  const hidden = readHidden().filter((v) => keepHidden(idOf(v)) && !rooms.some((r) => r.id === idOf(v)));
+  const ok = store(roomsKey(), JSON.stringify([...rooms, ...hidden]));
   // 자리를 만드느라 오래된 자동 보관이 지워졌을 수 있으므로 함께 다시 읽음
-  useMyRooms.setState(ok ? { rooms, kept: readKept() } : { kept: readKept() });
+  useMyRooms.setState({ ...(ok && { rooms }), kept: readKept(), hidden: countHidden() });
   return ok;
 }
 
@@ -121,7 +139,8 @@ function writePending(uid: string, pending: Pending) {
 /** 저장함의 주인을 바꿈. 화면에는 그 사람이 이 기기에서 마지막으로 본 목록이 바로 보임 */
 export function setRoomsOwner(uid: string | null) {
   owner = uid;
-  useMyRooms.setState({ rooms: readRooms(), kept: readKept(), sync: 'idle' });
+  unread = [];
+  useMyRooms.setState({ rooms: readRooms(), kept: readKept(), hidden: countHidden(), sync: 'idle' });
 }
 
 /** 게스트로 저장한 방을 방금 로그인한 계정으로 옮김. 옮긴 수를 돌려줌 */
@@ -129,7 +148,7 @@ export function adoptGuestRooms(): number {
   adoptGuestKept();
   const guest = readRooms(KEY).map((r) => (r.id === KEPT_ID ? { ...r, id: keptId() } : r));
   if (!owner || !guest.length || !update((rooms) => [...guest, ...rooms.filter((r) => !guest.some((g) => g.id === r.id))])) return 0;
-  localStorage.removeItem(KEY);
+  dropReadable(KEY);
   return guest.length;
 }
 
@@ -137,7 +156,14 @@ export function adoptGuestRooms(): number {
 function adoptGuestKept() {
   const guest = readRooms(KEPT_KEY);
   if (!owner || !guest.length || !writeKept([...guest, ...readKept().filter((r) => !guest.some((g) => g.id === r.id))])) return;
-  localStorage.removeItem(KEPT_KEY);
+  dropReadable(KEPT_KEY);
+}
+
+/** 계정으로 옮긴 게스트의 방을 지움. 읽지 못해 옮기지 못한 방은 남겨 둠 */
+function dropReadable(key: string) {
+  const hidden = readHidden(key);
+  if (hidden.length) store(key, JSON.stringify(hidden));
+  else localStorage.removeItem(key);
 }
 
 /** 탈퇴한 회원의 자동 보관을 이 기기에서 지움 (로그아웃만 하면 다시 로그인했을 때 보이게 남겨 둠) */
@@ -175,8 +201,12 @@ export function syncRooms(): Promise<void> {
         console.warn(e);
         return isNetworkError(e) ? ('offline' as const) : ('failed' as const);
       });
-      if (owner === uid) useMyRooms.setState({ sync: result });
-      else again = true;
+      if (owner !== uid) again = true;
+      else {
+        useMyRooms.setState({ sync: result });
+        // 답이 없으면 그사이 들어온 부탁까지 이어서 기다리지 않고 멈춤. 저장함을 열거나 앱으로 돌아오면 다시 맞춤
+        if (result === 'offline') again = false;
+      }
     } while (again);
   })().finally(() => (syncing = null));
   return syncing;
@@ -240,6 +270,18 @@ async function syncOnce(uid: string): Promise<MyRoomsState['sync']> {
   for (const [id, op] of Object.entries(readPending(uid)).sort(([, a], [, b]) => a.localeCompare(b))) {
     const room = readRooms(roomsKey(uid)).find((r) => r.id === id);
     let error: { code?: string } | null = null;
+    // 올릴 방을 읽지 못하면 계정의 것을 건드리지 않음. 원본이 남아 있으면 읽을 수 있는 버전이 올리도록 기록도 남김
+    if (op === 'put' && !room) {
+      if (!readHidden(roomsKey(uid)).some((v) => idOf(v) === id)) {
+        const pending = readPending(uid);
+        // 그사이 다른 탭이 지웠으면 그 기록은 그대로 두고 다음에 지움
+        if (pending[id] === 'put') {
+          delete pending[id];
+          writePending(uid, pending);
+        } else again = true;
+      }
+      continue;
+    }
     if (op === 'put' && room) {
       const pushed = await pushRoom(table, room, uid);
       if (owner !== uid) return 'idle';
@@ -277,6 +319,7 @@ async function syncOnce(uid: string): Promise<MyRoomsState['sync']> {
   if (owner !== uid) return 'idle';
 
   const pending = readPending(uid);
+  unread = fresh.data.filter((row) => !isSnapshot(row.room_data)).map((row) => row.id as string);
   const local = readRooms();
   const onServer = new Map(list.data.map((row) => [row.id as string, row.saved_at as string]));
   const received = fresh.data
@@ -286,7 +329,7 @@ async function syncOnce(uid: string): Promise<MyRoomsState['sync']> {
   const kept = local
     .filter((r) => pending[r.id] === 'put' || (onServer.has(r.id) && !received.some((n) => n.id === r.id)))
     .map((r) => (sameTime(r.savedAt, onServer.get(r.id)) ? { ...r, syncedAt: onServer.get(r.id) } : r));
-  return writeRooms([...received, ...kept]) ? result : 'failed';
+  return writeRooms([...received, ...kept], (id) => pending[id] === 'put' || onServer.has(id)) ? result : 'failed';
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -412,20 +455,30 @@ export const contentKey = (v: unknown) =>
 /** 최근 것부터 정해진 수만큼만 남김 */
 function writeKept(kept: SavedRoom[]): boolean {
   kept.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  const hidden = readHidden(keptKey()).slice(0, MAX_KEPT);
   // 자리가 모자라면 오래된 것부터 빼고, 마지막에는 가장 최근 것 하나라도 남김
   let n = Math.min(kept.length, MAX_KEPT);
   const fits = () => {
     try {
-      localStorage.setItem(keptKey(), JSON.stringify(kept.slice(0, n)));
+      localStorage.setItem(keptKey(), JSON.stringify([...kept.slice(0, n), ...hidden]));
       return true;
     } catch {
       return false;
     }
   };
   while (n > 1 && !fits()) n--;
-  const ok = n > 1 || store(keptKey(), JSON.stringify(kept.slice(0, n)));
-  useMyRooms.setState({ kept: readKept() });
+  const ok = n > 1 || store(keptKey(), JSON.stringify([...kept.slice(0, n), ...hidden]));
+  useMyRooms.setState({ kept: readKept(), hidden: countHidden() });
   return ok;
+}
+
+/** 이 버전이 읽지 못하는 편집 중이던 방을 원본 그대로 자동 보관에 남김. 최신 버전에서 다시 보임 */
+export function keepHidden(snapshot: unknown, title: string) {
+  if (typeof snapshot !== 'object' || snapshot === null) return;
+  const hidden = readHidden(keptKey());
+  if (hidden.some((v) => contentKey((v as { snapshot?: unknown }).snapshot) === contentKey(snapshot))) return;
+  store(keptKey(), JSON.stringify([...readKept(), { id: newId(), title, savedAt: new Date().toISOString(), snapshot }, ...hidden]));
+  useMyRooms.setState({ kept: readKept(), hidden: countHidden() });
 }
 
 /** 자동 보관에 맡김. 저장함이나 자동 보관에 같은 내용이 있으면 또 쌓지 않음. slot: 같은 칸이 있으면 바꿈. replacing: 곧 덮어쓸 방이라 같은 내용으로 보지 않음. 맡기지 못하면 false */
@@ -460,7 +513,7 @@ export async function moveOldRooms() {
   if (!ids.length || !isSupabaseConfigured || useMyRooms.getState().moving === 'busy') return;
   useMyRooms.setState({ moving: 'busy' });
   try {
-    const rows = await loadLayouts(ids);
+    const { rows, unread: later } = await loadLayouts(ids);
     const ok = update((rooms) => [
       ...rooms.filter((r) => !rows.some((row) => row.id === r.id)),
       ...rows.map((row) => ({
@@ -470,7 +523,7 @@ export async function moveOldRooms() {
         snapshot: row.room_data,
       })),
     ]);
-    if (ok) localStorage.setItem(MOVED_KEY, JSON.stringify([...moved, ...ids]));
+    if (ok) localStorage.setItem(MOVED_KEY, JSON.stringify([...moved, ...ids.filter((id) => !later.includes(id))]));
     useMyRooms.setState({ moving: 'idle' });
   } catch {
     useMyRooms.setState({ moving: 'offline' });

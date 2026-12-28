@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { APP_VERSION, COUPANG_NOTICE } from '../../data/policies';
+import { COUPANG_NOTICE } from '../../data/policies';
+import { APP_BUILD } from '../../data/version';
 import { useLock } from '../../hooks/useLock';
 import { authMessage, deleteAccount, signOut } from '../../lib/auth';
 import { syncRooms, unsavedCount } from '../../lib/myRooms';
@@ -178,7 +179,7 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
         </PolicyLink>
         <p className="flex min-h-12 items-center justify-between px-3.5 text-sm font-medium text-slate-800">
           앱 버전
-          <span className="font-normal tabular-nums text-slate-600">v{APP_VERSION}</span>
+          <span className="font-normal tabular-nums text-slate-600">v{APP_BUILD}</span>
         </p>
       </List>
       <p className="mt-3 break-keep text-[11px] leading-relaxed text-slate-600">{COUPANG_NOTICE}</p>

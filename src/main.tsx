@@ -9,9 +9,11 @@ import { startAuth } from './lib/auth';
 import { restoreAutosave, startAutosave } from './lib/autosave';
 import { useBootStore } from './store/bootStore';
 import { startTheme } from './lib/theme';
+import { watchErrors } from './lib/errorReport';
 import { registerOffline } from './lib/offline';
 import './index.css';
 
+watchErrors();
 startTheme();
 // 안드로이드 앱에서만: 상태바·내비게이션 바를 테마에 맞추고, 바깥 링크는 브라우저로 엶 (웹에서는 받지도 않음)
 if (Capacitor.isNativePlatform()) {

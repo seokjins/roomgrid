@@ -13,7 +13,7 @@ function isFurniture(v: unknown): boolean {
   return (
     typeof v.id === 'string' &&
     typeof v.type === 'string' &&
-    v.type in FURNITURE_CATALOG &&
+    Object.prototype.hasOwnProperty.call(FURNITURE_CATALOG, v.type) &&
     [v.x, v.y, v.w, v.d, v.h].every(isNum) &&
     [0, 90, 180, 270].includes(v.rotation as number)
   );
@@ -44,6 +44,13 @@ export function isSnapshot(v: unknown): v is LayoutSnapshot {
     v.furniture.every(isFurniture)
   );
 }
+
+/** 방 하나에 둘 수 있는 가구 수. 이보다 많으면 겹침 검사와 3D 가 느려져 화면이 멈출 수 있음 */
+export const MAX_FURNITURE = 200;
+const MAX_ON_WALLS = 100;
+
+/** 공유 링크로 받은 방이 화면을 멈출 만큼 큰지. 이 기기에서 만든 방에는 쓰지 않음 */
+export const isTooBig = (s: LayoutSnapshot) => s.furniture.length > MAX_FURNITURE || s.openings.length + (Array.isArray(s.wallFrames) ? s.wallFrames.length : 0) > MAX_ON_WALLS;
 
 const PLANT_STYLES: PlantStyle[] = ['mini', 'medium', 'large'];
 

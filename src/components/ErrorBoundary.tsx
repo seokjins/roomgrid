@@ -1,6 +1,10 @@
-import { Component, useEffect, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { APP_ICON } from '../lib/appIcon';
+import { reportError } from '../lib/errorReport';
+import { keepCurrentWork } from '../lib/myRooms';
+import { setUrlLayoutId } from '../lib/snapshot';
 import { useBootStore } from '../store/bootStore';
+import { useLayoutStore } from '../store/layoutStore';
 import { useUiStore } from '../store/uiStore';
 
 interface Props {
@@ -32,6 +36,15 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
 }
 
 function AppCrash({ onRetry }: { onRetry: () => void }) {
+  /** 작업하던 방을 보관할 자리가 없어, 버리고 시작할지 묻는 중 */
+  const [full, setFull] = useState(false);
+  // 방 자체가 원인이면 새로고침해도 같은 방이 열려 다시 멈추므로, 그 방은 자동 보관에 두고 기본 방으로 바꿈
+  const startFresh = () => {
+    if (!full && !keepCurrentWork()) return setFull(true);
+    useLayoutStore.getState().reset();
+    setUrlLayoutId(null);
+    window.location.reload(); // 닫히기 직전에 자동 저장이 기본 방을 씀 (lib/autosave.ts)
+  };
   // 켜는 도중에 멈췄으면 로딩 화면이 안내를 가리고 있음
   useEffect(() => {
     document.getElementById('splash')?.remove();
@@ -52,6 +65,15 @@ function AppCrash({ onRetry }: { onRetry: () => void }) {
             새로고침
           </button>
         </div>
+        {full && (
+          <p role="status" className="mt-4 break-keep text-sm text-amber-800">
+            저장 공간이 부족해 작업하던 방을 보관할 수 없어요. 한 번 더 누르면 그 방을 버리고 시작해요.
+          </p>
+        )}
+        <button type="button" onClick={startFresh} className="mt-3 min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-slate-900">
+          {full ? '이 방을 버리고 시작' : '기본 방으로 시작'}
+        </button>
+        {!full && <p className="break-keep text-xs text-slate-500">계속 멈추면 눌러 주세요. 작업하던 방은 [내 방 저장함]의 자동 보관에 남아요.</p>}
       </div>
     </div>
   );
@@ -60,7 +82,13 @@ function AppCrash({ onRetry }: { onRetry: () => void }) {
 /** 앱 전체: 그리다가 멈춰도 흰 화면 대신 안내. 작업하던 방은 화면 밖(스토어와 localStorage)에 있어 그대로 남음 */
 export function AppErrorBoundary({ children }: { children: ReactNode }) {
   return (
-    <ErrorBoundary onError={console.error} fallback={(reset) => <AppCrash onRetry={reset} />}>
+    <ErrorBoundary
+      onError={(e) => {
+        console.error(e);
+        reportError(e, 'app');
+      }}
+      fallback={(reset) => <AppCrash onRetry={reset} />}
+    >
       {children}
     </ErrorBoundary>
   );

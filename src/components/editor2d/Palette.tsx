@@ -1,8 +1,10 @@
 import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, isRoundType } from '../../data/furnitureCatalog';
+import { MAX_FURNITURE } from '../../lib/snapshot';
 import { FRAME_DEFAULT } from '../../lib/wallFrames';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import type { FurnitureType } from '../../types/layout';
 import { AddOpeningButtons } from './OpeningButtons';
 
 function Card({ label, size, fill, round, onClick }: { label: string; size: string; fill: string; round?: boolean; onClick: () => void }) {
@@ -37,6 +39,10 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
     if (!addWallFrame()) useCloudStore.getState().showToast('info', '네 벽 모두 액자를 걸 빈자리가 없어요');
   };
 
+  const add = (type: FurnitureType) => {
+    if (!addFurniture(type)) useCloudStore.getState().showToast('info', `가구는 방 하나에 ${MAX_FURNITURE}개까지 놓을 수 있어요`);
+  };
+
   return (
     <div>
       <div role="tablist" aria-label="가구 종류" className="sticky -top-3 z-10 -mx-3 -mt-3 mb-2 flex gap-1 overflow-x-auto bg-white/95 px-3 py-2 [scrollbar-width:none] sm:flex-wrap">
@@ -60,7 +66,7 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
         {types.map((type) => {
           const item = FURNITURE_CATALOG[type];
           const round = isRoundType(type);
-          return <Card key={type} label={item.label} size={round ? `Ø${item.w} · H${item.h}` : `${item.w}×${item.d} cm`} fill={item.fill} round={round} onClick={() => addFurniture(type)} />;
+          return <Card key={type} label={item.label} size={round ? `Ø${item.w} · H${item.h}` : `${item.w}×${item.d} cm`} fill={item.fill} round={round} onClick={() => add(type)} />;
         })}
         {(tab === 'all' || tab === 'appliance') && <Card label="벽걸이 액자" size={`${FRAME_DEFAULT.width}×${FRAME_DEFAULT.height} cm`} fill="#d6d3cd" onClick={addFrame} />}
       </div>

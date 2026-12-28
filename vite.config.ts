@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import { THEME_HEAD } from './src/data/themeBoot';
 import { CONTACT_EMAIL, COUPANG_NOTICE, POLICIES, type PolicyId, type PolicyTable } from './src/data/policies';
@@ -169,7 +170,19 @@ const RENDER_FILES = ['**/RenderStudio-*.js', '**/vendor-pathtracer-*.js'];
 /** 여러 페이지(index, contact, confirm-email, reset-password)가 함께 쓰는 묶음도 이름이 index 가 되면 앱 버전 확인(src/lib/appUpdate.ts)과 헷갈리므로 바꿈 */
 const chunkFileNames = ({ name }: { name: string }) => `assets/${name === 'index' ? 'shared' : '[name]'}-[hash].js`;
 
+/** 지금 빌드하는 커밋. Cloudflare Pages 가 알려 주는 값을 먼저 쓰고, 없으면 git 에서 읽음 */
+function commit(): string {
+  const given = process.env.CF_PAGES_COMMIT_SHA;
+  if (given) return given.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'local';
+  }
+}
+
 export default defineConfig({
+  define: { __COMMIT__: JSON.stringify(commit()) },
   // three.js 는 나눌 수 없는 한 덩어리(약 1.08MB)이고 첫 화면 뒤에 따로 받으므로 그 크기까지는 경고하지 않음
   build: { chunkSizeWarningLimit: 1150, rollupOptions: { input: { index: 'index.html', contact: 'contact.html', 'confirm-email': 'confirm-email.html', 'reset-password': 'reset-password.html' }, output: { manualChunks, chunkFileNames } } },
   plugins: [

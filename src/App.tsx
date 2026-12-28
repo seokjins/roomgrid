@@ -24,6 +24,7 @@ import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
 import { showroomStore } from './data/showrooms';
 import { checkForUpdate } from './lib/appUpdate';
+import { reportError } from './lib/errorReport';
 import { windowFacingText } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
 import { LayoutScope, useLayoutStore } from './store/layoutStore';
@@ -179,6 +180,7 @@ export default function App() {
               <Canvas3DErrorBoundary
                 onError={(e) => {
                   console.error(e);
+                  reportError(e, '3d');
                   checkForUpdate();
                 }}
                 onReload={() => {

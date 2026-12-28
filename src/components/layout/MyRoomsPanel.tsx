@@ -170,6 +170,7 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
   const moving = useMyRooms((s) => s.moving);
   const showToast = useCloudStore((s) => s.showToast);
   const kept = useMyRooms((s) => s.kept);
+  const hidden = useMyRooms((s) => s.hidden);
   const roomId = useLayoutStore((s) => s.roomId);
   const [name, setName] = useState('');
   /** 저장한 방을 편집 중일 때 [새 방으로 저장]을 눌러 이름을 적는 중 */
@@ -265,7 +266,12 @@ export function MyRoomsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
-      {mine.length === 0 && moving === 'idle' && <p className="rounded-lg bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">아직 저장한 방이 없어요</p>}
+      {hidden > 0 && (
+        <p role="status" className="mt-2 break-keep rounded-lg bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900">
+          이 버전에서 열 수 없는 방이 {hidden}개 있어요. 지워지지 않았으니 앱을 최신 버전으로 업데이트한 뒤 다시 열어 보세요.
+        </p>
+      )}
+      {mine.length === 0 && hidden === 0 && moving === 'idle' && <p className="rounded-lg bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">아직 저장한 방이 없어요</p>}
       {moving === 'busy' && <p className="py-3 text-center text-xs text-slate-500">예전에 저장한 방을 가져오는 중...</p>}
       {moving === 'offline' && <p className="break-keep py-3 text-center text-xs text-slate-500">예전에 저장한 방은 인터넷에 연결한 뒤 다시 열면 나타나요</p>}
       {backups.length > 0 && (

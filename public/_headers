@@ -1,3 +1,8 @@
 # Cloudflare Pages 응답 헤더. vercel.json 의 headers 와 같은 규칙 (Vercel 을 쓰는 동안은 두 파일을 함께 고칠 것)
 /assets/*
   Cache-Control: public, max-age=604800, immutable
+
+# 설치한 안드로이드 앱(https://localhost)이 최신 버전을 확인함 (src/lib/appUpdate.ts)
+/app-version.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache

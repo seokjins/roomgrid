@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { metaOf, useLayoutStore, type LayoutState } from '../store/layoutStore';
 import { store } from './deviceStore';
-import { contentKey, keepCurrentWork, keepWork, removeKept } from './myRooms';
+import { contentKey, keepCurrentWork, keepHidden, keepWork, removeKept } from './myRooms';
 import { isSnapshot, setUrlLayoutId, urlLayoutId } from './snapshot';
 
 /**
@@ -73,6 +73,7 @@ function apply(v: Saved): boolean {
 function otherTabSaved(): boolean {
   const saved = read();
   if (!saved || saved.stamp === seen) return false;
+  if (!isSnapshot(saved.snapshot)) keepHidden(saved.snapshot, String(saved.title));
   const s = useLayoutStore.getState();
   if (isSnapshot(saved.snapshot) && (contentKey(saved.snapshot) !== contentKey(s.getSnapshot()) || saved.title !== s.title)) return true;
   seen = saved.stamp;
@@ -123,7 +124,8 @@ export function openOtherTab(): boolean {
 export function restoreAutosave() {
   try {
     const v = read();
-    if (v) apply(v);
+    // 새 버전에서 만든 방이라 읽지 못하면, 기본 방으로 덮이기 전에 원본을 남겨 둠
+    if (v && !apply(v)) keepHidden(v.snapshot, String(v.title));
   } catch {
     /* 읽을 수 없으면 기본 방으로 시작 */
   }

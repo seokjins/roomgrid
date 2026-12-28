@@ -1,6 +1,8 @@
+import { Capacitor } from '@capacitor/core';
 import { create } from 'zustand';
 import { metaOf, useLayoutStore } from '../store/layoutStore';
 import { autosaveStamp, setAutosaveStamp } from './autosave';
+import { timedFetch } from './network';
 import { isSnapshot } from './snapshot';
 
 /**
@@ -14,7 +16,8 @@ const CHECK_GAP_MS = 60_000;
 /** 계속 켜 둔 화면에서 확인하는 간격 */
 const CHECK_EVERY_MS = 10 * 60_000;
 
-export const useUpdateStore = create<{ ready: boolean }>()(() => ({ ready: false }));
+/** ready: 웹에 새 버전이 있음 · app: 설치한 안드로이드 앱이 스토어의 것보다 오래됨(old), 더는 지원하지 않음(unsupported) */
+export const useUpdateStore = create<{ ready: boolean; app: 'latest' | 'old' | 'unsupported' }>()(() => ({ ready: false, app: 'latest' }));
 
 const BUNDLE = /\/assets\/index-[\w-]+\.js/;
 
@@ -27,8 +30,23 @@ async function isOutdated(): Promise<boolean> {
   return !!latest && latest !== running;
 }
 
+/** 웹에 올려 둔 앱 버전 표 (public/app-version.json). 앱은 화면 파일을 안에 담고 있어 웹을 고쳐 배포해도 바뀌지 않으므로 따로 확인함 */
+const VERSION_URL = 'https://roomgrid.kr/app-version.json';
+
+/** 설치한 앱의 versionCode 와 비교. 표를 읽지 못하면 아무것도 막지 않음 */
+async function checkApp() {
+  const [{ App }, res] = await Promise.all([import('@capacitor/app'), timedFetch(VERSION_URL, { cache: 'no-store' })]);
+  if (!res.ok) return;
+  const { latest, min } = ((await res.json()) as { android?: { latest?: unknown; min?: unknown } }).android ?? {};
+  const mine = Number((await App.getInfo()).build);
+  if (!mine) return;
+  if (typeof min === 'number' && mine < min) useUpdateStore.setState({ app: 'unsupported' });
+  else if (typeof latest === 'number' && mine < latest) useUpdateStore.setState({ app: 'old' });
+}
+
 /** 지금 바로 서버의 버전과 비교. 새 버전이 있으면 안내를 띄움 */
 export function checkForUpdate() {
+  if (Capacitor.isNativePlatform()) return void checkApp().catch(() => {});
   if (useUpdateStore.getState().ready) return;
   isOutdated().then(
     (ready) => ready && useUpdateStore.setState({ ready }),
@@ -37,6 +55,7 @@ export function checkForUpdate() {
 }
 
 export function watchForUpdate() {
+  if (Capacitor.isNativePlatform()) return checkForUpdate(); // 앱은 켤 때 한 번
   let last = Date.now();
   const check = () => {
     if (document.visibilityState !== 'visible' || Date.now() - last < CHECK_GAP_MS) return;

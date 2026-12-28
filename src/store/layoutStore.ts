@@ -8,7 +8,7 @@ import { placeFurniture } from '../lib/geometry';
 import { normalizeColor } from '../lib/colors';
 import { nudgeMove, snapMove } from '../lib/planGuides';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
-import { sanitizeFurniture } from '../lib/snapshot';
+import { MAX_FURNITURE, sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
 import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf, widthRange } from '../lib/openings';
@@ -76,7 +76,8 @@ export interface LayoutState {
   undo: () => void;
   redo: () => void;
 
-  addFurniture: (type: FurnitureType) => void;
+  /** 가구가 MAX_FURNITURE 개면 더하지 않고 false */
+  addFurniture: (type: FurnitureType) => boolean;
   /** 원하는 중심점으로 이동 (그리드·정렬 스냅과 벽 제한은 내부에서 처리) */
   moveFurniture: (id: string, cx: number, cy: number, live?: boolean) => void;
   /**
@@ -265,12 +266,14 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   addFurniture: (type) => {
     const s = get();
+    if (s.furniture.length >= MAX_FURNITURE) return false;
     const { room } = s;
     const sized = normalizeSize({ type, ...defaultSize(type), rotation: 0 as Rotation }, room);
     const base = { w: sized.w, d: sized.d, h: sized.h, rotation: 0 as Rotation };
     const made: Furniture = { id: newId(type), type, ...base, x: 0, y: 0, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
     const item = { ...made, ...freeSpot(made, room, s.openings, s.furniture) };
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
+    return true;
   },
 
   moveFurniture: (id, cx, cy, live) => {
