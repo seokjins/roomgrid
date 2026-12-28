@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ToastKind } from '../components/layout/ToastBubble';
 import { copyText } from '../lib/clipboard';
-import { LayoutUnavailable, loadLayout, uploadLayout } from '../lib/layoutApi';
+import { LayoutUnavailable, ShareRefused, loadLayout, uploadLayout } from '../lib/layoutApi';
 import { keepCurrentWork, NO_ROOM_TO_KEEP } from '../lib/myRooms';
 import { isNetworkError, isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
@@ -100,6 +100,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
         console.error(e);
         set({ status: 'error' });
         if (isNetworkError(e)) get().showToast('info', NETWORK_MESSAGE);
+        else if (e instanceof ShareRefused) get().showToast('error', e.message, 5000);
         else get().showToast('error', '공유 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요');
         return null;
       },

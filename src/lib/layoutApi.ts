@@ -19,6 +19,14 @@ export interface LayoutRecord {
 /** 이보다 오래 답이 없으면 연결 문제로 봄 (ms) */
 const UPLOAD_TIMEOUT = 15_000;
 
+/** 서버가 공유를 받지 않은 까닭 (supabase/share_limits.sql). message 를 그대로 보여 줌 */
+export class ShareRefused extends Error {}
+const REFUSALS: Record<string, string> = {
+  share_too_many: '짧은 시간에 공유를 여러 번 했어요. 나중에 다시 시도해 주세요',
+  share_full: '지금은 새 공유 링크를 만들 수 없어요. 문의하기로 알려 주세요',
+  share_invalid: '방이 너무 커서 공유할 수 없어요. 가구를 줄여 주세요',
+};
+
 /** 현재 배치를 새 행으로 올리고 id 를 받음 (이미 보낸 공유 링크의 내용은 바뀌지 않도록 항상 새로 만듦) */
 export async function uploadLayout(title: string, snapshot: LayoutSnapshot): Promise<string> {
   const abort = new AbortController();
@@ -27,6 +35,8 @@ export async function uploadLayout(title: string, snapshot: LayoutSnapshot): Pro
     const { data, error } = await (await getSupabase())
       .rpc('create_shared_layout', { p_title: title, p_option_name: 'A', p_room_data: snapshot })
       .abortSignal(abort.signal);
+    const refusal = error && /share_(?:too_many|full|invalid)/.exec(error.message)?.[0];
+    if (refusal) throw new ShareRefused(REFUSALS[refusal]);
     if (error) throw new Error(abort.signal.aborted ? 'network timeout' : error.message);
     if (typeof data !== 'string') throw new Error('공유한 방의 id 를 받지 못함');
     return data;
