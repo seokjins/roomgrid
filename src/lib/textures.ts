@@ -457,7 +457,8 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** 노트북·모니터 화면: 새벽 능선 월페이퍼 위에 일정 앱 창 하나 (상표·로고 없음). 좌표는 1280×800 기준 */
-function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
+/** 노을 진 능선 (노트북 바탕 화면 · 이동식 TV 화면) */
+function drawRidges(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.scale(w / 1280, h / 800);
   const sky = ctx.createLinearGradient(0, 0, 0, 800);
   for (const [at, color] of [[0, '#48698f'], [0.42, '#8fb0c9'], [0.68, '#e9cdb1'], [1, '#f3dcc3']] as const) sky.addColorStop(at, color);
@@ -478,6 +479,10 @@ function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
     ctx.lineTo(1280, 800);
     ctx.fill();
   }
+}
+
+function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  drawRidges(ctx, w, h);
 
   const box = (x: number, y: number, bw: number, bh: number, r: number, color: string) => {
     roundRect(ctx, x, y, bw, bh, r);
@@ -640,6 +645,7 @@ export const rugWeaveTexture = () =>
 export const brushedTexture = () => makeSpec('brushed', [SIZE, 128], [0.3, 0.08], drawBrushed, () => brushedRelief('brushed'));
 export const skyTexture = (night: boolean) => makeSpec(`sky-${night ? 'night' : 'day'}`, [SIZE, SIZE], [1, 1], night ? drawSkyNight : drawSkyDay);
 export const screenTexture = () => makeSpec('screen', [1280, 800], [1, 1], drawScreen);
+export const tvScreenTexture = () => makeSpec('tv-screen', [640, 400], [1, 1], drawRidges);
 export const lampShadeTexture = () => makeSpec('lamp-shade', [8, 64], [1, 1], drawLampShade);
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);
 export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);

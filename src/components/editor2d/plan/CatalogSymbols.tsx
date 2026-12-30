@@ -1,5 +1,6 @@
-import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, slatLayout, sofaSeats } from '../../../lib/furnitureSize';
+import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats } from '../../../lib/furnitureSize';
 import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../../types/layout';
+import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
 import { INK, LINE, THIN } from './planStyle';
 
 /**
@@ -17,6 +18,8 @@ export interface SymbolProps {
   /** 세부 선 굵기 (cm) */
   thin: number;
   plantStyle?: PlantStyle;
+  /** 높이에 따라 모양이 달라지는 것(세탁기 타워·바 테이블)에만 씀 */
+  h?: number;
 }
 
 const LEAF = '#a9c79a';
@@ -251,6 +254,16 @@ function Vanity({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
 function Mirror({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   const hw = w / 2;
   const hd = d / 2;
+  if (mirrorLeans(d)) {
+    // 벽에 기댄 거울: 앞쪽 거울면 이중선 + 반사 사선
+    return (
+      <>
+        <rect x={-hw} y={-hd} width={w} height={d} rx={0.8} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
+        <line x1={-hw + 2} y1={hd - d * 0.28} x2={hw - 2} y2={hd - d * 0.28} stroke="#0284c7" strokeWidth={thin * 1.3} />
+        <path d={[-0.3, 0, 0.3].map((k) => `M ${k * w - 1.5} ${hd - d * 0.36} L ${k * w + 2} ${-hd + d * 0.16}`).join(' ')} stroke={LINE} strokeWidth={thin} />
+      </>
+    );
+  }
   return (
     <>
       <rect x={-hw} y={-hd} width={w} height={d} fill="#ffffff" fillOpacity={0.35} stroke={stroke} strokeWidth={strokeWidth * 0.7} strokeDasharray="4 3" />
@@ -412,6 +425,13 @@ export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'ch
   plant: Plant,
   slatPartition: SlatPartition,
   flutedPartition: FlutedPartition,
+  sink: Sink,
+  diningTable: DiningTable,
+  mobileTv: MobileTv,
+  washer: Washer,
+  standAC: StandAC,
+  wallAC: WallAC,
+  shoeRack: ShoeRack,
 };
 
 /** 이름·치수를 쓸 로컬 영역 (중심 원점 기준 좌상단 + 크기). 따로 정할 필요가 없으면 null */
@@ -438,6 +458,24 @@ export function catalogLabelArea({ type, w, d }: Pick<Furniture, 'type' | 'w' | 
       return box(3, 3, 3, 5);
     case 'mirror':
       return box(9, 3, 9, 11);
+    case 'sink': {
+      // 쿡탑과 볼 사이가 넓으면 그 사이에, 좁으면 앞쪽 띠에 한 줄로
+      const { cook, bowl } = sinkLayout(w, d);
+      const from = cook.x + cook.w;
+      return bowl.x - from >= 40 ? { x: from + 2, y: bowl.y, w: bowl.x - from - 4, h: bowl.h } : box(3, bowl.y + bowl.h + d / 2 + 0.4, 3, 3.4);
+    }
+    case 'diningTable':
+      return box(9, 3, 9, 3);
+    case 'mobileTv':
+      return box(8, d * 0.35 + 5, 8, 7);
+    case 'washer':
+      return box(4, 4, 4, 8);
+    case 'standAC':
+      return box(1.5, 4, 1.5, 9);
+    case 'wallAC':
+      return box(3, 2, 3, 4.5);
+    case 'shoeRack':
+      return box(3, 3, 3, 5);
     case 'cafeTable':
     case 'floorLamp':
       return box(w * 0.13, d * 0.2, w * 0.13, d * 0.2);

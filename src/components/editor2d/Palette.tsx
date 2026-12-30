@@ -1,4 +1,4 @@
-import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, isRoundType } from '../../data/furnitureCatalog';
+import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, inCategory, isRoundType } from '../../data/furnitureCatalog';
 import { MAX_FURNITURE } from '../../lib/snapshot';
 import { FRAME_DEFAULT } from '../../lib/wallFrames';
 import { useCloudStore } from '../../store/cloudStore';
@@ -33,7 +33,7 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
   const addWallFrame = useLayoutStore((s) => s.addWallFrame);
   const tab = useUiStore((s) => s.paletteTab);
   const setTab = useUiStore((s) => s.setPaletteTab);
-  const types = CATALOG_ORDER.filter((t) => tab === 'all' || FURNITURE_CATALOG[t].category === tab);
+  const types = CATALOG_ORDER.filter((t) => inCategory(t, tab));
 
   const addFrame = () => {
     if (!addWallFrame()) useCloudStore.getState().showToast('info', '네 벽 모두 액자를 걸 빈자리가 없어요');

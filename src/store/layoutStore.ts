@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import { createStore, useStore, type StateCreator, type StoreApi } from 'zustand';
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
+import { isWallMounted } from '../data/furnitureCatalog';
 import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from '../lib/furnitureSize';
 import { freeSpot } from '../lib/freeSpot';
 import { placeFurniture } from '../lib/geometry';
@@ -11,6 +12,7 @@ import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_FURNITURE, sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
+import { findUnitSpot, moveOnWall, rehang, turnToNextWall } from '../lib/wallUnits';
 import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf, widthRange } from '../lib/openings';
 import { findOpeningSpot } from '../lib/openingSpot';
 import type {
@@ -271,7 +273,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const sized = normalizeSize({ type, ...defaultSize(type), rotation: 0 as Rotation }, room);
     const base = { w: sized.w, d: sized.d, h: sized.h, rotation: 0 as Rotation };
     const made: Furniture = { id: newId(type), type, ...base, x: 0, y: 0, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
-    const item = { ...made, ...freeSpot(made, room, s.openings, s.furniture) };
+    const item = { ...made, ...(isWallMounted(type) ? findUnitSpot(made, room, s.openings, s.furniture, s.wallFrames) : freeSpot(made, room, s.openings, s.furniture)) };
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
     return true;
   },
@@ -280,7 +282,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
-    const pos = snapMove(target, cx, cy, s.room, s.furniture);
+    const pos = isWallMounted(target.type) ? moveOnWall(target, cx, cy, s.room) : snapMove(target, cx, cy, s.room, s.furniture);
     if (pos.x === target.x && pos.y === target.y) return; // 변화 없으면 렌더 생략
     set({
       furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
@@ -314,7 +316,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
-    const pos = nudgeMove(target, dirX, dirY, fine, s.room);
+    const step = nudgeMove(target, dirX, dirY, fine, s.room);
+    const pos = isWallMounted(target.type) ? rehang({ ...target, ...step }, s.room) : step;
     if (pos.x === target.x && pos.y === target.y) return;
     set({
       furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
@@ -330,6 +333,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       ...recordHistory(s, null),
       furniture: s.furniture.map((f) => {
         if (f.id !== id) return f;
+        if (isWallMounted(f.type)) return turnToNextWall(f, s.room);
         const rotation = ((f.rotation + 90) % 360) as Rotation;
         // 회전하면 가로·세로가 바뀌므로 방보다 길어지는 경우 치수도 함께 보정
         const turned = normalizeSize({ ...f, rotation }, s.room);
@@ -347,7 +351,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const size = normalizeSize({ ...cur, ...patch }, s.room);
     if (size.w === cur.w && size.d === cur.d && size.h === cur.h && size.plantStyle === cur.plantStyle) return;
     const pos = resizedPosition(sizeBase.item, size, s.room);
-    const furniture = s.furniture.map((f) => (f.id === id ? { ...size, ...pos } : f));
+    const resized = { ...size, ...pos };
+    const furniture = s.furniture.map((f) => (f.id !== id ? f : isWallMounted(f.type) ? rehang(resized, s.room) : resized));
     sizeBase.last = furniture;
     set({ furniture, dirty: true, ...recordHistory(s, `size:${id}`) });
   },

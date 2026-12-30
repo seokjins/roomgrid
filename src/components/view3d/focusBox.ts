@@ -1,4 +1,6 @@
 import { Vector3 } from 'three';
+import { isWallMounted } from '../../data/furnitureCatalog';
+import { mountHeight } from '../../lib/wallUnits';
 import { offWall } from '../../lib/interiorView';
 import type { LayoutState } from '../../store/layoutStore';
 import { FLOOR_Y, M, toWorld } from './coords';
@@ -8,7 +10,7 @@ export function focusBox(id: string, { furniture, wallFrames, room }: Pick<Layou
   const f = furniture.find((x) => x.id === id);
   if (f) {
     const [x, z] = toWorld(f.x, f.y, room);
-    return { center: new Vector3(x, FLOOR_Y + M(f.h) / 2, z), radius: M(Math.hypot(f.w, f.d, f.h)) / 2 };
+    return { center: new Vector3(x, FLOOR_Y + M(isWallMounted(f.type) ? mountHeight(f, room) : 0) + M(f.h) / 2, z), radius: M(Math.hypot(f.w, f.d, f.h)) / 2 };
   }
   const w = wallFrames.find((x) => x.id === id);
   if (!w) return null;

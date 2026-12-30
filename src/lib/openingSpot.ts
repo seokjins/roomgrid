@@ -1,10 +1,11 @@
 import type { DoorOpening, Furniture, Opening, Room, WallFrame, WindowOpening } from '../types/layout';
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import { DOORWAY_DEPTH } from './diagnostics';
 import { footprintParts } from './footprints';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
 import { DOOR_DEFAULT, WALLS, WINDOW_DEFAULT, clampOpeningSize, freeOffset, wallLength } from './openings';
 import { frameOpeningOverlaps } from './wallFrames';
+import { wallSpot } from './wallUnits';
 
 /** 자리가 좁으면 차례로 줄여 볼 폭 (cm) */
 const WIDTHS = { door: [90, 80, 70, 60], window: [120, 100, 80, 60] } as const;
@@ -18,12 +19,13 @@ const COVERS = 40;
  * 비어 있는 벽의 가운데에 가까운 곳을 고름. 어느 벽에도 들어가지 않으면 null.
  */
 export function findOpeningSpot(id: string, kind: Opening['kind'], room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[]): Opening | null {
-  const items = furniture.filter((f) => !isFloorDecor(f.type));
+  const items = furniture.filter((f) => takesFloor(f.type));
+  const hung = [...frames, ...furniture.filter((f) => isWallMounted(f.type)).map((f) => wallSpot(f, room))];
   const doors = openings.filter((o): o is DoorOpening => o.kind === 'door');
 
   /** 가구·액자·다른 문과 부딪치는 정도 */
   const clash = (op: Opening) => {
-    let hits = frames.filter((f) => frameOpeningOverlaps(f, [op]).length > 0).length;
+    let hits = hung.filter((f) => frameOpeningOverlaps(f, [op]).length > 0).length;
     if (op.kind === 'door') {
       const swing = doorSwing(op, room);
       const front = doorwayRect(op, room, DOORWAY_DEPTH);

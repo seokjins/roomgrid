@@ -1,6 +1,6 @@
-import type { FurnitureType } from '../types/layout';
+import type { Furniture, FurnitureType } from '../types/layout';
 
-export type CategoryId = 'bedroom' | 'desk' | 'storage' | 'living' | 'appliance';
+export type CategoryId = 'bedroom' | 'desk' | 'storage' | 'living' | 'kitchen' | 'appliance';
 
 export interface CatalogItem {
   type: FurnitureType;
@@ -8,6 +8,8 @@ export interface CatalogItem {
   /** 2D 도면에 쓰는 짧은 이름 (없으면 label) */
   planLabel?: string;
   category: CategoryId;
+  /** 함께 보여 줄 다른 분류 탭 */
+  also?: CategoryId[];
   w: number;
   d: number;
   h: number;
@@ -38,14 +40,22 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   bookshelf: { type: 'bookshelf', label: '책장', category: 'storage', w: 80, d: 30, h: 180, color: '#d6c3a5', accent: '#6b7280', fill: '#efe5d6' },
   hanger: { type: 'hanger', label: '스탠드 행거', category: 'storage', w: 100, d: 40, h: 165, color: '#3a3f46', accent: '#c19a6b', fill: '#e6e8eb' },
   drawers: { type: 'drawers', label: '서랍장', category: 'storage', w: 80, d: 40, h: 80, color: '#d2b48c', accent: '#8a6a45', fill: '#f0e4d3' },
+  shoeRack: { type: 'shoeRack', label: '신발장', category: 'storage', w: 80, d: 35, h: 105, color: '#e9e4da', accent: '#c19a6b', fill: '#f1ece3' },
   // 거실·식사
   sofa: { type: 'sofa', label: '2인 소파', category: 'living', w: 140, d: 80, h: 75, color: '#b9ad9b', accent: '#7a5534', fill: '#e8e2d8' },
   cafeTable: { type: 'cafeTable', label: '원형 테이블', category: 'living', w: 80, d: 80, h: 72, color: '#d9bd96', accent: '#e8e8e6', fill: '#f3e8d6' },
   floorTable: { type: 'floorTable', label: '좌식 테이블', category: 'living', w: 90, d: 55, h: 35, color: '#b88a5c', accent: '#8f6a45', fill: '#ecdcc8' },
   tvStand: { type: 'tvStand', label: 'TV 거실장', category: 'living', w: 120, d: 40, h: 45, color: '#a67c52', accent: '#2b2f36', fill: '#e8d8c5' },
+  mobileTv: { type: 'mobileTv', label: '이동식 TV', category: 'living', also: ['appliance'], w: 62, d: 40, h: 125, color: '#eceae5', accent: '#1b1f24', fill: '#eef0f2' },
+  // 주방
+  sink: { type: 'sink', label: '싱크대', category: 'kitchen', also: ['storage'], w: 120, d: 60, h: 85, color: '#ece8e0', accent: '#d9d6cf', fill: '#f1eee8' },
+  diningTable: { type: 'diningTable', label: '식탁·바 테이블', planLabel: '식탁', category: 'kitchen', also: ['living'], w: 100, d: 60, h: 75, color: '#c9a274', accent: '#3f444c', fill: '#f0e2cd' },
   // 가전·데코
-  fridge: { type: 'fridge', label: '냉장고', category: 'appliance', w: 55, d: 60, h: 155, color: '#e6e8ea', accent: '#9aa1a9', fill: '#eceff2' },
-  microwaveRack: { type: 'microwaveRack', label: '렌지대', category: 'appliance', w: 60, d: 45, h: 120, color: '#dcc7a6', accent: '#3a3f46', fill: '#f1e7d7' },
+  fridge: { type: 'fridge', label: '냉장고', category: 'appliance', also: ['kitchen'], w: 55, d: 60, h: 155, color: '#e6e8ea', accent: '#9aa1a9', fill: '#eceff2' },
+  microwaveRack: { type: 'microwaveRack', label: '렌지대', category: 'appliance', also: ['kitchen'], w: 60, d: 45, h: 120, color: '#dcc7a6', accent: '#3a3f46', fill: '#f1e7d7' },
+  washer: { type: 'washer', label: '세탁기·건조기', planLabel: '세탁기', category: 'appliance', w: 60, d: 65, h: 85, color: '#eceeef', accent: '#2b2f36', fill: '#eef2f5' },
+  standAC: { type: 'standAC', label: '스탠드 에어컨', planLabel: '에어컨', category: 'appliance', w: 36, d: 36, h: 187, color: '#f0f0ed', accent: '#c9a36a', fill: '#e6f1f6' },
+  wallAC: { type: 'wallAC', label: '벽걸이 에어컨', category: 'appliance', w: 80, d: 22, h: 30, color: '#f3f3f1', accent: '#c3c7cc', fill: '#e0eff7' },
   vanity: { type: 'vanity', label: '화장대', category: 'appliance', w: 70, d: 40, h: 130, color: '#efe9e0', accent: '#c9a36a', fill: '#f4f0e9' },
   mirror: { type: 'mirror', label: '전신거울', category: 'appliance', w: 45, d: 40, h: 165, color: '#c49a6c', accent: '#8f6a45', fill: '#e6eef2' },
   dryingRack: { type: 'dryingRack', label: '빨래건조대', category: 'appliance', w: 110, d: 60, h: 100, color: '#d5d8dc', accent: '#6b7280', fill: '#eef1f4' },
@@ -62,6 +72,7 @@ export const CATEGORY_TABS: { id: CategoryId | 'all'; label: string }[] = [
   { id: 'desk', label: '책상' },
   { id: 'storage', label: '수납' },
   { id: 'living', label: '거실' },
+  { id: 'kitchen', label: '주방' },
   { id: 'appliance', label: '가전·데코' },
 ];
 
@@ -69,6 +80,29 @@ export const CATALOG_ORDER = Object.keys(FURNITURE_CATALOG) as FurnitureType[];
 
 /** 바닥 장식(러그): 가구 겹침·문 열림·통로 계산에서 빼고 다른 가구 아래에 그림 */
 export const isFloorDecor = (type: FurnitureType) => type === 'rug';
+
+/** 벽 위쪽에 거는 가전(벽걸이 에어컨): 늘 벽에 붙고, 바닥은 차지하지 않음 */
+export const isWallMounted = (type: FurnitureType) => type === 'wallAC';
+
+/** 바닥을 차지해 겹침·문 열림·통로 계산에 넣는 가구 */
+export const takesFloor = (type: FurnitureType) => !isFloorDecor(type) && !isWallMounted(type);
+
+/** 이 탭에 보여 줄 가구인지 */
+export const inCategory = (type: FurnitureType, tab: CategoryId | 'all') => {
+  const { category, also } = FURNITURE_CATALOG[type];
+  return tab === 'all' || category === tab || !!also?.includes(tab);
+};
+
+/** 이보다 높으면 세탁기 위에 건조기를 올린 타워 / 식탁이 아니라 바 테이블 (cm) */
+export const WASHER_TOWER_H = 140;
+export const BAR_TABLE_H = 90;
+
+/** 놓인 가구의 이름: 같은 종류라도 규격에 따라 부르는 이름이 다른 것을 구분 */
+export function furnitureName({ type, h }: Pick<Furniture, 'type' | 'h'>): string {
+  if (type === 'washer') return h >= WASHER_TOWER_H ? '세탁·건조 타워' : '드럼 세탁기';
+  if (type === 'diningTable') return h >= BAR_TABLE_H ? '바 테이블' : '식탁';
+  return FURNITURE_CATALOG[type].label;
+}
 
 /** 공간을 나누는 얇은 가벽 (바닥부터 천장 가까이까지) */
 export const isPartition = (type: FurnitureType) => type === 'slatPartition' || type === 'flutedPartition';

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
-import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, sofaSeats } from '../../lib/furnitureSize';
+import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, mirrorLeans, sofaSeats } from '../../lib/furnitureSize';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import type { Sides } from '../../lib/treatments';
@@ -10,6 +10,7 @@ import type { FurnitureType, PlantStyle, Rect } from '../../types/layout';
 import { M } from './coords';
 import { useDaylight } from './daylight';
 import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat, steelMat, woodMat } from './materials';
+import { DiningTable, LeaningMirror, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeModels';
 import { FlutedPartition, SlatPartition } from './Partitions';
 import { RBox, type V3 } from './parts';
 import { Bedding, Keyboard, Monitor, Mug, Rod, Slab, Turned, discProfile, loftGeometry, useGeometry, type Ring } from './pieces';
@@ -23,7 +24,7 @@ import { SoftBox } from './soft';
  * 전체를 늘이는 scale 대신 다리·판 두께·쿠션 두께를 실제 치수로 두고 폭·깊이·높이에 맞춰 다시 배치한다.
  */
 
-interface PieceProps {
+export interface PieceProps {
   w: number;
   d: number;
   h: number;
@@ -519,11 +520,12 @@ function Fridge({ w, d, h, tint }: PieceProps) {
   const doorT = 0.055;
   const gap = 0.008;
   const all = h - base - 0.006;
-  // 위 냉동실 문은 전체의 30% 안팎 (35~55cm)
+  // 미니 냉장고는 문 하나, 그보다 크면 위 냉동실 문이 전체의 30% 안팎 (26~55cm)
+  const single = h < 1;
   const upper = clampNum(all * 0.3, 0.26, 0.55);
   const lower = all - upper - gap;
   const z = d / 2 - doorT / 2;
-  const doors = [
+  const doors = single ? [{ y: base + all / 2, h: all, grip: all / 2 - 0.2 }] : [
     { y: base + lower / 2, h: lower, grip: lower / 2 - 0.2 },
     { y: base + lower + gap + upper / 2, h: upper, grip: -upper / 2 + 0.13 },
   ];
@@ -539,9 +541,9 @@ function Fridge({ w, d, h, tint }: PieceProps) {
       {doors.map((door) => (
         <group key={door.y} position={[0, door.y, z]}>
           <RBox args={[w, door.h, doorT]} radius={0.014} material={shell} />
-          {/* 왼쪽 세로 손잡이 홈 (경첩은 오른쪽) */}
+          {/* 문 옆면에 숨은 세로 손잡이: 얕은 홈 + 문과 같은 색의 얇은 입술 (경첩은 오른쪽) */}
           <RBox args={[0.02, 0.24, 0.004]} radius={0.0015} position={[-w / 2 + 0.05, door.grip, doorT / 2 + 0.0005]} material={gapMat()} castShadow={false} />
-          <RBox args={[0.012, 0.25, 0.01]} radius={0.004} position={[-w / 2 + 0.066, door.grip, doorT / 2 + 0.003]} material={metalMat('#c3c7cc')} />
+          <RBox args={[0.012, 0.25, 0.01]} radius={0.004} position={[-w / 2 + 0.066, door.grip, doorT / 2 - 0.0025]} material={steelMat(toneColor(color, -0.16))} />
           <RBox args={[0.004, Math.min(0.24, door.h - 0.04), 0.03]} radius={0.0015} position={[-w / 2 + 0.0008, door.grip, 0]} material={gapMat()} castShadow={false} />
         </group>
       ))}
@@ -673,6 +675,8 @@ function Vanity({ w, d, h, tint }: PieceProps) {
     </>
   );
 }
+
+const Mirror = (p: PieceProps) => (mirrorLeans(p.d * 100) ? <LeaningMirror {...p} /> : <StandingMirror {...p} />);
 
 function StandingMirror({ w, d, h, tint }: PieceProps) {
   const frame = boardMat(tint ?? FURNITURE_CATALOG.mirror.color, true);
@@ -835,11 +839,18 @@ export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'cha
   fridge: Fridge,
   microwaveRack: MicrowaveRack,
   vanity: Vanity,
-  mirror: StandingMirror,
+  mirror: Mirror,
   dryingRack: DryingRack,
   floorLamp: FloorLamp,
   rug: NoModel,
   plant: PlantModel,
   slatPartition: SlatPartition,
   flutedPartition: FlutedPartition,
+  sink: Sink,
+  diningTable: DiningTable,
+  mobileTv: MobileTv,
+  washer: Washer,
+  standAC: StandAC,
+  wallAC: WallAC,
+  shoeRack: ShoeRack,
 };

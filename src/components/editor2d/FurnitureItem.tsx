@@ -1,6 +1,7 @@
 import { memo, type PointerEvent } from 'react';
-import { FURNITURE_CATALOG, isPartition } from '../../data/furnitureCatalog';
+import { FURNITURE_CATALOG, furnitureName } from '../../data/furnitureCatalog';
 import { planFill } from '../../lib/colors';
+import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
 import type { Furniture, Rect } from '../../types/layout';
 import { FurnitureSymbol, labelArea } from './plan/FurnitureSymbol';
@@ -111,7 +112,8 @@ export const FurnitureItem = memo(function FurnitureItem({
   const sideways = !labelSpot && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const lines = labelSpot === null ? [] : fitLabel(meta.planLabel ?? meta.label, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
+  const name = item.type === 'diningTable' ? furnitureName(item) : meta.planLabel ?? meta.label;
+  const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
   const grab = { w: Math.max(fw, MIN_GRAB_PX * unit), h: Math.max(fd, MIN_GRAB_PX * unit) };
@@ -124,12 +126,13 @@ export const FurnitureItem = memo(function FurnitureItem({
       style={{ cursor: dragging ? 'grabbing' : 'grab' }}
       data-furniture={item.id}
     >
-      {isPartition(item.type) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
+      {isThin(item) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
       <g transform={`rotate(${item.rotation})`}>
         <FurnitureSymbol
           type={item.type}
           w={item.w}
           d={item.d}
+          h={item.h}
           plantStyle={item.plantStyle}
           fill={fill}
           stroke={stroke}

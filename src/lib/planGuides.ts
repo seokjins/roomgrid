@@ -1,5 +1,5 @@
 import type { Furniture, Point, Rect, Room } from '../types/layout';
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { takesFloor } from '../data/furnitureCatalog';
 import { footprintParts } from './footprints';
 import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 
@@ -12,8 +12,8 @@ const EPS = 0.05;
 /** 다른 가구·벽 정렬선에 끌려가는 최대 거리 (10cm 그리드 반 칸) */
 const ALIGN_SNAP = 5;
 
-/** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그는 제외) */
-const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && !isFloorDecor(f.type));
+/** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그와 머리 위의 벽걸이 에어컨은 제외) */
+const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && takesFloor(f.type));
 
 type Axis = 'x' | 'y';
 const startOf = (r: Rect, a: Axis) => (a === 'x' ? r.x : r.y);
@@ -148,8 +148,8 @@ export interface Clearance {
 /** 가구 네 면에서 가장 먼저 만나는 벽·가구까지의 빈 거리 (붙어 있는 면은 제외) */
 export function clearances(item: Furniture, room: Room, furniture: Furniture[]): Clearance[] {
   const me = footprint(item);
-  // 러그는 가구 밑에 깔리므로 벽까지의 거리만 잼
-  const others = isFloorDecor(item.type) ? [] : neighbours(item, furniture).flatMap(footprintParts);
+  // 러그는 가구 밑에, 벽걸이 에어컨은 가구 위에 있으므로 벽까지의 거리만 잼
+  const others = !takesFloor(item.type) ? [] : neighbours(item, furniture).flatMap(footprintParts);
   const list: Clearance[] = [];
 
   for (const axis of ['x', 'y'] as Axis[]) {

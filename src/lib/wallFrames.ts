@@ -1,6 +1,8 @@
 import type { ArtStyle, Furniture, Opening, Room, Wall, WallFrame } from '../types/layout';
+import { isWallMounted } from '../data/furnitureCatalog';
 import { normalizeColor } from './colors';
 import { clamp, footprint } from './geometry';
+import { wallSpot } from './wallUnits';
 import { HEAD_MARGIN, WALLS, WALL_PLAN_LABEL, wallLength, type NumRange } from './openings';
 
 /** 벽걸이 액자 배치 규칙 (순수 함수). 위치 기준은 문·창문과 같은 벽 시작점 offset(cm) */
@@ -98,9 +100,13 @@ export function placeFrame(f: WallFrame, wall: Wall, desired: number, room: Room
   return best === null ? null : { ...sized, offset: best };
 }
 
-/** 벽 바로 앞에 서서 이 높이의 액자를 가리는 키 큰 가구(책장·옷장·냉장고)의 벽 구간 */
+/** 벽 바로 앞에 서서 이 높이의 액자를 가리는 키 큰 가구(책장·옷장·냉장고)와 벽걸이 에어컨의 벽 구간 */
 function hiddenSpans(f: WallFrame, wall: Wall, room: Room, furniture: Furniture[]): [number, number][] {
   return furniture.flatMap((item) => {
+    if (isWallMounted(item.type)) {
+      const u = wallSpot(item, room);
+      return u.wall === wall && meets(vertical(f), vertical(u)) ? [horizontal(u)] : [];
+    }
     const r = footprint(item);
     const gap = { N: r.y, S: room.depth - r.y - r.h, W: r.x, E: room.width - r.x - r.w }[wall];
     if (item.h <= f.mountHeight || gap > 40) return [];

@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { furnitureName } from '../../data/furnitureCatalog';
 import { frameColor, planFill } from '../../lib/colors';
 import { OPENING_LABEL } from '../../lib/openings';
 import { useBackLayer } from '../../hooks/useBackLayer';
@@ -44,7 +44,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const toggle = () => setExpandedFor(expanded ? null : selectedId);
   const close = () => (expanded ? setExpandedFor(null) : select(null));
 
-  const name = item ? FURNITURE_CATALOG[item.type].label : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
+  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
   const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : frameColor(frame!);
   const dims = item ? `${item.w}×${item.d}` : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
   const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : '편집';

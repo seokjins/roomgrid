@@ -1,8 +1,10 @@
+import { isWallMounted } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
 import { fitFrames } from './wallFrames';
+import { refitOnWall } from './wallUnits';
 
 /** 방 크기 입력 범위 (cm) */
 export const ROOM_LIMITS = {
@@ -102,7 +104,7 @@ export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: 
   );
   return {
     openings: fitted,
-    furniture: furniture.map((f) => fitFurniture(f, to)),
+    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : fitFurniture(f, to))),
     wallFrames: fitFrames(frames, from, to, fitted),
   };
 }

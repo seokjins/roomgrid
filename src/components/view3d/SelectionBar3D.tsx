@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { furnitureName } from '../../data/furnitureCatalog';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
@@ -31,7 +31,7 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
 
   const target = item ?? frame ?? opening;
   if (!target || (sizable && sizeFor === target.id)) return null;
-  const name = item ? FURNITURE_CATALOG[item.type].label : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
+  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
   const label: ReactNode = <span className="max-w-[7.5rem] truncate">{name}</span>;
 
   return (

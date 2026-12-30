@@ -1,10 +1,11 @@
-import { FURNITURE_CATALOG, isFloorDecor, isPartition } from '../data/furnitureCatalog';
+import { furnitureName, isPartition, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
-import { doorSwing, doorwayRect, rectIntersectsSwing, rectsOverlap } from './geometry';
+import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
+import { reachesUnit, wallSpot } from './wallUnits';
 
 /** 바깥으로 열리는 문 앞에 비워 둬야 하는 깊이 (cm) */
 export const DOORWAY_DEPTH = 60;
@@ -16,7 +17,7 @@ export interface Conflict {
   message: string;
 }
 
-const label = (f: Furniture) => FURNITURE_CATALOG[f.type].label;
+const label = furnitureName;
 
 /** 받침이 있으면 '이', 없으면 '가' */
 const withSubject = (name: string) => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
@@ -26,11 +27,12 @@ const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.ty
 
 /**
  * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
+ * 벽걸이 에어컨은 머리 위에 있어 바닥 겹침·문 열림·통로에서 빼고, 같은 높이에서 실제로 부딪치는 것만 따로 본다.
  * 러그는 바닥 장식이라 검사하지 않고, 상판 위에 올린 미니 화분은 받치는 가구와의 겹침으로 보지 않는다.
  */
 export function getConflicts(room: Room, openings: Opening[], all: Furniture[], frames: WallFrame[] = []): Conflict[] {
   const conflicts: Conflict[] = [];
-  const furniture = all.filter((f) => !isFloorDecor(f.type));
+  const furniture = all.filter((f) => takesFloor(f.type));
   const parts = furniture.map(footprintParts);
   const hosts = furniture.map((f) => surfaceUnder(f, furniture)?.id);
   const touching = (i: number, j: number) => parts[i].some((a) => parts[j].some((b) => rectsOverlap(a, b)));
@@ -76,6 +78,16 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
       conflicts.push({ id: `passage:${f.id}`, type: 'passage', ids: [f.id], message: `${withSubject(label(f))} 주 통로를 막음` });
     }
   }
+
+  const units = all.filter((f) => isWallMounted(f.type));
+  units.forEach((u, i) => {
+    const spot = wallSpot(u, room);
+    const clash = (id: string, ids: string[], what: string) => conflicts.push({ id: `overlap:${u.id}:${id}`, type: 'overlap', ids: [u.id, ...ids], message: `${label(u)} · ${what} 겹침` });
+    for (const v of units.slice(i + 1)) if (rectsOverlap(footprint(u), footprint(v))) clash(v.id, [v.id], label(v));
+    for (const f of furniture) if (reachesUnit(u, f, room)) clash(f.id, [f.id], label(f));
+    for (const o of frameOpeningOverlaps(spot, openings)) clash(o.id, [], OPENING_LABEL[o.kind]);
+    for (const f of frames) if (framesOverlap(spot, f)) clash(f.id, [f.id], '액자');
+  });
 
   frames.forEach((f, i) => {
     for (const o of frameOpeningOverlaps(f, openings)) {

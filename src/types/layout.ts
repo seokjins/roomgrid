@@ -26,7 +26,14 @@ export type FurnitureType =
   | 'rug'
   | 'plant'
   | 'slatPartition'
-  | 'flutedPartition';
+  | 'flutedPartition'
+  | 'sink'
+  | 'diningTable'
+  | 'mobileTv'
+  | 'washer'
+  | 'standAC'
+  | 'wallAC'
+  | 'shoeRack';
 
 /** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
 export type PlantStyle = 'mini' | 'medium' | 'large';

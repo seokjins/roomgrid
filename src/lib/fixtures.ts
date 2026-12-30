@@ -1,5 +1,5 @@
 import type { WallPattern } from '../data/interiorCatalog';
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { takesFloor } from '../data/furnitureCatalog';
 import type { DoorOpening, Furniture, Opening, Room, Wall, WallFrame } from '../types/layout';
 import { wallSpan } from './wallSpan';
 import { footprintParts } from './footprints';
@@ -117,7 +117,7 @@ function plan(room: Room, openings: Opening[], patternOf: (wall: Wall) => WallPa
 
 /** 가구(3D 상자)가 설비와 겹치거나 바로 앞을 가리는지 */
 function coveredBy(f: Fixture, item: Furniture, room: Room): boolean {
-  if (isFloorDecor(item.type)) return false;
+  if (!takesFloor(item.type)) return false;
   const r = plateRect(f);
   if (r.v0 >= item.h) return false;
   return footprintParts(item).some((p) => {

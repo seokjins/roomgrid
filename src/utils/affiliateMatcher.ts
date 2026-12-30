@@ -1,5 +1,5 @@
 import type { AffiliateProduct, ShoppingType } from '../data/affiliateCatalog';
-import { FURNITURE_CATALOG, isFloorDecor, isPartition, isRoundType } from '../data/furnitureCatalog';
+import { furnitureName, isFloorDecor, isPartition, isRoundType } from '../data/furnitureCatalog';
 import { COLOR_PRESETS, frameColor, furnitureTint } from '../lib/colors';
 import { isRoundRug } from '../lib/furnitureSize';
 import type { Furniture, WallFrame } from '../types/layout';
@@ -100,7 +100,7 @@ const keywordOf = (size: string, color: string, noun: string) => `${size} ${colo
 type Placed = Omit<ShoppingItem, 'count' | 'product'>;
 
 function fromFurniture(f: Furniture): Placed {
-  const { label } = FURNITURE_CATALOG[f.type];
+  const label = furnitureName(f);
   const color = furnitureTint(f);
   const name = colorName(color);
   const round = isRoundType(f.type) || (f.type === 'rug' && isRoundRug(f));

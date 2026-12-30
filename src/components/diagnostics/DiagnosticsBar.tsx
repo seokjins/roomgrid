@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { furnitureName } from '../../data/furnitureCatalog';
 import type { Coaching } from '../../lib/coaching';
 import type { Conflict } from '../../lib/diagnostics';
 import { PASSAGE_LEVEL_LABEL, minPassage, type PassageLevel } from '../../lib/passage';
@@ -89,7 +89,7 @@ export function DiagnosticsBar() {
 
   const labelOf = (id: string) => {
     const f = furniture.find((x) => x.id === id);
-    return f ? FURNITURE_CATALOG[f.type].label : '';
+    return f ? furnitureName(f) : '';
   };
 
   const conflictText = ok ? '충돌 없음' : `겹침 ${conflicts.length}건`;

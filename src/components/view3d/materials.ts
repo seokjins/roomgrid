@@ -10,6 +10,7 @@ import {
   mirrorTexture,
   plasterTexture,
   screenTexture,
+  tvScreenTexture,
   veneerTexture,
   type PbrMaps,
 } from '../../lib/textures';
@@ -214,11 +215,14 @@ const clearGlass = (color: string, specularIntensity: number, opacity: number, r
 export const gapMat = () => memo('gap', () => new MeshStandardMaterial({ color: '#1d1a17', roughness: 1 }));
 
 /** 노트북·모니터 화면: 은은한 발광 + 얇은 유리 코팅의 약한 반사 */
-export const screenMat = () =>
-  memo('screen', () => {
-    const map = tex('screen', () => createTexture(screenTexture()));
+const displayMat = (key: string, make: typeof screenTexture) =>
+  memo(key, () => {
+    const map = tex(key, () => createTexture(make()));
     return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.78, roughness: 0.14, side: DoubleSide });
   });
+export const screenMat = () => displayMat('screen', screenTexture);
+/** 이동식 TV 화면: 글자·아이콘 없는 잔잔한 풍경 */
+export const tvScreenMat = () => displayMat('tv-screen', tvScreenTexture);
 
 /** 인쇄용지의 아주 옅은 결 (노멀 + 거칠기) */
 export const paperMaps = () => {

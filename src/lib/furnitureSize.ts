@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG, isFloorDecor, isRoundType } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, isFloorDecor, isPartition, isRoundType } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
 
@@ -53,13 +53,20 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   fridge: { w: { min: 45, max: 95 }, d: { min: 50, max: 80 }, h: { min: 80, max: 200 } },
   microwaveRack: { w: { min: 45, max: 120 }, d: { min: 35, max: 60 }, h: { min: 95, max: 200 } },
   vanity: { w: { min: 50, max: 130 }, d: { min: 35, max: 60 }, h: { min: 110, max: 170 } },
-  mirror: { w: { min: 30, max: 90 }, d: { min: 25, max: 60 }, h: { min: 120, max: 200 } },
+  mirror: { w: { min: 30, max: 90 }, d: { min: 5, max: 60 }, h: { min: 120, max: 200 } },
   dryingRack: { w: { min: 60, max: 180 }, d: { min: 40, max: 80 }, h: { min: 70, max: 140 } },
   floorLamp: { w: { min: 22, max: 50 }, d: { min: 22, max: 50 }, h: { min: 110, max: 190 } },
   rug: { w: { min: 60, max: 300 }, d: { min: 60, max: 300 }, h: { min: 1, max: 1 } },
   plant: { w: { min: 20, max: 70 }, d: { min: 20, max: 70 }, h: { min: 30, max: 180 } },
   slatPartition: { w: { min: 40, max: 240 }, d: { min: 5, max: 20 }, h: { min: 100, max: 290 } },
   flutedPartition: { w: { min: 40, max: 240 }, d: { min: 6, max: 20 }, h: { min: 120, max: 290 } },
+  sink: { w: { min: 100, max: 260 }, d: { min: 50, max: 70 }, h: { min: 75, max: 95 } },
+  diningTable: { w: { min: 60, max: 180 }, d: { min: 35, max: 100 }, h: { min: 65, max: 110 } },
+  mobileTv: { w: { min: 50, max: 100 }, d: { min: 30, max: 60 }, h: { min: 95, max: 150 } },
+  washer: { w: { min: 50, max: 75 }, d: { min: 50, max: 90 }, h: { min: 75, max: 210 } },
+  standAC: { w: { min: 25, max: 60 }, d: { min: 25, max: 60 }, h: { min: 150, max: 200 } },
+  wallAC: { w: { min: 60, max: 120 }, d: { min: 15, max: 35 }, h: { min: 20, max: 40 } },
+  shoeRack: { w: { min: 40, max: 180 }, d: { min: 25, max: 45 }, h: { min: 60, max: 210 } },
 };
 
 export interface SizePreset {
@@ -155,9 +162,12 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'wide', label: '와이드', w: 150, d: 40 },
   ],
   fridge: [
+    { id: 'mini', label: '미니', w: 50, d: 55, h: 85 },
     { id: 'small', label: '소형', w: 50, d: 55, h: 120 },
+    { id: 'slim', label: '1인 슬림', w: 55, d: 60, h: 150 },
     { id: 'studio', label: '원룸표준', w: 55, d: 60, h: 155 },
     { id: 'regular', label: '일반', w: 60, d: 65, h: 175 },
+    { id: 'two-door', label: '2도어', w: 60, d: 65, h: 180 },
   ],
   microwaveRack: [
     { id: 'standard', label: '표준', w: 60, d: 45, h: 120 },
@@ -172,6 +182,8 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'slim', label: '슬림', w: 40, d: 35 },
     { id: 'standard', label: '표준', w: 45, d: 40 },
     { id: 'wide', label: '와이드', w: 60, d: 40 },
+    { id: 'stand', label: '스탠드형', w: 45, d: 35, h: 165 },
+    { id: 'lean', label: '벽 기대기', w: 45, d: 6, h: 165 },
   ],
   dryingRack: [
     { id: 'compact', label: '컴팩트', w: 80, d: 55 },
@@ -200,6 +212,28 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'w80', label: '폭 80', w: 80, d: 10 },
     { id: 'w100', label: '폭 100', w: 100, d: 10 },
     { id: 'w120', label: '폭 120', w: 120, d: 10 },
+  ],
+  sink: [
+    { id: 'studio', label: '원룸 기본', w: 120, d: 60, h: 85 },
+    { id: 'medium', label: '중형', w: 160, d: 60, h: 85 },
+    { id: 'large', label: '대형', w: 200, d: 60, h: 85 },
+  ],
+  diningTable: [
+    { id: 'square', label: '정사각 2인', w: 80, d: 80, h: 75 },
+    { id: 'two', label: '직사각 2인', w: 100, d: 60, h: 75 },
+    { id: 'bar', label: '바 테이블', w: 120, d: 45, h: 100 },
+  ],
+  mobileTv: [{ id: 'in27', label: '27인치', w: 62, d: 40, h: 125 }],
+  washer: [
+    { id: 'drum', label: '드럼 세탁기', w: 60, d: 65, h: 85 },
+    { id: 'tower', label: '세탁·건조 타워', w: 70, d: 77, h: 189 },
+  ],
+  standAC: [{ id: 'standard', label: '스탠드형', w: 36, d: 36, h: 187 }],
+  wallAC: [{ id: 'standard', label: '벽걸이형', w: 80, d: 22, h: 30 }],
+  shoeRack: [
+    { id: 'small', label: '소형', w: 60, d: 35, h: 105 },
+    { id: 'medium', label: '중형', w: 80, d: 35, h: 105 },
+    { id: 'large', label: '대형', w: 100, d: 35, h: 105 },
   ],
 };
 
@@ -248,6 +282,36 @@ export function slatLayout(w: number) {
 /** 모루유리 파티션: 유리 칸 수(한 칸 약 50cm)와 아래쪽 가벽 높이 */
 export const flutedPanes = (wCm: number) => Math.max(1, Math.round(wCm / 52));
 export const flutedBase = (h: number) => h * 0.4;
+
+/** 몸체가 얇아 안에 글자를 쓰거나 손가락으로 잡기 어려운 것 (파티션 · 벽에 기댄 거울) */
+export const isThin = (f: Pick<Furniture, 'type' | 'd'>) => isPartition(f.type) || f.d <= 12;
+
+/** 전신거울: 이보다 얇으면 뒤 받침 다리 없이 벽에 기대는 형태 */
+export const mirrorLeans = (dCm: number) => dCm < 20;
+
+/** 신발장·싱크대 문짝 수 (한 짝 약 38cm) */
+export const shoeRackDoors = (wCm: number) => (wCm < 90 ? 2 : Math.min(5, Math.round(wCm / 34)));
+export const sinkDoors = (wCm: number) => Math.max(2, Math.round(wCm / 40));
+
+/**
+ * 싱크대 상판 배치 (cm, 중심 원점, 앞 = +y): 왼쪽 쿡탑, 오른쪽 싱크볼, 볼 뒤 수전. 폭 150cm 미만은 1구, 그 이상은 2구.
+ * 2D 도면과 3D 모델이 함께 씀
+ */
+export function sinkLayout(w: number, d: number) {
+  const depth = Math.min(36, d - 21);
+  const y = -d / 2 + 8;
+  const two = w >= 150;
+  const cookW = two ? 56 : 30;
+  const bowlW = w < 150 ? 48 : w < 190 ? 60 : 78;
+  const side = Math.min(10, (w - cookW - bowlW) / 3);
+  const cook: Rect = { x: -w / 2 + side, y, w: cookW, h: depth };
+  const bowl: Rect = { x: w / 2 - side - bowlW, y, w: bowlW, h: depth };
+  const r = Math.min(two ? 11.5 : 12, depth / 2 - 4);
+  const cx = cook.x + cookW / 2;
+  const cy = y + depth / 2 - 2;
+  const burners = (two ? [-13.5, 13.5] : [0]).map((dx, i) => ({ x: cx + dx, y: cy, r: i ? r * 0.82 : r }));
+  return { cook, bowl, burners, faucet: { x: bowl.x + bowlW / 2, y: -d / 2 + 4.5 } };
+}
 
 /** 장스탠드 갓: 아래 지름은 가구 폭과 같고 높이는 전체의 1/6 안팎. 단위는 넣은 값 그대로 */
 export function floorLampShade(w: number, h: number) {

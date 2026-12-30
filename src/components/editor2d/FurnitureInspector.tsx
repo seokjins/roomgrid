@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { furnitureName } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_PRESETS,
@@ -138,7 +138,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
 
   if (!item) return null;
 
-  const meta = FURNITURE_CATALOG[item.type];
+  const name = furnitureName(item);
   // 화분은 고른 종류마다 기본 크기가 다름
   const styleDef = item.type === 'plant' ? SIZE_PRESETS.plant.find((p) => p.plantStyle === (item.plantStyle ?? 'medium')) : undefined;
   const def = styleDef ? { w: styleDef.w, d: styleDef.d, h: styleDef.h as number } : defaultSize(item.type);
@@ -177,7 +177,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       preset={p}
       active={p.id === activeId}
       chip={sheet}
-      onApply={() => applySize({ w: p.w, d: p.d, ...(p.h ? { h: p.h } : {}), ...(p.plantStyle ? { plantStyle: p.plantStyle } : {}) }, `${meta.label} ${p.label}`)}
+      onApply={() => applySize({ w: p.w, d: p.d, ...(p.h ? { h: p.h } : {}), ...(p.plantStyle ? { plantStyle: p.plantStyle } : {}) }, `${name} ${p.label}`)}
     />
   ));
   const cols = steppers.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
@@ -212,12 +212,12 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   if (sheet) {
     return (
       <section
-        aria-label={`${meta.label} 크기 조정`}
+        aria-label={`${name} 크기 조정`}
         className={`shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2.5 shadow-[0_-6px_16px_rgba(15,23,42,0.06)] ${className}`}
       >
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
-          <span className="shrink-0 text-sm font-bold text-slate-800">{meta.label} 크기</span>
+          <span className="shrink-0 text-sm font-bold text-slate-800">{name} 크기</span>
           <span className="truncate text-xs tabular-nums text-slate-500">
             {item.w}×{item.d}×{item.h}cm
           </span>
@@ -248,12 +248,12 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   }
 
   return (
-    <section aria-label={`${meta.label} 크기 조정`} className={`max-h-[70%] shrink-0 space-y-2.5 overflow-y-auto border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
+    <section aria-label={`${name} 크기 조정`} className={`max-h-[70%] shrink-0 space-y-2.5 overflow-y-auto border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
       <div className="flex items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">가구 크기</span>
         <span className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
-          <span className="truncate text-[11px] font-semibold text-slate-700">{meta.label}</span>
+          <span className="truncate text-[11px] font-semibold text-slate-700">{name}</span>
         </span>
       </div>
       <div className="space-y-1.5">

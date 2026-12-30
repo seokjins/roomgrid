@@ -3,10 +3,11 @@ import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
-import { isFloorDecor, isPartition } from '../../data/furnitureCatalog';
+import { isFloorDecor, isWallMounted } from '../../data/furnitureCatalog';
 import { floorShownColor } from '../../data/interiorCatalog';
 import { planFloorTint } from '../../lib/colors';
 import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
+import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
 import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
@@ -340,16 +341,16 @@ export function Editor2D() {
 
   const movingItem = furniture.find((f) => f.id === draggingId || (f.id === nudgedId && f.id === selectedId)) ?? null;
 
-  // 러그는 다른 가구 아래, 상판에 올린 미니 화분은 받치는 가구 위에
-  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : surfaceUnder(f, furniture) ? 2 : 1);
+  // 러그는 다른 가구 아래, 상판에 올린 미니 화분은 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
+  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isWallMounted(f.type) ? 3 : surfaceUnder(f, furniture) ? 2 : 1);
   const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
 
-  // 가구 안에 글자를 쓸 수 없는 것의 글자 자리: 러그는 가려지지 않는 구석, 파티션은 몸체 옆 (파티션끼리는 먼저 놓인 글자도 피함)
+  // 가구 안에 글자를 쓸 수 없는 것의 글자 자리: 러그는 가려지지 않는 구석, 파티션·벽에 기댄 거울은 몸체 옆 (이들끼리는 먼저 놓인 글자도 피함)
   const taken: Rect[] = [];
   const labelSpots = new Map<string, Rect | null>();
   for (const f of furniture) {
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
-    if (!isPartition(f.type)) continue;
+    if (!isThin(f)) continue;
     const spot = sideLabelSpot(f, furniture, room, 66 * unit, 29 * unit, 5 * unit, taken);
     labelSpots.set(f.id, spot);
     if (spot) taken.push({ ...spot, x: spot.x + f.x, y: spot.y + f.y });

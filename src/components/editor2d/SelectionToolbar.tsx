@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
+import { furnitureName } from '../../data/furnitureCatalog';
 import { frameColor, planFill } from '../../lib/colors';
 import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
@@ -95,14 +95,13 @@ export function SelectionToolbar() {
     );
   }
 
-  const meta = FURNITURE_CATALOG[selected.type];
   const fp = footprint(selected);
 
   return (
     <div className="flex h-9 items-center gap-3 whitespace-nowrap coarse:h-12">
       <div className="flex min-w-0 items-center gap-2">
         <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(selected) }} />
-        <span className="shrink-0 text-sm font-semibold text-slate-800">{meta.label}</span>
+        <span className="shrink-0 text-sm font-semibold text-slate-800">{furnitureName(selected)}</span>
         <span className="truncate text-xs tabular-nums text-slate-500" title="가로×세로×높이 · 회전 · 왼쪽 위 모서리 위치">
           {selected.w}×{selected.d}×{selected.h}cm · {selected.rotation}° · ({Math.round(fp.x)}, {Math.round(fp.y)})
         </span>

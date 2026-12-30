@@ -1,4 +1,4 @@
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { isFloorDecor, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Point, Rect, Room } from '../types/layout';
 import { DOORWAY_DEPTH } from './diagnostics';
 import { footprintParts } from './footprints';
@@ -18,7 +18,7 @@ export function freeSpot(item: Furniture, room: Room, openings: Opening[], furni
   const far = (p: Point) => Math.hypot(p.x - center.x, p.y - center.y);
   spots.sort((a, b) => far(a) - far(b));
 
-  const taken = furniture.filter((f) => !isFloorDecor(f.type)).flatMap(footprintParts);
+  const taken = furniture.filter((f) => takesFloor(f.type)).flatMap(footprintParts);
   const doors = openings.flatMap((o) => (o.kind === 'door' ? [{ swing: doorSwing(o, room), front: doorwayRect(o, room, DOORWAY_DEPTH) }] : []));
   const partsAt = (p: Point) => footprintParts({ ...item, ...p });
   const free = (parts: Rect[]) => parts.every((r) => taken.every((t) => !rectsOverlap(r, t)));
@@ -26,6 +26,6 @@ export function freeSpot(item: Furniture, room: Room, openings: Opening[], furni
 
   const empty = spots.filter((p) => free(partsAt(p)));
   // 가운데에 이미 놓인 것과 두 눈금(20cm) 이상 떨어져야 두 개로 보임
-  const apart = (p: Point) => furniture.every((f) => isFloorDecor(f.type) || Math.hypot(f.x - p.x, f.y - p.y) >= 2 * GRID);
+  const apart = (p: Point) => furniture.every((f) => !takesFloor(f.type) || Math.hypot(f.x - p.x, f.y - p.y) >= 2 * GRID);
   return empty.find((p) => clearOfDoor(partsAt(p))) ?? empty[0] ?? spots.find(apart) ?? center;
 }

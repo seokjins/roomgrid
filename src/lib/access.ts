@@ -1,7 +1,7 @@
 import type { DoorOpening, Furniture, Opening, Rect, Room } from '../types/layout';
 import { doorwayRect } from './geometry';
 import { footprintParts, surfaceUnder } from './footprints';
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { takesFloor } from '../data/furnitureCatalog';
 
 /** 사람이 지나가는 데 필요한 폭의 절반 (cm) */
 const BODY = 25;
@@ -22,7 +22,7 @@ export function blocksWalkway(item: Furniture, room: Room, openings: Opening[], 
   const hits = (rects: Rect[], x: number, y: number) =>
     rects.some((r) => x > r.x - BODY && x < r.x + r.w + BODY && y > r.y - BODY && y < r.y + r.h + BODY);
 
-  const rest = furniture.filter((f) => f.id !== item.id && f.type !== 'chair' && !isFloorDecor(f.type) && !surfaceUnder(f, furniture)).flatMap(footprintParts);
+  const rest = furniture.filter((f) => f.id !== item.id && f.type !== 'chair' && takesFloor(f.type) && !surfaceUnder(f, furniture)).flatMap(footprintParts);
   const mine = footprintParts(item);
   const free = Array.from({ length: nx * ny }, (_, i) => {
     const { x, y } = at(i);

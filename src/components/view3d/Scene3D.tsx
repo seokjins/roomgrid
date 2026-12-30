@@ -5,6 +5,7 @@ import { useBackLayer } from '../../hooks/useBackLayer';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useBootStore } from '../../store/bootStore';
 import { useIsMobile, useIsPhone, useTouchDevice } from '../../hooks/useMediaQuery';
+import { isWallMounted } from '../../data/furnitureCatalog';
 import type { InsidePreset } from '../../lib/interiorView';
 import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { fileMissing } from '../../lib/lateFile';
@@ -48,6 +49,7 @@ import { SunBeams } from './SunBeams';
 import { useCanvasRecovery } from './useCanvasRecovery';
 import { WallFixtures } from './WallFixtures';
 import { WallFrames3D } from './WallFrames3D';
+import { WallUnit3D } from './WallUnit3D';
 
 const loadStudio = () => lazy(loadRenderStudio);
 
@@ -207,6 +209,8 @@ export function Scene3D() {
   const frame = useRef<HTMLDivElement>(null);
   /** 끌어서 옮길 수 있는 가구·액자 묶음 */
   const items = useRef<Group>(null);
+  const hung = furniture.filter((f) => isWallMounted(f.type));
+  const standing = furniture.filter((f) => !isWallMounted(f.type));
   const picked = useLayoutStore((s) => [s.furniture, s.wallFrames].some((list) => list.some((f) => f.id === s.selectedId)));
   const roam = useCallback(() => setRoaming(true), []);
   const switchLook = (next: boolean) => {
@@ -307,7 +311,10 @@ export function Scene3D() {
               {!showroom && <Decor room={room} furniture={furniture} interior={interior} />}
               <group ref={items}>
                 <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
-                {furniture.map((f) => (
+                {hung.map((f) => (
+                  <WallUnit3D key={f.id} item={f} room={room} selected={f.id === selectedId} conflict={conflictIds.has(f.id)} onSelect={select} showGuides={!sheetBusy} />
+                ))}
+                {standing.map((f) => (
                   <Furniture3D
                     key={f.id}
                     item={f}

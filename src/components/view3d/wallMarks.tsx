@@ -21,7 +21,7 @@ export interface Hole {
 }
 
 /** 문·창·액자 클릭 판정 상자 (화면에는 안 그려짐). 앞쪽 벽이 잘려 있어도 그 자리를 눌러 선택 가능 */
-export function WallPick({ id, hole, onSelect }: { id: string; hole: Hole; onSelect: (id: string) => void }) {
+export function WallPick({ id, hole, depth = 0, onSelect }: { id: string; hole: Hole; /** 방 안으로 나온 두께 (m) */ depth?: number; onSelect: (id: string) => void }) {
   const ref = useRef<Mesh>(null);
   const layout = useLayoutSource();
   useLayoutEffect(() => {
@@ -34,15 +34,16 @@ export function WallPick({ id, hole, onSelect }: { id: string; hole: Hole; onSel
   const b0 = Math.max(0, M(hole.v0) - pad);
   const b1 = M(hole.v1) + pad;
   const z0 = -WALL_T - 0.01;
-  const z1 = 0.06;
+  const z1 = Math.max(0.06, depth + 0.02);
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     // 화면을 돌리려고 끈 것은 선택이 아님
     if (e.delta > PICK_SLOP_PX) {
       e.stopPropagation();
       return;
     }
-    // 잘린 벽 가이드 너머로 보이는 가구를 누른 경우에는 가구 선택이 우선
-    if (e.intersections.some((i) => i.distance > e.distance + 0.01 && !i.object.userData.backdrop)) return;
+    // 잘린 벽 가이드 너머로 보이는 가구를 누른 경우에는 가구 선택이 우선. 방 안으로 튀어나와 실제로 보이는 가전은 그것이 먼저
+    const solid = depth > 0 && !!ref.current?.parent && ref.current.parent.worldToLocal(e.camera.position.clone()).z > 0;
+    if (!solid && e.intersections.some((i) => i.distance > e.distance + 0.01 && !i.object.userData.backdrop)) return;
     e.stopPropagation();
     // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 문·창에 떨어진 경우 → 그 가구 회전 (2D 평면과 같게)
     const repeat = repeatTapTarget(e.nativeEvent);
@@ -117,14 +118,14 @@ export function WallGuide({ kind, hole }: { kind: Opening['kind'] | 'frame'; hol
   );
 }
 
-/** 선택한 문·창·액자 강조 테두리 (벽이 보이든 잘렸든 표시). margin = 몰딩 바깥으로 띄우는 폭 */
-export function SelectedOutline({ hole, door = false, margin: m = 0.08 }: { hole: Hole; door?: boolean; margin?: number }) {
+/** 선택한 문·창·액자 강조 테두리 (벽이 보이든 잘렸든 표시). margin = 몰딩 바깥으로 띄우는 폭, front = 방 안으로 나온 두께 (m) */
+export function SelectedOutline({ hole, door = false, margin: m = 0.08, front = 0, danger = false }: { hole: Hole; door?: boolean; margin?: number; front?: number; danger?: boolean }) {
   const a0 = M(hole.u0) - m;
   const a1 = M(hole.u1) + m;
   const b0 = door ? 0.004 : Math.max(0.004, M(hole.v0) - m);
   const b1 = M(hole.v1) + m;
   const t = 0.025;
-  const z = 0.055;
+  const z = Math.max(0.055, front + 0.01);
   const bars: { pos: V3; size: V3 }[] = [
     { pos: [(a0 + a1) / 2, b1, z], size: [a1 - a0 + t, t, 0.01] },
     { pos: [a0, (b0 + b1) / 2, z], size: [t, b1 - b0, 0.01] },
@@ -136,7 +137,7 @@ export function SelectedOutline({ hole, door = false, margin: m = 0.08 }: { hole
       {bars.map((b, i) => (
         <mesh key={i} position={b.pos}>
           <boxGeometry args={b.size} />
-          <meshBasicMaterial color="#6366f1" toneMapped={false} />
+          <meshBasicMaterial color={danger ? '#ef4444' : '#6366f1'} toneMapped={false} />
         </mesh>
       ))}
     </>

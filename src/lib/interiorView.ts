@@ -1,5 +1,5 @@
 import type { Furniture, Opening, Rect, Room, Wall, WindowOpening } from '../types/layout';
-import { isFloorDecor } from '../data/furnitureCatalog';
+import { takesFloor } from '../data/furnitureCatalog';
 import { footprint, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 import { mainWindow } from './sun';
@@ -84,7 +84,7 @@ export function walkable(room: Room, openings: Opening[], furniture: Furniture[]
   const d = room.depth / 200;
   const gap = (wall: Wall) => WALL_GAP + (openings.some((o) => o.kind === 'window' && o.wall === wall && treatmentOf(o) !== 'none') ? CURTAIN_GAP : 0);
   const blocks = furniture
-    .filter((f) => f.h >= TALL && !isFloorDecor(f.type))
+    .filter((f) => f.h >= TALL && takesFloor(f.type))
     .map(footprint)
     .map((r) => ({
       x: r.x / 100 - w - TALL_PAD,
@@ -211,9 +211,9 @@ function sceneryOf(room: Room, openings: Opening[], furniture: Furniture[], aspe
     room,
     area: walkable(room, openings, furniture),
     screens: furniture
-      .filter((f) => f.h >= SCREEN && !isFloorDecor(f.type))
+      .filter((f) => f.h >= SCREEN && takesFloor(f.type))
       .map(box),
-    near: furniture.filter((f) => f.h >= TALL && !isFloorDecor(f.type)).map(box),
+    near: furniture.filter((f) => f.h >= TALL && takesFloor(f.type)).map(box),
     windows: openings
       .filter((o): o is WindowOpening => o.kind === 'window')
       .map((o) => ({ wall: o.wall, from: offWall(o.wall, o.offset, 0, room), to: offWall(o.wall, o.offset + o.width, 0, room) })),
