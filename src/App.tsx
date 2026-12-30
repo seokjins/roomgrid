@@ -17,6 +17,7 @@ import { OfflineBanner } from './components/layout/OfflineBanner';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { TabNotice } from './components/layout/TabNotice';
 import { Toast } from './components/layout/Toast';
+import { SharedRoomBar } from './components/report/ReportButton';
 import { TopBar } from './components/layout/TopBar';
 import { UpdateNotice } from './components/layout/UpdateNotice';
 import { ViewToggle } from './components/layout/ViewToggle';
@@ -108,6 +109,7 @@ export default function App() {
         <ShowroomButton />
       </div>
       <OfflineBanner />
+      <SharedRoomBar />
 
       <main
         className={`px-safe grid min-h-0 flex-1 ${

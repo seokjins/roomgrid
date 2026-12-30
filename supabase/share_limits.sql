@@ -9,7 +9,7 @@ begin;
 
 -- 횟수는 문의와 같은 기록 표에 셈 (하루가 지난 기록은 다음 기록을 남길 때 지워짐)
 alter table public.inquiry_attempts drop constraint if exists inquiry_attempts_kind_check;
-alter table public.inquiry_attempts add constraint inquiry_attempts_kind_check check (kind in ('admin', 'guest', 'post', 'write', 'share'));
+alter table public.inquiry_attempts add constraint inquiry_attempts_kind_check check (kind in ('admin', 'guest', 'post', 'write', 'share', 'report'));
 
 create or replace function public.create_shared_layout(p_title text, p_option_name text, p_room_data jsonb)
 returns uuid

@@ -2,6 +2,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { copyText } from '../../lib/clipboard';
 import { useCloudStore } from '../../store/cloudStore';
+import { FlagIcon, useReport } from '../report/ReportButton';
 import { Panel } from './Panel';
 
 /**
@@ -10,6 +11,7 @@ import { Panel } from './Panel';
  */
 export function QRSharePanel({ url, onClose }: { url: string; onClose: () => void }) {
   const showToast = useCloudStore((s) => s.showToast);
+  const { openReport, reportPanel } = useReport();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -56,6 +58,11 @@ export function QRSharePanel({ url, onClose }: { url: string; onClose: () => voi
       >
         {copied ? '✓ 복사됨' : '링크 복사'}
       </button>
+      <button type="button" onClick={openReport} aria-haspopup="dialog" className="mx-auto mt-1 flex min-h-11 items-center gap-1 px-3 text-xs font-semibold text-slate-600 hover:text-slate-900">
+        <FlagIcon className="h-3.5 w-3.5" />
+        공유받은 방 신고하기
+      </button>
+      {reportPanel}
     </Panel>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode, type T
 import { useGuideStore } from '../store/guideStore';
 import { Panel } from './layout/Panel';
 import { BarLegend, SceneBar } from './guide/barScene';
+import { TopBarCards } from './guide/topBars';
 import { SCENE_CSS, ScenePlace, SceneRoom, SceneShare, SceneShop, SceneSun } from './guide/scenes';
 
 /** 화면에 있는 버튼 이름 */
@@ -16,6 +17,8 @@ interface Step {
   long: ReactNode;
   /** 글 대신 번호 설명을 싣는 낮은 그림 */
   legend?: ReactNode;
+  /** 글 아래에 더 싣는 설명. 한 화면에 들어가도록 그림을 낮춤 */
+  more?: ReactNode;
 }
 
 const STEPS: Step[] = [
@@ -34,6 +37,7 @@ const STEPS: Step[] = [
         상단 <B>방 크기</B>로 내 방 치수를 맞추고, <B>인테리어</B> 탭의 추천 무드 프리셋으로 벽과 바닥을 1초 만에 바꿔보세요.
       </>
     ),
+    more: <TopBarCards />,
   },
   {
     tab: '가구 배치',
@@ -142,20 +146,22 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
 
       <div className="mt-3 touch-pan-y overflow-hidden rounded-2xl ring-1 ring-slate-200" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `translateX(-${step * 100}%)` }}>
-          {STEPS.map(({ title, Art, short, long, legend }, i) => (
-            <section key={title} data-on={i === step ? '' : undefined} aria-hidden={i !== step} aria-label={`${i + 1}단계`} className="w-full shrink-0">
-              <div className={`w-full bg-indigo-50 dark:bg-[#161b26] md:aspect-auto ${legend ? 'aspect-[360/134] md:h-[clamp(150px,27dvh,215px)]' : 'aspect-[360/250] md:h-[clamp(200px,40dvh,300px)]'}`}>
+          {/* 휴대폰의 창은 아래에 붙어 있어 단계마다 높이가 달라도 버튼 자리는 그대로임. 긴 단계 때문에 다른 단계에 빈칸이 생기지 않게 보는 단계의 높이만 씀 */}
+          {STEPS.map(({ title, Art, short, long, legend, more }, i) => (
+            <section key={title} data-on={i === step ? '' : undefined} aria-hidden={i !== step} aria-label={`${i + 1}단계`} className={`w-full shrink-0 ${i === step ? '' : 'max-md:h-0'}`}>
+              <div className={`w-full bg-indigo-50 dark:bg-[#161b26] md:aspect-auto ${legend ? 'aspect-[360/134] md:h-[clamp(150px,27dvh,215px)]' : more ? 'aspect-[360/130] md:h-[clamp(140px,24dvh,200px)]' : 'aspect-[360/250] md:h-[clamp(200px,40dvh,300px)]'}`}>
                 <Art />
               </div>
-              <div className={`border-t border-slate-200 bg-white text-center md:px-8 ${legend ? 'px-3 pb-2 pt-3 md:pb-4 md:pt-4' : 'px-4 pb-8 pt-6 md:pb-10 md:pt-8'}`}>
+              <div className={`border-t border-slate-200 bg-white text-center md:px-8 ${legend || more ? 'px-3 pb-2 pt-3 md:pb-4 md:pt-4' : 'px-4 pb-8 pt-6 md:pb-10 md:pt-8'}`}>
                 <h3 className="text-base font-bold text-slate-900 md:text-lg">
                   <span className="mr-1.5 inline-grid h-[22px] w-[22px] -translate-y-px place-items-center rounded-full bg-indigo-600 align-middle text-xs font-bold text-white">{i + 1}</span>
                   {title}
                 </h3>
                 {legend ?? (
                   <>
-                    <p className="mt-2.5 min-h-[2lh] break-keep text-sm leading-relaxed text-slate-700 [text-wrap:balance] md:hidden">{short}</p>
-                    <p className="mt-2.5 hidden min-h-[2lh] break-keep text-[15px] leading-relaxed text-slate-700 [text-wrap:balance] md:block">{long}</p>
+                    <p className={`${more ? 'mt-1.5' : 'mt-2.5'} min-h-[2lh] break-keep text-sm leading-relaxed text-slate-700 [text-wrap:balance] md:hidden`}>{short}</p>
+                    <p className={`${more ? 'mt-1.5' : 'mt-2.5 min-h-[2lh]'} hidden break-keep text-[15px] leading-relaxed text-slate-700 [text-wrap:balance] md:block`}>{long}</p>
+                    {more}
                   </>
                 )}
               </div>
@@ -167,31 +173,34 @@ export function UserGuideModal({ onClose }: { onClose: () => void }) {
         {step + 1}단계, {STEPS[step].title}
       </p>
 
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className="min-h-11 justify-self-start rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:invisible">
-          이전
-        </button>
-        <div className="flex">
-          {STEPS.map((s, i) => (
-            <button key={s.tab} type="button" onClick={() => go(i)} aria-label={`${i + 1}단계로`} className="grid h-11 w-6 place-items-center">
-              <span className={`h-2 rounded-full transition-all ${i === step ? 'w-5 bg-indigo-600' : 'w-2 bg-slate-300'}`} />
+      {/* 내용이 길어 스크롤되는 작은 화면에서도 버튼은 늘 보이게 (창의 아래 여백까지 덮음). 가로로 눕힌 휴대폰은 너무 낮아 내용과 함께 스크롤 */}
+      <div className="sticky bottom-[calc(-1*var(--foot))] mb-[calc(-1*var(--foot))] mt-1 bg-white pb-[var(--foot)] pt-2 [--foot:max(1rem,env(safe-area-inset-bottom))] [@media(max-height:480px)]:static">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className="min-h-11 justify-self-start rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:invisible">
+            이전
+          </button>
+          <div className="flex">
+            {STEPS.map((s, i) => (
+              <button key={s.tab} type="button" onClick={() => go(i)} aria-label={`${i + 1}단계로`} className="grid h-11 w-6 place-items-center">
+                <span className={`h-2 rounded-full transition-all ${i === step ? 'w-5 bg-indigo-600' : 'w-2 bg-slate-300'}`} />
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={step === LAST ? finish : () => go(step + 1)} className="min-h-11 justify-self-end rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700">
+            {step === LAST ? '시작하기' : '다음'}
+          </button>
+        </div>
+        {auto && (
+          <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-1">
+            <button type="button" onClick={snooze} className="min-h-11 rounded-lg px-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100">
+              오늘 하루 다시 보지 않기
             </button>
-          ))}
-        </div>
-        <button type="button" onClick={step === LAST ? finish : () => go(step + 1)} className="min-h-11 justify-self-end rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700">
-          {step === LAST ? '시작하기' : '다음'}
-        </button>
+            <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">
+              닫기
+            </button>
+          </div>
+        )}
       </div>
-      {auto && (
-        <div className="sticky bottom-0 mt-2 flex items-center justify-between border-t border-slate-200 bg-white pt-1">
-          <button type="button" onClick={snooze} className="min-h-11 rounded-lg px-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100">
-            오늘 하루 다시 보지 않기
-          </button>
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">
-            닫기
-          </button>
-        </div>
-      )}
     </Panel>
   );
 }

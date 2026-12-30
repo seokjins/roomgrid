@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { requireOnline } from '../../lib/requireOnline';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { useCloudStore } from '../../store/cloudStore';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
+import { FLAG, useReport } from '../report/ReportButton';
 import { GHOST } from './ghost';
 import { lazyPanel } from './lazyPanel';
 import { Panel } from './Panel';
@@ -81,6 +83,8 @@ export function ShareMenuButton() {
   const drawing = useSheetStore((s) => s.busy);
   const exportSheet = useSheetStore((s) => s.exportSheet);
   const [open, setOpen] = useState(false);
+  const visiting = useLayoutStore((s) => s.visiting);
+  const { openReport, reportPanel } = useReport();
   const busy = sharing || drawing;
   const pick = (run: () => void) => () => {
     setOpen(false);
@@ -148,10 +152,18 @@ export function ShareMenuButton() {
                 </>
               }
             />
+            <SheetRow
+              title="신고하기"
+              note={visiting ? '지금 보고 있는 공유된 방에 문제가 있으면 알려 주세요' : '공유받은 방에 문제가 있으면 알려 주세요'}
+              disabled={!isSupabaseConfigured}
+              onClick={pick(openReport)}
+              icon={FLAG}
+            />
           </div>
         </Panel>
       )}
       {panel}
+      {reportPanel}
     </>
   );
 }
