@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { dayHour, dayPace, useDayClock, waitDay } from '../../store/dayClock';
-import { useLayoutSource, useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutSource, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { DayBlend } from './dayBlend';
@@ -155,7 +155,7 @@ export function InsideLoop({ high }: { high: boolean }) {
     s.sharp = false;
     markMoved(now);
     if (playing || now < s.lit || edited) {
-      const wide = layout.getState().openings.some((o) => o.kind === 'window' && o.width > WIDE);
+      const wide = selectRoomOpenings(layout.getState()).some((o) => o.kind === 'window' && o.width > WIDE);
       chooseMap(quick ? Infinity : MOVING_MAP[wide ? 'wide' : 'normal']);
     }
 

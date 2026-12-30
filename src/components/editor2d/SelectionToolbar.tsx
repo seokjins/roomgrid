@@ -7,13 +7,22 @@ import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { frameSummary } from '../../lib/wallFrames';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
 import { useLayoutStore } from '../../store/layoutStore';
+import { VERANDA_ID } from '../../lib/veranda';
+import { removeVerandaOrExplain } from '../../lib/verandaActions';
+import { ENTRYWAY_ID, entrywayPlace, entrywayTile } from '../../lib/entryway';
 import { RemoveOpeningButton } from './OpeningButtons';
+import { RemoveEntrywayButton, useSelectedEntryway } from './EntrywayInspector';
+import { RemoveVerandaButton, VERANDA_COLOR, useSelectedVeranda } from './VerandaInspector';
 
 /** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
 export function SelectionToolbar() {
   const selected = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
   const frame = useLayoutStore((s) => s.wallFrames.find((f) => f.id === s.selectedId) ?? null);
+  const veranda = useSelectedVeranda();
+  const entryway = useSelectedEntryway();
+  const allOpenings = useLayoutStore((s) => s.openings);
+  const place = entrywayPlace(entryway, useLayoutStore((s) => s.room), allOpenings);
   const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
   const facing = useLayoutStore((s) => s.facing);
   const room = useLayoutStore((s) => s.room);
@@ -35,6 +44,14 @@ export function SelectionToolbar() {
       if ((e.key === 'Delete' || e.key === 'Backspace') && openings.some((o) => o.id === id)) {
         e.preventDefault();
         return removeOpeningOrExplain(id);
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && id === VERANDA_ID) {
+        e.preventDefault();
+        return removeVerandaOrExplain();
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && id === ENTRYWAY_ID) {
+        e.preventDefault();
+        return useLayoutStore.getState().removeEntryway();
       }
       if (!furniture.some((f) => f.id === id)) return;
       if (e.key === 'r' || e.key === 'R') {
@@ -83,6 +100,32 @@ export function SelectionToolbar() {
           <span aria-hidden>✕</span> 삭제
           <kbd className="hidden rounded bg-red-50 px-1 text-[10px] text-red-400 xl:inline">Del</kbd>
         </button>
+      </div>
+    );
+  }
+
+  if (veranda) {
+    return (
+      <div className="flex h-9 items-center gap-2 whitespace-nowrap coarse:h-12">
+        <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: VERANDA_COLOR }} />
+        <span className="shrink-0 text-sm font-semibold text-slate-800">베란다</span>
+        <span className="truncate text-xs tabular-nums text-slate-500">
+          {WALL_PLAN_LABEL[veranda.wall]} 바깥 · {wallLength(veranda.wall, room)}×{veranda.depth}cm · {FACING_LABEL[wallFacing(veranda.wall, facing)]}
+        </span>
+        <RemoveVerandaButton className="touch-target ml-auto shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
+      </div>
+    );
+  }
+
+  if (place) {
+    return (
+      <div className="flex h-9 items-center gap-2 whitespace-nowrap coarse:h-12">
+        <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: entrywayTile(place.tile).color }} />
+        <span className="shrink-0 text-sm font-semibold text-slate-800">현관</span>
+        <span className="truncate text-xs tabular-nums text-slate-500">
+          {WALL_PLAN_LABEL[place.wall]} 문 앞 · {place.to - place.from}×{place.depth}cm · {place.step ? `단차 ${place.step}cm` : '단차 없음'}
+        </span>
+        <RemoveEntrywayButton className="touch-target ml-auto shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
       </div>
     );
   }

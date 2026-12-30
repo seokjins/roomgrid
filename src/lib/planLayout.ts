@@ -1,4 +1,5 @@
-import type { Opening, Room, Wall } from '../types/layout';
+import type { Opening, Room, Veranda, Wall } from '../types/layout';
+import { VERANDA_GAP } from './veranda';
 
 /** 도면 벽 두께 (cm) */
 export const WALL_T = 14;
@@ -36,12 +37,14 @@ export interface PlanLayout {
  * 화면 크기에 맞춘 도면 배치. 방·벽은 cm 로 그리고 치수·글자 여백은 화면 px 로 고정해,
  * 휴대폰에서도 치수 글자가 작아지지 않는다.
  */
-export function planLayout(room: Room, openings: Opening[], size: { w: number; h: number }): PlanLayout {
+export function planLayout(room: Room, openings: Opening[], size: { w: number; h: number }, veranda: Veranda | null = null): PlanLayout {
   const metrics = size.w < COMPACT_PX ? COMPACT : REGULAR;
   const base: Record<Wall, number> = { N: WALL_T, E: WALL_T, S: WALL_T, W: WALL_T };
   for (const op of openings) {
     if (op.kind === 'door' && op.swing === 'outward') base[op.wall] = Math.max(base[op.wall], op.width + 4);
   }
+  // 치수는 베란다 바깥벽보다 더 바깥에
+  if (veranda) base[veranda.wall] = VERANDA_GAP + veranda.depth + WALL_T;
   const pads = metrics.padMain + metrics.padSide;
   const cw = room.width + base.W + base.E;
   const ch = room.depth + base.N + base.S;

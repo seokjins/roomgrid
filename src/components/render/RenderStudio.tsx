@@ -8,7 +8,7 @@ import { RENDER_PRESETS, RenderJob, type PresetId, type Progress, type RenderRes
 import { takeSnapshot } from '../../lib/trace/snapshot';
 import { getLiveView, getViewCapturer } from '../../lib/viewCapture';
 import { useCloudStore } from '../../store/cloudStore';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { RenderFallback } from './RenderFallback';
 
@@ -190,8 +190,9 @@ export default function RenderStudio({ view, onFrozen, onClose, onPhoto }: Props
       try {
         const source = getLiveView();
         if (!source) throw new Error('3D 화면이 아직 준비되지 않았습니다.');
-        const { room, openings, interior, hour, facing } = useLayoutStore.getState();
-        const shot = takeSnapshot(source.scene, source.camera, { room, openings, interior, hour, facing });
+        const layout = useLayoutStore.getState();
+        const { room, interior, hour, facing } = layout;
+        const shot = takeSnapshot(source.scene, source.camera, { room, openings: selectRoomOpenings(layout), interior, hour, facing });
         mine = job.current = new RenderJob({ preset, shot, before, touch }, { progress: (p) => !gone && setProgress(p), canvas: (c) => !gone && setLive(c) });
         mine.clean = cleanRef.current;
         const done = await mine.run();

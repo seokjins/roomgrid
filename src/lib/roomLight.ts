@@ -3,7 +3,8 @@ import { mixColor } from './colors';
 import { wallHit, type WallBox } from './innerWalls';
 import { offWall } from './interiorView';
 import { MIN_INCIDENCE, mainWindow, sunOnWall, type SunState } from './sun';
-import { clearWindow, coverOf } from './treatments';
+import { coverOf } from './treatments';
+import { sunWindows, verandaDim } from './veranda';
 
 /**
  * 실내를 채우는 보조광(Fake GI) 계산 (순수 함수, 단위 m · 방 중심 원점).
@@ -77,11 +78,9 @@ export function sunPatch(sun: SunState, room: Room, openings: Opening[], walls: 
   const at: Point = [0, 0, 0];
   let total = 0;
   let amount = 0;
-  for (const o of openings) {
-    if (o.kind !== 'window') continue;
-    const enter = sunEntering(sun, o.wall);
+  for (const clear of sunWindows(openings, sun.direction)) {
+    const enter = sunEntering(sun, clear.wall) * (clear.share ?? 1);
     if (enter <= 0) continue;
-    const clear = clearWindow(o);
     const from = offWall(clear.wall, clear.offset + clear.width / 2, 0, room);
     const y = (clear.sillHeight + clear.height / 2) / 100;
     // 창에서 나아가 바닥·벽 가운데 가장 먼저 닿는 면까지의 거리
@@ -105,7 +104,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   // 넓은 방에서도 바닥 밝기가 비슷하도록 (기준 360×320cm)
   const scale = clamp((room.width * room.depth) / 115200, 0.8, 1.8);
   const win = mainWindow(openings);
-  const window = sun.windowIntensity * (win ? coverOf(win).sky : 1);
+  const window = sun.windowIntensity * (win ? coverOf(win).sky * verandaDim(win) : 1);
   const warm = mixColor('#fff3e4', sun.sunColor, 0.4);
   // 밤에 불을 끄면 간접광도 함께 어두워짐
   const dim = mix(1, 0.4 + 0.6 * level, night);

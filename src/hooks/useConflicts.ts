@@ -1,5 +1,5 @@
 import { getConflicts } from '../lib/diagnostics';
-import { useLayoutStore } from '../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../store/layoutStore';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 
 function inspect(room: Room, openings: Opening[], furniture: Furniture[], wallFrames: WallFrame[]) {
@@ -15,7 +15,7 @@ let last: { of: Parameters<typeof inspect>; result: ReturnType<typeof inspect> }
 /** 현재 레이아웃의 충돌 목록과 충돌 가구 id 집합, 가구에 막힌 문 id 집합 */
 export function useConflicts() {
   const room = useLayoutStore((s) => s.room);
-  const openings = useLayoutStore((s) => s.openings);
+  const openings = useLayoutStore(selectRoomOpenings);
   const furniture = useLayoutStore((s) => s.furniture);
   const wallFrames = useLayoutStore((s) => s.wallFrames);
 

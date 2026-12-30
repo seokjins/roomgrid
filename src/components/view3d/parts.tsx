@@ -64,11 +64,14 @@ export function WallSide({
   position,
   rotationY,
   invert = false,
+  always = false,
   children,
 }: {
   position: readonly [number, number, number];
   rotationY: number;
   invert?: boolean;
+  /** 벽 뒤에서 봐도 숨기지 않음 */
+  always?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<Group>(null);
@@ -78,7 +81,7 @@ export function WallSide({
   useFrame(({ camera }) => {
     const g = ref.current;
     if (!g) return;
-    const visible = cameraInside(camera, position, normal.current) !== invert;
+    const visible = always ? !invert : cameraInside(camera, position, normal.current) !== invert;
     if (g.visible === visible) return;
     g.visible = visible;
     // 창틀 선반·몰딩이 드리우는 그림자도 함께 갱신

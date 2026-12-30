@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { MeshBasicMaterial } from 'three';
 import { PLATE, pickFixtures } from '../../lib/fixtures';
 import { canvasTexture } from '../../lib/textures';
+import { roomItems } from '../../lib/veranda';
 import { plateLift } from '../../lib/wallRelief';
 import type { Furniture, Opening, Room, WallFrame } from '../../types/layout';
 import { M, wallTransform } from './coords';
@@ -111,7 +112,7 @@ function OutletPlate() {
 /** 문 옆 스위치·온도조절기와 벽 아래 콘센트. 클릭·충돌·저장 대상이 아닌 순수 장식. 가구가 가리면 그 설비만 숨김 */
 export function WallFixtures({ room, openings, furniture, frames }: { room: Room; openings: Opening[]; furniture: Furniture[]; frames: WallFrame[] }) {
   const patternOf = usePatternOf();
-  const fixtures = useMemo(() => pickFixtures(room, openings, furniture, frames, patternOf), [room, openings, furniture, frames, patternOf]);
+  const fixtures = useMemo(() => pickFixtures(room, openings, roomItems(furniture, room), frames, patternOf), [room, openings, furniture, frames, patternOf]);
   return (
     <>
       {fixtures.map((f) => {

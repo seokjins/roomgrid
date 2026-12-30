@@ -1,0 +1,32 @@
+import { useCloudStore } from '../store/cloudStore';
+import { useLayoutStore } from '../store/layoutStore';
+import type { Veranda } from '../types/layout';
+
+const toast = (text: string) => useCloudStore.getState().showToast('info', text, 4000);
+
+/** 베란다를 붙임. 이미 있으면 그 베란다를 고름 */
+export function addVerandaOrExplain() {
+  const result = useLayoutStore.getState().addVeranda();
+  if (result === 'exists') toast('베란다는 방에 하나만 둘 수 있어요. 지금 있는 베란다를 골랐어요');
+  else if (result === 'no-wall') toast('네 벽에 모두 문이 있어 베란다를 붙일 벽이 없어요. 문을 옮기거나 지운 뒤 다시 눌러 주세요');
+}
+
+/** 베란다의 벽·깊이를 바꿈. 자리가 모자라 방으로 들어온 가구가 있으면 알림 */
+export function changeVeranda(patch: Partial<Pick<Veranda, 'wall' | 'depth'>>) {
+  const moved = useLayoutStore.getState().updateVeranda(patch);
+  if (moved === null) toast('문이 있는 벽에는 베란다를 붙일 수 없어요. 문을 다른 벽으로 옮긴 뒤 골라 주세요');
+  else if (moved > 0) toast(`베란다에 들어가지 않는 가구 ${moved}개를 방 안으로 옮겼어요`);
+}
+
+/** 베란다 삭제. 안에 있던 가구를 방으로 옮겼으면 알림 */
+export function removeVerandaOrExplain() {
+  const moved = useLayoutStore.getState().removeVeranda();
+  if (moved > 0) toast(`베란다에 있던 가구 ${moved}개를 방 안으로 옮겼어요. 되돌리기를 누르면 베란다와 함께 돌아와요`);
+}
+
+/** 문 앞에 현관 구역을 만듦. 이미 있으면 그 현관을 고름 */
+export function addEntrywayOrExplain() {
+  const result = useLayoutStore.getState().addEntryway();
+  if (result === 'exists') toast('현관은 방에 하나만 둘 수 있어요. 지금 있는 현관을 골랐어요');
+  else if (result === 'no-door') toast('문이 있어야 현관을 만들 수 있어요. 문을 먼저 추가해 주세요');
+}

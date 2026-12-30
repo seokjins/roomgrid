@@ -3,6 +3,7 @@ import { MeshStandardMaterial } from 'three';
 import { getFloor } from '../../data/interiorCatalog';
 import { pickRugRect } from '../../lib/decor';
 import { createPbrMaps, createTexture, disposePbrMaps, rugTexture, rugWeaveTexture } from '../../lib/textures';
+import { roomItems } from '../../lib/veranda';
 import type { Furniture, InteriorSettings, Room } from '../../types/layout';
 import { M, toWorld } from './coords';
 import { paintMat } from './materials';
@@ -46,7 +47,7 @@ interface Props {
 
 /** 침대가 없는 방의 책상 아래에 자동으로 깔리는 러그. 액자와 화분은 직접 놓은 것만 보임 */
 export function Decor({ room, furniture, interior }: Props) {
-  const rug = useMemo(() => pickRugRect(room, furniture), [room, furniture]);
+  const rug = useMemo(() => pickRugRect(room, roomItems(furniture, room)), [room, furniture]);
   if (!rug || getFloor(interior.floorId).pattern === 'carpet' || furniture.some((f) => f.type === 'rug')) return null;
   return <Rug key={`${rug.w}x${rug.h}`} rect={rug} room={room} />;
 }

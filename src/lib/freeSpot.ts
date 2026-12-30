@@ -6,9 +6,9 @@ import { footprintParts } from './footprints';
 import { GRID, doorSwing, doorwayRect, footprint, placeFurniture, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { WALLS, isHorizontalWall, wallLength } from './openings';
 
-/** 새 가구를 놓을 자리: 방 가운데에서 가장 가까운 빈자리. 문이 열리는 자리는 되도록 피하고, 빈자리가 없으면 다른 가구와 똑같이 포개지지 않게 비켜 놓음 */
-export function freeSpot(item: Furniture, room: Room, openings: Opening[], furniture: Furniture[]): Point {
-  const center = placeFurniture(item, room.width / 2, room.depth / 2, room);
+/** 새 가구를 놓을 자리: 방 가운데(near 를 주면 그 점)에서 가장 가까운 빈자리. 문이 열리는 자리는 되도록 피하고, 빈자리가 없으면 다른 가구와 똑같이 포개지지 않게 비켜 놓음 */
+export function freeSpot(item: Furniture, room: Room, openings: Opening[], furniture: Furniture[], near: Point = { x: room.width / 2, y: room.depth / 2 }): Point {
+  const center = placeFurniture(item, near.x, near.y, room);
   // 러그는 가구 아래에 깔리는 것이라 늘 가운데
   if (isFloorDecor(item.type)) return center;
 

@@ -23,7 +23,7 @@ import { SUN_DISTANCE, sunFrame } from '../../lib/sunShadow';
 import { createTexture, lampShadeTexture } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import { curtainOver } from '../../lib/treatments';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Room, WindowOpening } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
@@ -204,7 +204,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   const interior = useLayoutStore((s) => s.interior);
   const room = useLayoutStore((s) => s.room);
   const furniture = useLayoutStore((s) => s.furniture);
-  const openings = useLayoutStore((s) => s.openings);
+  const openings = useLayoutStore(selectRoomOpenings);
   const inside = useLook() === 'inside';
   const { type, color: light, cove, coveOn } = useCeilingLight();
   const floor = floorShownColor(interior);

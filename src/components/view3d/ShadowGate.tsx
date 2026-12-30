@@ -30,7 +30,7 @@ export function ShadowGate() {
       renderer.shadowMap.needsUpdate = camera.layers.isEnabled(DECOR_LAYER) && (useLookStore.getState().shot !== null || !holdShadow()) && takeShadowUpdate();
     };
     const offLayout = layout.subscribe((now, before) => {
-      const moved = now.furniture !== before.furniture || now.wallFrames !== before.wallFrames || now.openings !== before.openings;
+      const moved = now.furniture !== before.furniture || now.wallFrames !== before.wallFrames || now.openings !== before.openings || now.veranda !== before.veranda || now.entryway !== before.entryway;
       if (moved) layoutMoved();
       else requestShadowUpdate();
     });

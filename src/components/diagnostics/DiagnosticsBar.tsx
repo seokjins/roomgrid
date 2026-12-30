@@ -6,7 +6,7 @@ import { PASSAGE_LEVEL_LABEL, minPassage, type PassageLevel } from '../../lib/pa
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { useCloudStore } from '../../store/cloudStore';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { Panel } from '../layout/Panel';
 
 const PASSAGE_STYLE: Record<PassageLevel, string> = {
@@ -83,7 +83,7 @@ export function DiagnosticsBar() {
   const showToast = useCloudStore((s) => s.showToast);
   const room = useLayoutStore((s) => s.room);
   const passage = useMemo(() => minPassage(room, furniture), [room, furniture]);
-  const windowless = useLayoutStore((s) => !s.openings.some((o) => o.kind === 'window'));
+  const windowless = useLayoutStore((s) => !selectRoomOpenings(s).some((o) => o.kind === 'window'));
   const [detail, setDetail] = useState(false);
   const ok = conflicts.length === 0;
 

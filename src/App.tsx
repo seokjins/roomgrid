@@ -12,6 +12,8 @@ import { FurnitureInspector } from './components/editor2d/FurnitureInspector';
 import { HistoryControls } from './components/editor2d/HistoryControls';
 import { MobileSelectionBar } from './components/editor2d/MobileSelectionBar';
 import { OpeningInspector } from './components/editor2d/OpeningInspector';
+import { EntrywayInspector } from './components/editor2d/EntrywayInspector';
+import { VerandaInspector } from './components/editor2d/VerandaInspector';
 import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
@@ -28,7 +30,7 @@ import { checkForUpdate } from './lib/appUpdate';
 import { reportError } from './lib/errorReport';
 import { windowFacingText } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
-import { LayoutScope, useLayoutStore } from './store/layoutStore';
+import { selectRoomOpenings, LayoutScope, useLayoutStore } from './store/layoutStore';
 import { useAuthStore } from './store/authStore';
 import { useBootStore } from './store/bootStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
@@ -82,7 +84,7 @@ function PanelHeader({ title, sub }: { title: string; sub: string }) {
 
 export default function App() {
   // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
-  const windowFacing = useLayoutStore((s) => windowFacingText(s.openings, s.facing));
+  const windowFacing = useLayoutStore((s) => windowFacingText(selectRoomOpenings(s), s.facing));
   const view = useUiStore((s) => s.view);
   const showroom = useUiStore((s) => s.showroom);
   const stage = useRef<HTMLElement>(null);
@@ -211,6 +213,8 @@ export default function App() {
           <FurnitureInspector variant="sheet" className={sheetClass} />
           <OpeningInspector variant="sheet" className={sheetClass} />
           <FrameInspector variant="sheet" className={sheetClass} />
+          <VerandaInspector variant="sheet" className={sheetClass} />
+          <EntrywayInspector variant="sheet" className={sheetClass} />
         </>
       )}
       <DiagnosticsBar />

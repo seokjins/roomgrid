@@ -1,8 +1,9 @@
 import { isWallMounted } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
+import type { Furniture, Opening, Room, Veranda, WallFrame } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
+import { canStandOut, fromZone, inVeranda, roomOpenings, toZone, verandaZone } from './veranda';
 import { fitFrames } from './wallFrames';
 import { refitOnWall } from './wallUnits';
 
@@ -96,7 +97,13 @@ export function fitFurniture(f: Furniture, to: Room): Furniture {
   return sized === f && pos.x === f.x && pos.y === f.y ? f : { ...sized, ...pos };
 }
 
-export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], loading = false) {
+/** 베란다에 둔 가구는 베란다를 방으로 보고 맞춤 */
+function fitOut(f: Furniture, from: Room, to: Room, veranda: Veranda): Furniture {
+  const zone = verandaZone(to, veranda);
+  return fromZone(fitFurniture(toZone(f, verandaZone(from, veranda)), zone.room), zone);
+}
+
+export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], loading = false, veranda: Veranda | null = null) {
   const fitted = fitOpenings(
     openings.map((op) => fitOpening(sanitizeOpening(op), from, to)),
     to,
@@ -104,7 +111,7 @@ export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: 
   );
   return {
     openings: fitted,
-    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : fitFurniture(f, to))),
-    wallFrames: fitFrames(frames, from, to, fitted),
+    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : veranda && canStandOut(f) && inVeranda(f, from) ? fitOut(f, from, to, veranda) : fitFurniture(f, to))),
+    wallFrames: fitFrames(frames, from, to, roomOpenings({ room: to, openings: fitted, veranda })),
   };
 }

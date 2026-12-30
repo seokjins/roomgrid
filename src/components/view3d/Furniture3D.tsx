@@ -4,12 +4,14 @@ import { useShallow } from 'zustand/react/shallow';
 import { isFloorDecor, isStructure } from '../../data/furnitureCatalog';
 import { forgetTap, rememberTap, PICK_SLOP_PX, repeatTapTarget, TAP_MAX_MS } from '../../lib/touchTap';
 import { curtainOver, type Sides } from '../../lib/treatments';
-import { useLayoutStore } from '../../store/layoutStore';
+import { entrywayDrop, entrywayPlace } from '../../lib/entryway';
+import { inVeranda } from '../../lib/veranda';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { footprint } from '../../lib/geometry';
 import { reliefPush } from '../../lib/wallRelief';
-import { toWorld } from './coords';
+import { M, toWorld } from './coords';
 import { usePatternOf } from './wallPattern';
 import { FurnitureModel } from './FurnitureModels';
 import { InnerWall3D } from './InnerWall3D';
@@ -32,15 +34,17 @@ const NO_PUSH = { x: 0, y: 0 };
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
   // 루버·몰딩이 튀어나온 벽에 붙인 가구는 3D 에서만 그 두께만큼 앞에 섬 (도면 위치는 그대로). 내부 벽은 바깥벽에 맞닿아야 하므로 그대로
   const relief = reliefPush(footprint(item), room, usePatternOf());
-  const push = isStructure(item.type) ? NO_PUSH : relief;
+  const push = isStructure(item.type) || inVeranda(item, room) ? NO_PUSH : relief;
   const [x, z] = toWorld(item.x + push.x, item.y + push.y, room);
   // 2D 시계방향 회전 = 위에서 볼 때 시계방향 = Y축 음의 회전
   const rotY = (-item.rotation * Math.PI) / 180;
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);
+  // 현관 안에 온전히 놓인 가구는 낮은 바닥에 섬
+  const drop = useLayoutStore((s) => (s.entryway ? entrywayDrop(item, entrywayPlace(s.entryway, room, s.openings)) : 0));
   const showroom = useUiStore((s) => s.showroom !== null);
   const marks = useLookStore((s) => s.marks);
   // 책상은 창가 커튼이 윗면을 지나가는 만큼 소품을 앞으로 당겨 놓음
-  const curtain = useLayoutStore(useShallow((s) => (item.type === 'desk' || item.type === 'cornerDesk' ? curtainOver(item, room, s.openings) : NO_CURTAIN)));
+  const curtain = useLayoutStore(useShallow((s) => (item.type === 'desk' || item.type === 'cornerDesk' ? curtainOver(item, room, selectRoomOpenings(s)) : NO_CURTAIN)));
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -70,13 +74,13 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   };
 
   return (
-    <group position={[x, 0, z]} userData={{ item: item.id }}>
+    <group position={[x, drop ? -M(drop) : 0, z]} userData={{ item: item.id }}>
       <group rotation={[0, rotY, 0]} onPointerDown={handlePointerDown} onClick={handleClick}>
         {/* 위치만 바뀌는 드래그 중에는 모델을 다시 만들지 않음 */}
         {isFloorDecor(item.type) ? (
           <Rug3D w={item.w} d={item.d} color={item.color} />
         ) : isStructure(item.type) ? (
-          <InnerWall3D item={item} />
+          <InnerWall3D item={item} room={room} />
         ) : (
           <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} curtain={curtain} />
         )}

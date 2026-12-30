@@ -12,7 +12,7 @@ import {
   rightOf,
   softPitch,
   turnTo,
-  walkable,
+  roamable,
   type InsidePose,
   type InsidePreset,
 } from '../../lib/interiorView';
@@ -77,7 +77,7 @@ export function InteriorControls({ room, openings, furniture, request, memory, o
   const connected = useThree((s) => s.events.connected) as HTMLElement | undefined;
   const element = connected ?? gl.domElement;
 
-  const area = useMemo(() => walkable(room, openings, furniture), [room, openings, furniture]);
+  const area = useMemo(() => roamable(room, openings, furniture), [room, openings, furniture]);
   const latest = useRef({ room, openings, furniture, area, size, onCut, onMove });
   latest.current = { room, openings, furniture, area, size, onCut, onMove };
 

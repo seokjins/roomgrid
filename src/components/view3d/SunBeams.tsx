@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3, type Mesh } from 'three';
 import { wallBoxes, type WallBox } from '../../lib/innerWalls';
 import { sunHitsWall } from '../../lib/sun';
-import { clearWindow } from '../../lib/treatments';
+import { sunWindows } from '../../lib/veranda';
 import type { Furniture, Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
 import { useDaylight } from './daylight';
@@ -135,6 +135,18 @@ const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0
 /** 후처리 버퍼에서는 빛을 실제 밝기로 더해 어두운 가구가 훨씬 뿌옇게 보이므로 빔을 옅게 */
 const FX_STRENGTH = 0.3;
 
+/** 창 하나의 자리와 방향 (m) */
+function shapeOf(win: WindowOpening, room: Room) {
+  const t = wallTransform(win.wall, room);
+  const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
+  const along = new Vector3(Math.cos(t.rotationY), 0, -Math.sin(t.rotationY));
+  const inward = new Vector3(Math.sin(t.rotationY), 0, Math.cos(t.rotationY));
+  const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
+  center.y = M(win.sillHeight + win.height / 2);
+  // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
+  return { along, inward, center, halfW: M(win.width) / 2 - 0.05, halfH: M(win.height) / 2 - 0.05 };
+}
+
 function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: WallBox[] }) {
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
@@ -170,19 +182,17 @@ function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: Wal
   );
   useEffect(() => () => mat.dispose(), [mat]);
 
-  const shape = useMemo(() => {
-    const t = wallTransform(win.wall, room);
-    const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
-    const along = new Vector3(Math.cos(t.rotationY), 0, -Math.sin(t.rotationY));
-    const inward = new Vector3(Math.sin(t.rotationY), 0, Math.cos(t.rotationY));
-    const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
-    center.y = M(win.sillHeight + win.height / 2);
-    // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
-    return { along, inward, center, halfW: M(win.width) / 2 - 0.05, halfH: M(win.height) / 2 - 0.05 };
-  }, [win, room]);
+  const still = useMemo(() => (win.veranda ? null : shapeOf(sunWindows([win], [0, 1, 0])[0], room)), [win, room]);
 
   useDaylight(
     ({ sun, hour }) => {
+      // 베란다를 거치는 햇살은 해가 움직일 때마다 유리 중문을 지나는 부분이 달라짐
+      const passing = still ? null : sunWindows([win], sun.direction)[0];
+      const shape = still ?? (passing && shapeOf(passing, room));
+      if (!shape || shape.halfW < 0.03 || shape.halfH < 0.03) {
+        if (mesh.current) mesh.current.visible = false;
+        return;
+      }
       const { along, inward, center, halfW, halfH } = shape;
       const [W, D, H] = [M(room.width), M(room.depth), M(room.wallHeight)];
       const travel = new Vector3(...sun.direction).negate();
@@ -211,7 +221,7 @@ function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: Wal
       u.uShafts.value = inside ? 1 : 0;
       mat.blending = inside ? AdditiveBlending : NormalBlending;
     },
-    [shape, room, win, inside, fx, mat, walls],
+    [still, room, win, inside, fx, mat, walls],
   );
 
   // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
@@ -234,8 +244,16 @@ export function SunBeams({ room, openings, furniture }: { room: Room; openings: 
     const all = wallBoxes(room, furniture);
     return all.length > MAX_WALLS ? [...all].sort((a, b) => area(b) - area(a)).slice(0, MAX_WALLS) : all;
   }, [room, furniture]);
-  // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
-  const windows = useMemo(() => openings.filter((o): o is WindowOpening => o.kind === 'window').map(clearWindow), [openings]);
+  // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦. 유리 중문은 베란다 바깥창마다 하나씩
+  const windows = useMemo(
+    () =>
+      openings.flatMap((o): WindowOpening[] => {
+        if (o.kind !== 'window') return [];
+        const { veranda } = o;
+        return veranda ? veranda.outer.map((w, i) => ({ ...o, id: `${o.id}-${i}`, veranda: { ...veranda, outer: [w] } })) : [o];
+      }),
+    [openings],
+  );
   return (
     <DecorLayer>
       {windows.map((w) => (

@@ -1,6 +1,7 @@
 import { furnitureName, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Rect, Room, Wall } from '../types/layout';
 import { footprintParts, surfaceUnder } from './footprints';
+import { roomItems } from './veranda';
 
 /**
  * 최소 통로 폭 (순수 함수).
@@ -60,7 +61,9 @@ const SIDES: Side[] = [
   { wall: 'N', edge: (r) => r.y, facing: (o) => o.y + o.h, sign: -1, span: (r) => [r.x, r.x + r.w], wallPos: () => 0 },
 ];
 
-export function minPassage(room: Room, furniture: Furniture[]): Passage | null {
+export function minPassage(room: Room, all: Furniture[]): Passage | null {
+  // 베란다는 드나드는 통로가 아니라 물건을 두는 자리라 방 안만 잼
+  const furniture = roomItems(all, room);
   const obstacles: Obstacle[] = furniture
     .filter((f) => f.type !== 'chair' && takesFloor(f.type) && !surfaceUnder(f, furniture))
     .flatMap((f) => footprintParts(f).map((rect) => ({ rect, label: furnitureName(f) })));

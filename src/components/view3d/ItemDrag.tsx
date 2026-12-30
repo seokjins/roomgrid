@@ -1,9 +1,10 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, type RefObject } from 'react';
-import { Plane, Raycaster, Vector2, Vector3, type Object3D } from 'three';
+import { Plane, Ray, Raycaster, Vector2, Vector3, type Object3D } from 'three';
 import { floorPoint } from '../../lib/floorDrag';
 import { snapOffset } from '../../lib/openings';
 import { forgetTap, PICK_SLOP_PX } from '../../lib/touchTap';
+import { spaceRect } from '../../lib/veranda';
 import { useDragStore } from '../../store/dragStore';
 import { useLayoutSource, type MoveStart } from '../../store/layoutStore';
 import type { Room, Wall, WallFrame } from '../../types/layout';
@@ -135,8 +136,11 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       const s = layout.getState();
       if (target.kind === 'furniture') {
         aim(at.add(target.shift));
-        const spot = floorPoint(caster.ray, FLOOR_Y, M(r.width) / 2, M(r.depth) / 2);
-        if (spot) s.moveFurniture(target.id, ...toPlan(spot.x - target.dx, spot.z - target.dz, r), true);
+        // 베란다가 있으면 베란다까지 끌고 나갈 수 있게, 방과 베란다를 감싸는 사각형에서 계산
+        const all = spaceRect(r, s.veranda);
+        const [ox, oz] = toWorld(all.x + all.w / 2, all.y + all.h / 2, r);
+        const spot = floorPoint(s.veranda ? new Ray(caster.ray.origin.clone().sub(new Vector3(ox, 0, oz)), caster.ray.direction) : caster.ray, FLOOR_Y, M(all.w) / 2, M(all.h) / 2);
+        if (spot) s.moveFurniture(target.id, ...toPlan(spot.x + ox - target.dx, spot.z + oz - target.dz, r), true);
       } else {
         aim(at);
         const along = alongWall(caster, target.wall, r);

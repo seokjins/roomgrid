@@ -3,6 +3,7 @@ import { getCoaching } from './coaching';
 import { colorLabel } from './colors';
 import { getConflicts } from './diagnostics';
 import { WALL_PLAN_LABEL, treatmentOf } from './openings';
+import { spaceRect } from './veranda';
 import { PASSAGE_LEVEL_LABEL, minPassage } from './passage';
 import { loadAppIcon } from './appIcon';
 import { capturePlan } from './planCapture';
@@ -12,7 +13,7 @@ import { CELL_H, CELL_W, composeSheet, fileStamp, labelArea, type SheetInfo } fr
 import { FACING_LABEL, computeSun, formatHour, wallFacing } from './sun';
 import { getViewCapturer, nextFrames } from './viewCapture';
 import { useCloudStore } from '../store/cloudStore';
-import { useLayoutStore } from '../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../store/layoutStore';
 import { useUiStore } from '../store/uiStore';
 
 /** 3D 컷은 카드보다 1.5배 크게 렌더 후 축소 → 가장자리 계단 현상 감소 */
@@ -23,7 +24,8 @@ const READY_FRAMES = 600;
 
 function buildInfo(): SheetInfo {
   const s = useLayoutStore.getState();
-  const { room, openings, furniture, wallFrames, interior, facing, hour } = s;
+  const { room, furniture, wallFrames, interior, facing, hour, veranda } = s;
+  const openings = selectRoomOpenings(s);
   const accent = interior.accentWall;
   const area = roomArea(room);
   const sun = computeSun(hour, facing);
@@ -39,7 +41,7 @@ function buildInfo(): SheetInfo {
   const windows = [...new Set(openings.flatMap((o) => (o.kind === 'window' ? [FACING_LABEL[wallFacing(o.wall, facing)]] : [])))];
 
   return {
-    dimensions: `${room.width}×${room.depth}cm · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
+    dimensions: `${room.width}×${room.depth}cm${veranda ? ` + 베란다 ${veranda.depth}cm` : ''} · ${area.m2}㎡ / ${area.pyeong}평 · 천장고 ${room.wallHeight}cm`,
     finishes: [
       { text: `바닥 ${getFloor(interior.floorId).name} (${floorColorLabel(interior)})`, color: floorShownColor(interior) },
       { text: `벽 ${getWall(interior.wallId).name} (${colorLabel(interior.wallColor, wallColors(interior.wallId))})`, color: wallShownColor(interior) },
@@ -96,7 +98,7 @@ export async function exportSheet(): Promise<void> {
     await nextFrames(2);
 
     const icon = loadAppIcon();
-    const plan = await capturePlan(useLayoutStore.getState().room, { w: CELL_W, h: CELL_H }, labelArea(PLAN_LABEL));
+    const plan = await capturePlan(spaceRect(useLayoutStore.getState().room, useLayoutStore.getState().veranda), { w: CELL_W, h: CELL_H }, labelArea(PLAN_LABEL));
     const w = Math.round(CELL_W * SUPERSAMPLE);
     const h = Math.round(CELL_H * SUPERSAMPLE);
     const [persp, top, corner] = await capture([
@@ -125,7 +127,7 @@ export async function exportSheet(): Promise<void> {
     showToast('error', '시트를 만들지 못했어요. 다시 시도해 주세요.');
   } finally {
     const s = useLayoutStore.getState();
-    if (prevSelected && [s.furniture, s.openings, s.wallFrames].some((list) => list.some((x) => x.id === prevSelected))) s.select(prevSelected);
+    if (prevSelected && (prevSelected === s.veranda?.id || [s.furniture, s.openings, s.wallFrames].some((list) => list.some((x) => x.id === prevSelected)))) s.select(prevSelected);
     if (prevView !== 'split') useUiStore.setState({ view: prevView });
   }
 }

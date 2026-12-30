@@ -29,8 +29,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { accentShownColor, floorShownColor, wallShownColor } from '../../data/interiorCatalog';
 import { sunPatch } from '../../lib/roomLight';
 import { coverOf } from '../../lib/treatments';
+import { verandaDim } from '../../lib/veranda';
 import { useDayClock } from '../../store/dayClock';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { InteriorSettings, Opening, Room, Wall, WindowOpening } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
@@ -151,7 +152,7 @@ function bakeRoom(pmrem: PMREMGenerator, { room, openings, interior, light, cove
       // 창짝 사이 창살이 비치도록 유리를 나눠 놓음
       for (let i = 0; i < n; i++) {
         const at = place(M(Math.min(u0, u1)) + pane * (i + 0.5), M(o.sillHeight + o.height / 2), 0.02, Math.max(0.05, pane - 0.08), Math.max(0.05, M(o.height) - 0.14));
-        scene.add('plane', base.clone().multiply(at), [BLACK, BLACK, new Color(coverOf(o).sky, 0, 0)]);
+        scene.add('plane', base.clone().multiply(at), [BLACK, BLACK, new Color(coverOf(o).sky * verandaDim(o), 0, 0)]);
       }
     }
   }
@@ -248,7 +249,7 @@ export function useSceneEnvironment(inside: boolean) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const room = useLayoutStore((s) => s.room);
-  const openings = useLayoutStore((s) => s.openings);
+  const openings = useLayoutStore(selectRoomOpenings);
   const interior = useLayoutStore((s) => s.interior);
   const { color: light, cove } = useCeilingLight();
   const { floorId, wallId, floorColor, wallColor, accentWall } = interior;

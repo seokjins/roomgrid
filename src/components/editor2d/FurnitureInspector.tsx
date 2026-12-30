@@ -13,6 +13,7 @@ import {
   type SizePreset,
 } from '../../lib/furnitureSize';
 import { furnitureTint, planFill } from '../../lib/colors';
+import { zoneOf } from '../../lib/veranda';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
@@ -133,11 +134,15 @@ function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header'
  */
 export function FurnitureInspector({ variant, className = '' }: { variant: Variant; className?: string }) {
   const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
-  const room = useLayoutStore((s) => s.room);
+  const main = useLayoutStore((s) => s.room);
+  const veranda = useLayoutStore((s) => s.veranda);
   const resizeFurniture = useLayoutStore((s) => s.resizeFurniture);
   const select = useLayoutStore((s) => s.select);
 
   if (!item) return null;
+
+  // 베란다에 놓인 가구의 크기는 베란다 안에서 정함
+  const room = zoneOf(item, main, veranda)?.room ?? main;
 
   const name = furnitureName(item);
   // 화분은 고른 종류마다 기본 크기가 다름

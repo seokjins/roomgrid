@@ -14,8 +14,10 @@ import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { planLayout } from '../../lib/planLayout';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
-import { useLayoutStore } from '../../store/layoutStore';
-import type { Furniture, Opening, Point, Rect, Room, Wall, WallFrame } from '../../types/layout';
+import { VERANDA_GAP, VERANDA_ID, beyond, roomItems, toZone, verandaZone, zoneOf } from '../../lib/veranda';
+import { ENTRYWAY_ID, entrywayPlace } from '../../lib/entryway';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
+import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WallFrame } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
 import { FrameSymbol } from './plan/FrameSymbol';
 import { MoveGuides } from './plan/MoveGuides';
@@ -23,6 +25,8 @@ import { OpeningSymbol } from './plan/OpeningSymbol';
 import { PlanBase } from './plan/PlanBase';
 import { PlanDimensions } from './plan/PlanDimensions';
 import { SunOverlay } from './plan/SunOverlay';
+import { EntrywayPlan } from './plan/EntrywayPlan';
+import { VerandaPlan } from './plan/VerandaPlan';
 
 /** 다른 벽이 지금 벽보다 이만큼(cm) 더 가까워야 벽을 바꿈 (모서리 근처에서 깜빡이지 않게) */
 const WALL_SWITCH_HYSTERESIS = 15;
@@ -56,13 +60,19 @@ interface Press {
 const alongOf = (wall: Wall, p: Point) => (wall === 'N' || wall === 'S' ? p.x : p.y);
 
 /** 포인터에 가장 가까운 벽 (지금 벽을 조금 더 선호) */
-function pickWall(p: Point, current: Wall, room: Room): Wall {
+function pickWall(p: Point, current: Wall, room: Room, veranda: Veranda | null): Wall {
   const dist: Record<Wall, number> = {
     N: Math.abs(p.y),
     S: Math.abs(p.y - room.depth),
     W: Math.abs(p.x),
     E: Math.abs(p.x - room.width),
   };
+  // 베란다가 붙은 벽의 창문은 베란다 바깥벽에 있으므로, 베란다 바깥쪽에서는 언제나 그 벽
+  if (veranda) {
+    const { wall, depth } = veranda;
+    const out = { N: -p.y, S: p.y - room.depth, W: -p.x, E: p.x - room.width }[wall];
+    if (out > VERANDA_GAP + depth / 2) dist[wall] = 0;
+  }
   let best = current;
   for (const w of ['N', 'E', 'S', 'W'] as Wall[]) if (dist[w] < dist[best]) best = w;
   return best !== current && dist[best] + WALL_SWITCH_HYSTERESIS < dist[current] ? best : current;
@@ -116,6 +126,11 @@ const repeatTarget = (e: PointerEvent<Element>) => (e.pointerType === 'mouse' ? 
 export function Editor2D() {
   const room = useLayoutStore((s) => s.room);
   const openings = useLayoutStore((s) => s.openings);
+  /** 방 안에서 본 문·창문 (베란다가 붙은 벽은 유리 중문) */
+  const seen = useLayoutStore(selectRoomOpenings);
+  const veranda = useLayoutStore((s) => s.veranda);
+  const entryway = useLayoutStore((s) => s.entryway);
+  const place = useMemo(() => entrywayPlace(entryway, room, openings), [entryway, room, openings]);
   const furniture = useLayoutStore((s) => s.furniture);
   const selectedId = useLayoutStore((s) => s.selectedId);
   const select = useLayoutStore((s) => s.select);
@@ -159,7 +174,7 @@ export function Editor2D() {
     ro.observe(svg);
     return () => ro.disconnect();
   }, []);
-  const layout = useMemo(() => planLayout(room, openings, size), [room, openings, size]);
+  const layout = useMemo(() => planLayout(room, openings, size, veranda), [room, openings, size, veranda]);
   const { unit, viewBox } = layout;
   const walls = useMemo(() => furniture.filter((f) => isStructure(f.type)), [furniture]);
 
@@ -242,6 +257,19 @@ export function Editor2D() {
     [beginPress],
   );
 
+  const pressSpace = useCallback(
+    (e: PointerEvent<SVGGElement>, id: string) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const repeat = repeatTarget(e);
+      if (repeat) beginPress(e, 'furniture', repeat);
+      else beginPress(e, 'opening', id);
+    },
+    [beginPress],
+  );
+  const handleVerandaDown = useCallback((e: PointerEvent<SVGGElement>) => pressSpace(e, VERANDA_ID), [pressSpace]);
+  const handleEntrywayDown = useCallback((e: PointerEvent<SVGGElement>) => pressSpace(e, ENTRYWAY_ID), [pressSpace]);
+
   const handleFrameDown = useCallback(
     (e: PointerEvent<SVGGElement>, frame: WallFrame) => {
       if (e.button !== 0) return;
@@ -295,12 +323,13 @@ export function Editor2D() {
       moveFurniture(d.id, p.x - d.dx, p.y - d.dy);
       return;
     }
-    const { openings: ops, wallFrames: frames } = useLayoutStore.getState();
+    const s = useLayoutStore.getState();
+    const { openings: ops, wallFrames: frames } = s;
     const op = (d.kind === 'frame' ? frames : ops).find((o) => o.id === d.id);
     if (!op) return;
     const move = d.kind === 'frame' ? moveWallFrame : moveOpening;
     // 같은 벽에서는 좌우로 밀고, 다른 벽에 더 가까워지면 그 벽으로 옮김 (잡은 지점은 가운데로)
-    const target = pickWall(p, d.wall, room);
+    const target = pickWall(p, d.wall, room, s.veranda);
     if (target !== d.wall) {
       const grab = op.width / 2;
       if (move(d.id, target, snapOffset(alongOf(target, p) - grab))) {
@@ -340,7 +369,11 @@ export function Editor2D() {
   const F = (FACING_AZIMUTH[facing] * Math.PI) / 180;
   const northAngle = Math.round((Math.atan2(Math.sin(F), -Math.cos(F)) * 180) / Math.PI);
 
+  const door = beyond(seen);
+  const zone = veranda && verandaZone(room, veranda);
   const movingItem = furniture.find((f) => f.id === draggingId || (f.id === nudgedId && f.id === selectedId)) ?? null;
+
+  const movingZone = movingItem && zoneOf(movingItem, room, veranda);
 
   // 러그는 다른 가구 아래, 상판에 올린 미니 화분은 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
   const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isWallMounted(f.type) ? 3 : surfaceUnder(f, furniture) ? 2 : 1);
@@ -352,7 +385,10 @@ export function Editor2D() {
   for (const f of furniture) {
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
     if (!isThin(f)) continue;
-    const spot = sideLabelSpot(f, furniture, room, 66 * unit, 29 * unit, 5 * unit, taken);
+    const zone = zoneOf(f, room, veranda);
+    const spot = zone
+      ? sideLabelSpot(toZone(f, zone), furniture.map((o) => toZone(o, zone)), zone.room, 66 * unit, 29 * unit, 5 * unit, taken.map((r) => toZone(r, zone)))
+      : sideLabelSpot(f, furniture, room, 66 * unit, 29 * unit, 5 * unit, taken);
     labelSpots.set(f.id, spot);
     if (spot) taken.push({ ...spot, x: spot.x + f.x, y: spot.y + f.y });
   }
@@ -380,10 +416,12 @@ export function Editor2D() {
       onPointerUp={endPress}
       onPointerCancel={endPress}
     >
+      {veranda && <VerandaPlan room={room} veranda={veranda} unit={unit} selected={selectedId === VERANDA_ID} onPointerDown={handleVerandaDown} />}
       <PlanBase room={room} unit={unit} floor={floor} />
+      {place && <EntrywayPlan place={place} room={room} unit={unit} selected={selectedId === ENTRYWAY_ID} onPointerDown={handleEntrywayDown} />}
       <PlanDimensions room={room} openings={openings} layout={layout} selectedId={selectedId} northAngle={northAngle} />
 
-      {openings.map((op) => (
+      {[...openings.filter((op) => op.wall !== veranda?.wall), ...(door ? [door] : [])].map((op) => (
         <OpeningSymbol
           key={op.id}
           op={op}
@@ -395,6 +433,15 @@ export function Editor2D() {
           onPointerDown={handleOpeningDown}
         />
       ))}
+
+      {/* 베란다가 붙은 벽의 창문은 베란다 바깥벽에 */}
+      {door && zone && (
+        <g transform={`translate(${zone.x} ${zone.y})`}>
+          {door.veranda.outer.map((op) => (
+            <OpeningSymbol key={op.id} op={op} room={zone.room} blocked={false} selected={op.id === selectedId} dragging={op.id === draggingId} unit={unit} onPointerDown={handleOpeningDown} />
+          ))}
+        </g>
+      )}
 
       {drawOrder.map(({ f }) => (
         <FurnitureItem
@@ -416,7 +463,7 @@ export function Editor2D() {
           key={f.id}
           frame={f}
           siblings={wallFrames.filter((o) => o.wall === f.wall && o.id !== f.id)}
-          openings={openings}
+          openings={seen}
           room={room}
           selected={f.id === selectedId}
           conflict={conflictIds.has(f.id)}
@@ -426,11 +473,23 @@ export function Editor2D() {
         />
       ))}
 
-      <SunOverlay room={room} openings={openings} walls={walls} facing={facing} unit={unit} />
+      <SunOverlay room={room} openings={seen} walls={walls} facing={facing} unit={unit} />
 
       {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
       {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
-      {movingItem && <MoveGuides item={movingItem} room={room} furniture={furniture} layout={layout} />}
+      {movingItem &&
+        (movingZone ? (
+          <g transform={`translate(${movingZone.x} ${movingZone.y})`}>
+            <MoveGuides
+              item={toZone(movingItem, movingZone)}
+              room={movingZone.room}
+              furniture={furniture.filter((f) => zoneOf(f, room, veranda)).map((f) => toZone(f, movingZone))}
+              layout={{ ...layout, viewBox: { ...viewBox, x: viewBox.x - movingZone.x, y: viewBox.y - movingZone.y } }}
+            />
+          </g>
+        ) : (
+          <MoveGuides item={movingItem} room={room} furniture={roomItems(furniture, room)} layout={layout} />
+        ))}
     </svg>
   );
 }

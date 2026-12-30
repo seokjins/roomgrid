@@ -4,6 +4,9 @@ import { useIsMobile } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
 import { OPENING_LABEL } from '../../lib/openings';
+import { ENTRYWAY_ID } from '../../lib/entryway';
+import { VERANDA_ID } from '../../lib/veranda';
+import { removeVerandaOrExplain } from '../../lib/verandaActions';
 import { useDragStore } from '../../store/dragStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
@@ -21,6 +24,9 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
   // 휴대폰·태블릿 세로는 문·창문 편집 줄이 화면 아래에 따로 있음
   const mobile = useIsMobile();
   const opening = useLayoutStore((s) => (mobile ? null : s.openings.find((o) => o.id === s.selectedId) ?? null));
+  const veranda = useLayoutStore((s) => (!mobile && s.selectedId === VERANDA_ID ? s.veranda : null));
+  const entryway = useLayoutStore((s) => (!mobile && s.selectedId === ENTRYWAY_ID ? s.entryway : null));
+  const removeEntryway = useLayoutStore((s) => s.removeEntryway);
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
   const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
   const select = useLayoutStore((s) => s.select);
@@ -29,9 +35,9 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
   const setSizeFor = useUiStore((s) => s.setSizeFor);
   const moving = useDragStore((s) => s.moving !== null);
 
-  const target = item ?? frame ?? opening;
+  const target = item ?? frame ?? opening ?? veranda ?? entryway;
   if (!target || (sizable && sizeFor === target.id)) return null;
-  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
+  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
   const label: ReactNode = <span className="max-w-[7.5rem] truncate">{name}</span>;
 
   return (
@@ -59,7 +65,7 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
           90°<span className="max-[359px]:hidden"> 회전</span>
         </button>
       )}
-      <button type="button" onClick={() => (item ? removeFurniture(item.id) : opening ? removeOpeningOrExplain(opening.id) : removeWallFrame(target.id))} aria-label="삭제" className={`${BTN} text-red-600 hover:bg-red-50`}>
+      <button type="button" onClick={() => (item ? removeFurniture(item.id) : opening ? removeOpeningOrExplain(opening.id) : veranda ? removeVerandaOrExplain() : entryway ? removeEntryway() : removeWallFrame(target.id))} aria-label="삭제" className={`${BTN} text-red-600 hover:bg-red-50`}>
         <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" />
         </svg>

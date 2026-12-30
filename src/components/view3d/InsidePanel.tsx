@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useDismiss } from '../../hooks/useDismiss';
 import { INSIDE_PRESETS, type InsidePreset } from '../../lib/interiorView';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { FOV, useUiStore } from '../../store/uiStore';
 import { CeilingTypePicker, LightColorPicker, PowerPicker, TreatmentPicker } from '../panels/StylePickers';
 
@@ -157,7 +157,7 @@ export function PresetButtons({ preset, onPreset }: Pick<Props, 'preset' | 'onPr
 export function InsidePanel({ preset, onPreset, saving, onSave, onRender, above }: Props) {
   const [tool, setTool] = useState<Tool | null>(null);
   const fov = useUiStore((s) => s.fov);
-  const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
+  const hasWindow = useLayoutStore((s) => selectRoomOpenings(s).some((o) => o.kind === 'window'));
 
   const toggle = (t: Tool, content: ReactNode, name: string, className = '') => (
     <button
@@ -222,7 +222,7 @@ const TOOL_NAME: Record<Tool, string> = { fov: '화각', light: '천장 조명',
 export function InsideBar({ preset, onPreset, saving, onSave, onRender, above }: Props) {
   const [tool, setTool] = useState<Tool | null>(null);
   const fov = useUiStore((s) => s.fov);
-  const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
+  const hasWindow = useLayoutStore((s) => selectRoomOpenings(s).some((o) => o.kind === 'window'));
   const root = useRef<HTMLDivElement>(null);
   useDismiss(root, tool !== null, () => setTool(null));
 

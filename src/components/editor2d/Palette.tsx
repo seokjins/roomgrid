@@ -1,5 +1,7 @@
 import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, inCategory, isRoundType } from '../../data/furnitureCatalog';
 import { MAX_FURNITURE } from '../../lib/snapshot';
+import { VERANDA_DEPTHS } from '../../lib/veranda';
+import { addEntrywayOrExplain, addVerandaOrExplain } from '../../lib/verandaActions';
 import { FRAME_DEFAULT } from '../../lib/wallFrames';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -68,6 +70,8 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
           const round = isRoundType(type);
           return <Card key={type} label={item.label} size={round ? `Ø${item.w} · H${item.h}` : `${item.w}×${item.d} cm`} fill={item.fill} round={round} onClick={() => add(type)} />;
         })}
+        {(tab === 'all' || tab === 'structure') && <Card label="베란다" size={`깊이 ${VERANDA_DEPTHS.join('·')}`} fill="#dfe3e7" onClick={addVerandaOrExplain} />}
+        {(tab === 'all' || tab === 'structure') && <Card label="현관 구역" size="문 앞 타일·단차" fill="#b9bdc1" onClick={addEntrywayOrExplain} />}
         {(tab === 'all' || tab === 'appliance') && <Card label="벽걸이 액자" size={`${FRAME_DEFAULT.width}×${FRAME_DEFAULT.height} cm`} fill="#d6d3cd" onClick={addFrame} />}
       </div>
     </div>

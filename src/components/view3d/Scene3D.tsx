@@ -10,11 +10,12 @@ import type { InsidePreset } from '../../lib/interiorView';
 import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { fileMissing } from '../../lib/lateFile';
 import { computeSun } from '../../lib/sun';
+import { spaceRect } from '../../lib/veranda';
 import { forgetTap, PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { useUiStore, type Quality } from '../../store/uiStore';
-import type { Furniture, Room } from '../../types/layout';
+import type { Furniture, Room, Veranda } from '../../types/layout';
 import { Canvas3DErrorBoundary, Canvas3DNotice, ErrorBoundary } from '../ErrorBoundary';
 import { loadRenderStudio } from '../render/load';
 import { RenderFallback } from '../render/RenderFallback';
@@ -71,16 +72,18 @@ const QUALITY_LABEL: Record<Quality, string> = { high: '고화질', standard: '�
  * 배치가 바뀔 때만 다시 구워 매 프레임 비용 없이 2D 편집과 실시간 동기화.
  * 후처리 AO 가 켜진 실내뷰에서는 같은 자리가 두 번 어두워지지 않게 옅게.
  */
-function GroundShadows({ furniture, room, high }: { furniture: Furniture[]; room: Room; high: boolean }) {
+function GroundShadows({ furniture, room, veranda, high }: { furniture: Furniture[]; room: Room; veranda: Veranda | null; high: boolean }) {
   // furniture 는 다시 굽는 시점을 정하는 용도 (값이 바뀌면 이 컴포넌트가 다시 렌더됨)
   void furniture;
   const ao = useLookStore((s) => s.ao);
+  const all = spaceRect(room, veranda);
   return (
     <ContactShadows
       floorY={FLOOR_Y}
       lift={0.012}
-      width={M(room.width)}
-      depth={M(room.depth)}
+      width={M(all.w)}
+      depth={M(all.h)}
+      center={[M(all.x + all.w / 2 - room.width / 2), M(all.y + all.h / 2 - room.depth / 2)]}
       resolution={high ? 1024 : 512}
       around={{ reach: 1.1, blur: 0.3, opacity: ao ? 0.62 : 0.8 }}
       contact={{ reach: 0.12, blur: 0.05, opacity: ao ? 0.82 : 0.95 }}
@@ -137,7 +140,9 @@ function useVeil() {
 
 export function Scene3D() {
   const room = useLayoutStore((s) => s.room);
-  const openings = useLayoutStore((s) => s.openings);
+  const openings = useLayoutStore(selectRoomOpenings);
+  const veranda = useLayoutStore((s) => s.veranda);
+  const entryway = useLayoutStore((s) => s.entryway);
   const furniture = useLayoutStore((s) => s.furniture);
   const wallFrames = useLayoutStore((s) => s.wallFrames);
   const selectedId = useLayoutStore((s) => s.selectedId);
@@ -301,6 +306,7 @@ export function Scene3D() {
                 <RoomShell
                   room={room}
                   openings={openings}
+                  entryway={entryway}
                   blockedDoors={blockedDoors}
                   interior={interior}
                   selectedId={selectedId}
@@ -331,9 +337,9 @@ export function Scene3D() {
               <SunBeams room={room} openings={openings} furniture={furniture} />
               <CaptureBridge room={room} openings={openings} furniture={furniture} />
             </group>
-            <GroundPad room={room} />
+            <GroundPad room={room} veranda={veranda} />
             <ShadowGate />
-            <GroundShadows furniture={furniture} room={room} high={quality === 'high'} />
+            <GroundShadows furniture={furniture} room={room} veranda={veranda} high={quality === 'high'} />
             {!inside && <OverviewLoop />}
             {inside ? (
               <>
@@ -343,7 +349,7 @@ export function Scene3D() {
             ) : showroom ? (
               <ShowroomOrbit key={showroom} room={room} />
             ) : (
-              <OverviewControls mode={view.mode} nonce={view.nonce} room={room} phone={phone} memory={overview} />
+              <OverviewControls mode={view.mode} nonce={view.nonce} room={room} veranda={veranda} phone={phone} memory={overview} />
             )}
             <ItemDrag items={items} room={room} enabled={!showroom && !sheetBusy && !studio && !saving && !hidden} />
             {showroom && <PinProjector board={pins} />}

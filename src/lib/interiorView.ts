@@ -3,6 +3,7 @@ import { takesFloor } from '../data/furnitureCatalog';
 import { footprint, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 import { mainWindow } from './sun';
+import { VERANDA_GAP, beyond, roomItems } from './veranda';
 
 /** 실내뷰(1인칭) 시점 계산 (순수 함수, 단위 m · 방 중심 원점 · +z = 도면 아래쪽) */
 
@@ -93,6 +94,35 @@ export function walkable(room: Room, openings: Opening[], furniture: Furniture[]
       h: r.h / 100 + TALL_PAD * 2,
     }));
   return { x0: -w + gap('W'), x1: w - gap('E'), z0: -d + gap('N'), z1: d - gap('S'), blocks };
+}
+
+/** 유리 중문의 문선에서 떨어져 지나가는 거리 (m) */
+const DOOR_PAD = 0.22;
+
+/** 걸어 다닐 수 있는 범위. 베란다가 있으면 유리 중문을 지나 베란다 끝까지 */
+export function roamable(room: Room, openings: Opening[], furniture: Furniture[]): Walkable {
+  const a = walkable(room, openings, furniture);
+  const door = beyond(openings);
+  if (!door) return a;
+  const out = (VERANDA_GAP + door.veranda.depth) / 100;
+  const [w, d] = [room.width / 200, room.depth / 200];
+  const [from, to] = [door.offset / 100 + DOOR_PAD, (door.offset + door.width) / 100 - DOOR_PAD];
+  // 방 쪽 여백에서 베란다 쪽 여백까지, 중문 양옆의 벽
+  const thick = VERANDA_GAP / 100 + WALL_GAP;
+  const far = 30;
+  const flat = door.wall === 'N' || door.wall === 'S';
+  const depth0 = { N: -d - thick, S: a.z1, W: -w - thick, E: a.x1 }[door.wall];
+  const depth1 = { N: a.z0, S: d + thick, W: a.x0, E: w + thick }[door.wall];
+  const start = flat ? -w : -d;
+  const side = (p: number, q: number): Rect => (flat ? { x: p, y: depth0, w: q - p, h: depth1 - depth0 } : { x: depth0, y: p, w: depth1 - depth0, h: q - p });
+  const reach = out - WALL_GAP;
+  return {
+    x0: door.wall === 'W' ? -w - reach : a.x0,
+    x1: door.wall === 'E' ? w + reach : a.x1,
+    z0: door.wall === 'N' ? -d - reach : a.z0,
+    z1: door.wall === 'S' ? d + reach : a.z1,
+    blocks: [...a.blocks, side(start - far, start + from), side(start + to, start + far)],
+  };
 }
 
 const inBlock = (x: number, z: number, r: Rect) => x > r.x && x < r.x + r.w && z > r.y && z < r.y + r.h;
@@ -302,7 +332,8 @@ export function insidePreset(preset: InsidePreset, room: Room, openings: Opening
 }
 
 /** 원탭 구도 4개: 방 크기와 문·창문의 실제 위치, 시야를 가리는 가구에 맞춰 매번 다시 계산 */
-function findPreset(preset: InsidePreset, room: Room, openings: Opening[], furniture: Furniture[], aspect: number, fov: number): InsidePose {
+function findPreset(preset: InsidePreset, room: Room, openings: Opening[], all: Furniture[], aspect: number, fov: number): InsidePose {
+  const furniture = roomItems(all, room);
   const s = sceneryOf(room, openings, furniture, aspect, fov);
   const { x0, x1, z0, z1 } = s.area;
   const win = mainWindow(openings);

@@ -89,6 +89,16 @@ export interface WindowOpening extends OpeningBase {
   height: number;
   /** 커튼·블라인드. 이전 저장본에는 없음 → 없음(none)으로 봄 */
   treatment?: WindowTreatment;
+  /** 베란다와 방 사이의 유리 중문이면 그 너머의 베란다. 화면을 그릴 때만 계산해 붙이고 저장하지 않음 (lib/veranda) */
+  veranda?: BeyondDoor;
+}
+
+/** 유리 중문 너머의 베란다 */
+export interface BeyondDoor {
+  /** 베란다 안쪽 깊이 (cm) */
+  depth: number;
+  /** 베란다 바깥벽에 난 창들. 자리(offset)는 방 벽을 따라 잰 값 그대로 */
+  outer: WindowOpening[];
 }
 
 /** 경첩 방향: 방 안에서 문을 바라볼 때 왼쪽/오른쪽 */
@@ -123,6 +133,34 @@ export interface Room {
   width: number;
   depth: number;
   wallHeight: number;
+}
+
+/** 베란다 안쪽 깊이 (cm) */
+export type VerandaDepth = 100 | 120 | 150;
+
+/** 외벽 바깥에 붙는 베란다. 방마다 하나 */
+export interface Veranda {
+  /** 선택할 때 가구·창문과 같은 방식으로 쓰는 고정 id */
+  id: 'veranda';
+  /** 붙은 벽 */
+  wall: Wall;
+  depth: VerandaDepth;
+}
+
+export type EntrywayTile = 'gray' | 'white' | 'beige' | 'charcoal';
+
+/** 문 앞 현관 구역. 방마다 하나, 자리는 문을 따라감 (lib/entryway) */
+export interface Entryway {
+  /** 선택할 때 쓰는 고정 id */
+  id: 'entryway';
+  /** 어느 문 앞인지. 없거나 지워진 문이면 첫 번째 문 */
+  door?: string;
+  /** 벽을 따라 잰 폭 · 문에서 방 안쪽으로 깊이 (cm) */
+  width: number;
+  depth: number;
+  /** 방바닥보다 낮은 정도 (cm). 0 이면 단차 없음 */
+  step: number;
+  tile: EntrywayTile;
 }
 
 export interface Point {
@@ -180,6 +218,10 @@ export interface LayoutSnapshot {
   /** 색·포인트월·천장 조명은 이전 저장본에 없음 → normalizeInterior 가 기본값으로 채움 */
   interior?: Partial<InteriorSettings>;
   facing?: Facing;
+  /** 베란다가 있을 때만. 없던 저장본은 베란다 없는 방으로 열림 */
+  veranda?: Veranda;
+  /** 현관 구역이 있을 때만 */
+  entryway?: Entryway;
 }
 
 /** 좌상단 기준 사각형 */

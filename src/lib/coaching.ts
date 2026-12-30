@@ -3,6 +3,7 @@ import { footprintParts, rectGap } from './footprints';
 import { footprint, wallFrame } from './geometry';
 import { WALL_PLAN_LABEL } from './openings';
 import { FACING_LABEL, wallFacing } from './sun';
+import { roomItems } from './veranda';
 
 /**
  * 환경 코칭 (순수 함수, 외부 API 미사용).
@@ -68,7 +69,8 @@ const DRAFT_TEXT: Record<Facing, { title: string; light: string }> = {
 /**
  * @param facing 방 방위 (아래쪽 벽 방위). 창마다 실제로 놓인 벽으로 방위를 다시 계산한다.
  */
-export function getCoaching(room: Room, openings: Opening[], furniture: Furniture[], facing: Facing): Coaching[] {
+export function getCoaching(room: Room, openings: Opening[], all: Furniture[], facing: Facing): Coaching[] {
+  const furniture = roomItems(all, room);
   const windows = openings.filter((o) => o.kind === 'window');
   const result = new Map<string, Coaching>();
 

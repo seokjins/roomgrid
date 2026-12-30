@@ -3,6 +3,8 @@ import { BufferGeometry, DoubleSide, Float32BufferAttribute, MeshBasicMaterial, 
 import { isFloorDecor, isRoundType } from '../../data/furnitureCatalog';
 import { cornerDeskParts, isRoundRug } from '../../lib/furnitureSize';
 import { footprint, footprintSize } from '../../lib/geometry';
+import { toZone, zoneOf } from '../../lib/veranda';
+import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Room } from '../../types/layout';
 import { M } from './coords';
 import { DecorLayer, PICK_LAYER } from './parts';
@@ -103,10 +105,12 @@ interface Props {
 export function SelectionMark({ item, room, selected, conflict, movable }: Props) {
   const { type, w, d, h, rotation } = item;
   const round = isRoundType(type) || (isFloorDecor(type) && isRoundRug(item));
-  const r = footprint(item);
+  const zone = zoneOf(item, room, useLayoutStore((s) => s.veranda));
+  const r = footprint(zone ? toZone(item, zone) : item);
+  const { width, depth } = zone?.room ?? room;
   const arrows: Arrows =
     selected && movable
-      ? [r.x > ROOM_TO_MOVE, room.width - r.x - r.w > ROOM_TO_MOVE, r.y > ROOM_TO_MOVE, room.depth - r.y - r.h > ROOM_TO_MOVE]
+      ? [r.x > ROOM_TO_MOVE, width - r.x - r.w > ROOM_TO_MOVE, r.y > ROOM_TO_MOVE, depth - r.y - r.h > ROOM_TO_MOVE]
       : NO_ARROWS;
   const key = arrows.map(Number).join('');
   const geometry = useMemo(

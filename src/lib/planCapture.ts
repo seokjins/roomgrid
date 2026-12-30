@@ -3,7 +3,7 @@
  * 원하는 픽셀 크기의 벡터 이미지로 래스터화 (외부 리소스 없이 data URL 사용).
  */
 
-import type { Room } from '../types/layout';
+import type { Rect } from '../types/layout';
 
 export const PLAN_SVG_ATTR = 'data-roomgrid-plan';
 
@@ -73,8 +73,8 @@ function centeredScale(probe: CanvasRenderingContext2D, center: { x: number; y: 
   return scale;
 }
 
-/** 화면의 2D 평면도 SVG 를 cell 크기 캔버스에, 방이 정중앙에 오도록 비율 유지(contain)로 그려 반환 */
-export async function capturePlan(room: Room, cell: Size, label: Size, background = '#ffffff'): Promise<HTMLCanvasElement> {
+/** 화면의 2D 평면도 SVG 를 cell 크기 캔버스에, 방(베란다 포함, space)이 정중앙에 오도록 비율 유지(contain)로 그려 반환 */
+export async function capturePlan(space: Rect, cell: Size, label: Size, background = '#ffffff'): Promise<HTMLCanvasElement> {
   const svg = document.querySelector<SVGSVGElement>(`svg[${PLAN_SVG_ATTR}]`);
   if (!svg) throw new Error('2D 평면도를 찾을 수 없습니다');
   const context = (w: number, h: number) => {
@@ -96,7 +96,7 @@ export async function capturePlan(room: Room, cell: Size, label: Size, backgroun
   const size = { w: Math.round(vb.width * k), h: Math.round(vb.height * k) };
   const probe = context(size.w, size.h);
   probe.drawImage(await drawPlan(source, size), 0, 0, size.w, size.h);
-  const center = { x: (room.width / 2 - vb.x) * k, y: (room.depth / 2 - vb.y) * k };
+  const center = { x: (space.x + space.w / 2 - vb.x) * k, y: (space.y + space.h / 2 - vb.y) * k };
   const scale = centeredScale(probe, center, cell, label);
 
   // 2) 정해진 배율로 다시 선명하게

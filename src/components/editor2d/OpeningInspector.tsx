@@ -95,6 +95,10 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
   // ── 벽면 ──
   const changeWall = (wall: Wall) => {
     if (wall === op.wall) return;
+    if (op.kind === 'door' && useLayoutStore.getState().veranda?.wall === wall) {
+      toast('베란다가 붙은 벽에는 유리 중문이 있어 문을 놓을 수 없어요');
+      return;
+    }
     const L = wallLength(wall, room);
     if (!moveOpening(op.id, wall, (L - op.width) / 2)) {
       toast(`${WALL_PLAN_LABEL[wall]}에는 ${kindLabel}을(를) 놓을 공간이 부족해요`);

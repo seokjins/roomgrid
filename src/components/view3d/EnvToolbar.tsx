@@ -15,7 +15,7 @@ import {
   wallFacing,
 } from '../../lib/sun';
 import { pauseDay, playDay, useDayClock } from '../../store/dayClock';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Facing, FurnitureType } from '../../types/layout';
 
@@ -26,7 +26,7 @@ const LAMP_HOSTS: FurnitureType[] = ['nightstand', 'desk', 'cornerDesk', 'floorL
 function useEnv() {
   const facing = useLayoutStore((s) => s.facing);
   const hour = useLayoutStore((s) => s.hour);
-  const openings = useLayoutStore((s) => s.openings);
+  const openings = useLayoutStore(selectRoomOpenings);
   const lightPower = useLayoutStore((s) => s.interior.lightPower);
   const hasLamp = useLayoutStore((s) => s.furniture.some((f) => LAMP_HOSTS.includes(f.type)));
   const setFacing = useLayoutStore((s) => s.setFacing);

@@ -5,6 +5,7 @@ import { footprintParts, surfaceUnder } from './footprints';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
+import { roomItems } from './veranda';
 import { reachesUnit, wallSpot } from './wallUnits';
 
 /** 바깥으로 열리는 문 앞에 비워 둬야 하는 깊이 (cm) */
@@ -74,9 +75,11 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
     });
   }
 
-  for (const f of furniture) {
+  // 베란다에 둔 것은 방의 통로와 상관없음
+  const indoor = roomItems(furniture, room);
+  for (const f of indoor) {
     if (!splitsRoom(f) || conflicts.some((c) => c.type === 'door' && c.ids.includes(f.id))) continue;
-    if (blocksWalkway(f, room, openings, furniture)) {
+    if (blocksWalkway(f, room, openings, indoor)) {
       conflicts.push({ id: `passage:${f.id}`, type: 'passage', ids: [f.id], message: `${withSubject(label(f))} 주 통로를 막음` });
     }
   }

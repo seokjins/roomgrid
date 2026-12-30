@@ -14,6 +14,9 @@ export const PLAN_ID = {
   dangerHatch: 'plan-danger-hatch',
   roomClip: 'plan-room-clip',
   sunShade: 'plan-sun-shade',
+  verandaTile: 'plan-veranda-tile',
+  verandaClip: 'plan-veranda-clip',
+  entrywayTile: 'plan-entryway-tile',
 } as const;
 
 /** 글자 폭 추정 (em): 한글 1, 숫자·기호 약 0.6 */

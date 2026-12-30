@@ -6,6 +6,8 @@ import { FrameInspector } from '../editor2d/FrameInspector';
 import { FurnitureInspector } from '../editor2d/FurnitureInspector';
 import { OpeningInspector } from '../editor2d/OpeningInspector';
 import { Palette } from '../editor2d/Palette';
+import { EntrywayInspector } from '../editor2d/EntrywayInspector';
+import { VerandaInspector } from '../editor2d/VerandaInspector';
 import { InteriorSearch } from './LazyInteriorSearch';
 
 type Tab = 'furniture' | 'interior';
@@ -209,6 +211,8 @@ export function SidePanel() {
           <FurnitureInspector variant="panel" className="hidden sm:block" />
           <OpeningInspector variant="panel" className="hidden sm:block" />
           <FrameInspector variant="panel" className="hidden sm:block" />
+          <VerandaInspector variant="panel" className="hidden sm:block" />
+          <EntrywayInspector variant="panel" className="hidden sm:block" />
         </>
       )}
     </aside>

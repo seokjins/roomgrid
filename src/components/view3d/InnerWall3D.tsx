@@ -3,9 +3,11 @@ import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import type { WallPattern } from '../../data/interiorCatalog';
 import { COVE_RISE } from '../../lib/ceiling';
 import { mixColor, skirtingColor, toneColor } from '../../lib/colors';
+import { entrywayPlace, entrywaySkirt } from '../../lib/entryway';
 import { wallMode } from '../../lib/furnitureSize';
 import { wallLift } from '../../lib/wallRelief';
-import type { Furniture } from '../../types/layout';
+import { useLayoutStore } from '../../store/layoutStore';
+import type { Furniture, Room } from '../../types/layout';
 import { M } from './coords';
 import { useLook } from './look';
 import { boardMat, gapMat, paintMat } from './materials';
@@ -121,7 +123,9 @@ function WoodWall({ w, d, h, full }: { w: number; d: number; h: number; full: bo
   );
 }
 
-export function InnerWall3D({ item }: { item: Furniture }) {
+export function InnerWall3D({ item, room }: { item: Furniture; room: Room }) {
+  // 현관에 걸친 벽은 낮은 바닥까지 내려옴 (방바닥에 묻힌 부분은 보이지 않음)
+  const skirt = useLayoutStore((s) => (s.entryway ? entrywaySkirt(item, entrywayPlace(s.entryway, room, s.openings)) : 0));
   const inside = useLook() === 'inside';
   const size = useMemo(() => ({ w: M(item.w), d: M(item.d), h: M(item.h), full: wallMode(item.h) === 'full' }), [item.w, item.d, item.h]);
   const { w, d, h, full } = size;
@@ -129,6 +133,7 @@ export function InnerWall3D({ item }: { item: Furniture }) {
   return (
     <>
       <Body {...size} />
+      {skirt > 0 && <RBox args={[w, M(skirt), d]} radius={0.001} position={[0, -M(skirt) / 2, 0]} material={paintMat(item.finish === 'wood' ? WOOD : SHELL_COLOR, 0.9)} castShadow={false} />}
       {/* 커튼박스 홈·마이너스 몰딩처럼 천장이 들려 있는 자리까지 벽을 이어, 위로 틈이 보이지 않게 */}
       {full && (
         <group visible={inside}>

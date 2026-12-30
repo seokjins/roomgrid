@@ -1,6 +1,7 @@
 import { offWall } from './interiorView';
 import { sunHitsWall, type SunState } from './sun';
 import type { Opening, Room } from '../types/layout';
+import { VERANDA_GAP, beyond } from './veranda';
 
 /**
  * 햇빛 그림자 카메라의 범위 (순수 함수, 단위 m · 방 중심 원점).
@@ -34,9 +35,15 @@ function sunAxes(back: V): [V, V, V] {
   return [right, up, back];
 }
 
-/** 방 상자의 여덟 모서리. grow 만큼 벽 바깥으로 넓힘 */
-function corners(room: Room, grow: number): V[] {
+/** 방 상자의 여덟 모서리. grow 만큼 벽 바깥으로 넓히고, 베란다가 있으면 그쪽은 베란다 끝까지 */
+function corners(room: Room, openings: Opening[], grow: number): V[] {
   const [w, h, d] = [room.width / 200 + grow, room.wallHeight / 100, room.depth / 200 + grow];
+  const door = beyond(openings);
+  if (door) {
+    const out = (VERANDA_GAP + door.veranda.depth) / 100;
+    const [x0, x1, z0, z1] = [door.wall === 'W' ? -w - out : -w, door.wall === 'E' ? w + out : w, door.wall === 'N' ? -d - out : -d, door.wall === 'S' ? d + out : d];
+    return [x0, x1].flatMap((x) => [0, h].flatMap((y) => [z0, z1].map((z): V => [x, y, z])));
+  }
   return [-w, w].flatMap((x) => [0, h].flatMap((y) => [-d, d].map((z): V => [x, y, z])));
 }
 
@@ -44,12 +51,17 @@ function corners(room: Room, grow: number): V[] {
 function holes(sun: SunState, room: Room, openings: Opening[], wall: number): V[] {
   return openings.flatMap((o) => {
     if (o.kind !== 'window' || !sunHitsWall(sun, o.wall)) return [];
-    return [o.offset, o.offset + o.width].flatMap((u) =>
-      [0, -wall].flatMap((depth) => {
-        const p = offWall(o.wall, u, depth, room);
-        return [o.sillHeight / 100, (o.sillHeight + o.height) / 100].map((y): V => [p.x, y, p.z]);
-      }),
-    );
+    const hole = (win: Pick<Opening, 'offset' | 'width'> & { sillHeight: number; height: number }, back: number) =>
+      [win.offset, win.offset + win.width].flatMap((u) =>
+        [-back, -back - wall].flatMap((depth) => {
+          const p = offWall(o.wall, u, depth, room);
+          return [win.sillHeight / 100, (win.sillHeight + win.height) / 100].map((y): V => [p.x, y, p.z]);
+        }),
+      );
+    if (!o.veranda) return hole(o, 0);
+    // 유리 중문과 그 너머 베란다 바깥창
+    const back = (VERANDA_GAP + o.veranda.depth) / 100;
+    return [...hole(o, 0), ...o.veranda.outer.flatMap((w) => hole(w, back))];
   });
 }
 
@@ -59,7 +71,7 @@ function holes(sun: SunState, room: Room, openings: Opening[], wall: number): V[
  */
 export function sunFrame(sun: SunState, room: Room, openings: Opening[], inside: boolean, wall: number, mapSize: number): SunFrame | null {
   const [right, up, back] = sunAxes(sun.direction);
-  const box = corners(room, wall);
+  const box = corners(room, openings, wall);
   const shape = inside ? holes(sun, room, openings, wall) : box;
   if (!shape.length) return null;
   const range = (points: V[], axis: V) => {

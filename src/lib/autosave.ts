@@ -24,7 +24,7 @@ interface AutosaveState {
 
 export const useAutosave = create<AutosaveState>()(() => ({ ok: true, otherTab: false }));
 
-const CONTENT = ['room', 'openings', 'furniture', 'wallFrames', 'interior', 'facing', 'title'] as const satisfies readonly (keyof LayoutState)[];
+const CONTENT = ['room', 'openings', 'furniture', 'wallFrames', 'interior', 'facing', 'veranda', 'entryway', 'title'] as const satisfies readonly (keyof LayoutState)[];
 const FIELDS = [...CONTENT, 'cloudId', 'visiting', 'dirty', 'roomId', 'roomSavedAt'] as const satisfies readonly (keyof LayoutState)[];
 
 const randomId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

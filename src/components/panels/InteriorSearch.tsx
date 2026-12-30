@@ -31,7 +31,7 @@ import {
 import { colorLabel } from '../../lib/colors';
 import { WALLS } from '../../lib/openings';
 import { readyThumb, requestThumb } from '../../lib/finishes';
-import { useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { accentStart, wallNotes } from '../../lib/wallNotes';
 import type { AccentWall, Wall } from '../../types/layout';
 import { SwatchBar } from '../editor2d/ColorBar';
@@ -229,7 +229,7 @@ function FloorSection({ items, wide, searching }: { items: FinishPreset[]; wide:
 
 /** 벽 고르기 버튼에 적을 이름. 가구를 끄는 동안에도 이름이 바뀔 때만 다시 그림 */
 function useWallNotes() {
-  const key = useLayoutStore((s) => WALLS.map((w) => wallNotes(s.room, s.openings, s.furniture)[w]).join());
+  const key = useLayoutStore((s) => WALLS.map((w) => wallNotes(s.room, selectRoomOpenings(s), s.furniture)[w]).join());
   return useMemo(() => Object.fromEntries(key.split(',').map((note, i) => [WALLS[i], note])) as Record<Wall, string>, [key]);
 }
 
@@ -353,7 +353,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const lampOn = useLayoutStore((s) => s.interior.lampOn);
-  const hasWindow = useLayoutStore((s) => s.openings.some((o) => o.kind === 'window'));
+  const hasWindow = useLayoutStore((s) => selectRoomOpenings(s).some((o) => o.kind === 'window'));
   const setInterior = useLayoutStore((s) => s.setInterior);
 
   const results = useMemo(() => searchPresets(query, filter), [query, filter]);

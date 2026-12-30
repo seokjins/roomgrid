@@ -9,6 +9,9 @@ import { FurnitureInspector, RotateIcon } from './FurnitureInspector';
 import { FrameInspector } from './FrameInspector';
 import { RemoveOpeningButton } from './OpeningButtons';
 import { OpeningInspector } from './OpeningInspector';
+import { entrywayTile } from '../../lib/entryway';
+import { EntrywayInspector, RemoveEntrywayButton, useSelectedEntryway } from './EntrywayInspector';
+import { RemoveVerandaButton, VERANDA_COLOR, VerandaInspector, useSelectedVeranda } from './VerandaInspector';
 
 const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
 
@@ -27,6 +30,8 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const item = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
   const frame = useLayoutStore((s) => s.wallFrames.find((f) => f.id === s.selectedId) ?? null);
+  const veranda = useSelectedVeranda();
+  const entryway = useSelectedEntryway();
   const removeWallFrame = useLayoutStore((s) => s.removeWallFrame);
   const rotateTap = useRotateTap(item?.id);
   const removeFurniture = useLayoutStore((s) => s.removeFurniture);
@@ -35,19 +40,19 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const expandedFor = useUiStore((s) => s.sizeFor);
   const setExpandedFor = useUiStore((s) => s.setSizeFor);
 
-  const exists = !!(item || opening || frame);
+  const exists = !!(item || opening || frame || veranda || entryway);
   const expanded = exists && expandedFor === selectedId;
   useBackLayer(expanded, () => setExpandedFor(null));
 
   if (!selectedId || !exists) return null;
-  if (flush && !opening && !expanded) return null;
+  if (flush && !opening && !veranda && !entryway && !expanded) return null;
   const toggle = () => setExpandedFor(expanded ? null : selectedId);
   const close = () => (expanded ? setExpandedFor(null) : select(null));
 
-  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : '벽걸이 액자';
-  const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : frameColor(frame!);
-  const dims = item ? `${item.w}×${item.d}` : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
-  const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : '편집';
+  const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
+  const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : veranda ? VERANDA_COLOR : entryway ? entrywayTile(entryway.tile).color : frameColor(frame!);
+  const dims = item ? `${item.w}×${item.d}` : veranda ? `깊이 ${veranda.depth}` : entryway ? entryway.step ? `단차 ${entryway.step}` : '타일 바닥' : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
+  const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : veranda ? '벽·깊이' : entryway ? '크기·타일' : '편집';
 
   return (
     <section
@@ -96,6 +101,8 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
           </button>
         )}
         {opening && <RemoveOpeningButton op={opening} className={`${BTN} bg-white`} />}
+        {veranda && <RemoveVerandaButton className={`${BTN} bg-white`} />}
+        {entryway && <RemoveEntrywayButton className={`${BTN} bg-white`} />}
         <button
           type="button"
           onClick={close}
@@ -107,7 +114,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
       </div>
       {expanded && (
         <div id="mobile-size-panel" className="max-h-[44dvh] overflow-y-auto border-t border-slate-100 px-3 pb-2 pt-2">
-          {item ? <FurnitureInspector variant="body" /> : opening ? <OpeningInspector variant="body" /> : <FrameInspector variant="body" />}
+          {item ? <FurnitureInspector variant="body" /> : opening ? <OpeningInspector variant="body" /> : veranda ? <VerandaInspector variant="body" /> : entryway ? <EntrywayInspector variant="body" /> : <FrameInspector variant="body" />}
         </div>
       )}
     </section>

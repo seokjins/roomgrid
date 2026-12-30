@@ -5,9 +5,10 @@ import { finesReady } from '../../lib/finishLoader';
 import { isMobileGPU } from '../../lib/gpuProfile';
 import { insidePreset } from '../../lib/interiorView';
 import { nextFrames, registerLiveView, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
+import { beyond } from '../../lib/veranda';
 import { perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
 import { FOV } from '../../store/uiStore';
-import type { Furniture, Opening, Room } from '../../types/layout';
+import type { Furniture, Opening, Room, Veranda } from '../../types/layout';
 import { broken, darkness, safeScale, suspicious } from './gpuCaps';
 import { aimInside, releaseInside } from './insideCamera';
 import { drawFrame, drawPlain, useLookStore } from './look';
@@ -105,6 +106,8 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       try {
         for (const shot of shots) {
           const { room: r, openings: o, furniture: f } = layoutRef.current;
+          const door = beyond(o);
+          const annex = door && { wall: door.wall, depth: door.veranda.depth as Veranda['depth'] };
           const aspect = shot.width / shot.height;
           const inside = shot.kind === 'corner' || shot.kind === 'photo';
           // 코너 컷과 사진은 천장까지 닫힌 실내뷰 모습으로 (선택 테두리·충돌 표시 없이), 나머지는 위가 트인 모형으로
@@ -112,7 +115,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           const aim = () => {
             if (shot.kind === 'photo') return;
             if (shot.kind === 'corner') aimInside(cam, insidePreset('corner1', r, o, f, aspect), FOV.default, aspect);
-            else applyPose(shot.kind === 'persp' ? perspectivePose(r, aspect) : topPose(r, aspect), aspect);
+            else applyPose(shot.kind === 'persp' ? perspectivePose(r, aspect, annex) : topPose(r, aspect, annex), aspect);
           };
 
           aim();

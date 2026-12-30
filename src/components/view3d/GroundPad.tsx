@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { ShaderMaterial, Vector2 } from 'three';
-import type { Room } from '../../types/layout';
+import { spaceRect } from '../../lib/veranda';
+import type { Room, Veranda } from '../../types/layout';
 import { FLOOR_Y, M } from './coords';
 import { useLook } from './look';
 import { DecorLayer } from './parts';
@@ -12,7 +13,7 @@ const Y = FLOOR_Y - 0.143;
 const SPREAD = 1.1;
 
 /** 전체뷰에서 방 모형 아래에 깔리는 부드러운 그림자: 배경에 떠 있지 않고 탁자 위에 놓인 모형처럼 보이게 */
-export function GroundPad({ room }: { room: Room }) {
+export function GroundPad({ room, veranda }: { room: Room; veranda: Veranda | null }) {
   const inside = useLook() === 'inside';
   const material = useMemo(
     () =>
@@ -36,11 +37,12 @@ export function GroundPad({ room }: { room: Room }) {
     [],
   );
   useEffect(() => () => material.dispose(), [material]);
-  const [w, d] = [M(room.width) + WALL_T * 2 + 0.08, M(room.depth) + WALL_T * 2 + 0.08];
+  const all = spaceRect(room, veranda);
+  const [w, d] = [M(all.w) + WALL_T * 2 + 0.08, M(all.h) + WALL_T * 2 + 0.08];
   material.uniforms.uHalf.value.set(w / 2, d / 2);
   return (
     <DecorLayer>
-      <mesh visible={!inside} position={[0, Y, 0]} rotation={[-Math.PI / 2, 0, 0]} material={material} renderOrder={-1} raycast={() => null}>
+      <mesh visible={!inside} position={[M(all.x + all.w / 2 - room.width / 2), Y, M(all.y + all.h / 2 - room.depth / 2)]} rotation={[-Math.PI / 2, 0, 0]} material={material} renderOrder={-1} raycast={() => null}>
         <planeGeometry args={[w + SPREAD * 2, d + SPREAD * 2]} />
       </mesh>
     </DecorLayer>

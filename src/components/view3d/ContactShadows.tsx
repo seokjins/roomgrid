@@ -81,6 +81,8 @@ interface Props {
   /** 방 가로·세로 (m) */
   width: number;
   depth: number;
+  /** 바닥의 한가운데 (m). 베란다가 붙으면 방 중심에서 비켜남 */
+  center?: readonly [number, number];
   /** 가구 주변으로 넓게 번지는 그늘 */
   around: Shade;
   /** 다리·받침이 바닥에 닿는 자리의 짙은 그늘 */
@@ -89,7 +91,7 @@ interface Props {
   color?: string;
 }
 
-export function ContactShadows({ floorY, lift, width, depth, around, contact, resolution, color = '#120e0a' }: Props) {
+export function ContactShadows({ floorY, lift, width, depth, center = [0, 0], around, contact, resolution, color = '#120e0a' }: Props) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   // 다시 렌더될 때마다(= 배치·방·화질이 바뀔 때) 두 프레임 동안 새로 구움
@@ -155,8 +157,8 @@ export function ContactShadows({ floorY, lift, width, depth, around, contact, re
     camera.bottom = -depth / 2;
     camera.near = 0;
     camera.far = Math.max(around.reach, contact.reach);
-    camera.position.set(0, floorY + 0.0005, 0);
-    camera.lookAt(0, floorY + 1, 0);
+    camera.position.set(center[0], floorY + 0.0005, center[1]);
+    camera.lookAt(center[0], floorY + 1, center[1]);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     kit.show.uniforms.uProject.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -195,7 +197,7 @@ export function ContactShadows({ floorY, lift, width, depth, around, contact, re
 
   // 장식 레이어와 같은 이유로 클릭 판정에서 제외 (바닥 전체를 덮는 판)
   return (
-    <mesh position={[0, floorY + lift, 0]} rotation={[-Math.PI / 2, 0, 0]} material={kit.show} renderOrder={1} layers={1} raycast={() => null}>
+    <mesh position={[center[0], floorY + lift, center[1]]} rotation={[-Math.PI / 2, 0, 0]} material={kit.show} renderOrder={1} layers={1} raycast={() => null}>
       <planeGeometry args={[width, depth]} />
     </mesh>
   );
