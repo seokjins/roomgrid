@@ -421,7 +421,7 @@ export function Editor2D() {
       {veranda && <VerandaPlan room={room} veranda={veranda} unit={unit} selected={selectedId === VERANDA_ID} onPointerDown={handleVerandaDown} />}
       <PlanBase room={room} unit={unit} floor={floor} />
       {place && <EntrywayPlan place={place} room={room} unit={unit} selected={selectedId === ENTRYWAY_ID} onPointerDown={handleEntrywayDown} />}
-      <PlanDimensions room={room} openings={openings} layout={layout} selectedId={selectedId} northAngle={northAngle} />
+      <PlanDimensions room={room} openings={openings} layout={layout} veranda={veranda} selectedId={selectedId} northAngle={northAngle} />
 
       {[...openings.filter((op) => op.wall !== veranda?.wall), ...(door ? [door] : [])].map((op) => (
         <OpeningSymbol

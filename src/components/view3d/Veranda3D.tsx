@@ -7,7 +7,7 @@ import { PICK_SLOP_PX } from '../../lib/touchTap';
 import { VERANDA_GAP, VERANDA_ID, beyond, verandaZone } from '../../lib/veranda';
 import { verandaFloor, type VerandaFloorDef } from '../../lib/verandaFloors';
 import { useLayoutStore } from '../../store/layoutStore';
-import type { Opening, Room, Veranda, Wall, WindowOpening } from '../../types/layout';
+import type { Opening, Room, Wall, WindowOpening } from '../../types/layout';
 import { M, wallTransform } from './coords';
 import { useDaylight } from './daylight';
 import { useLook, useLookStore } from './look';
@@ -183,7 +183,7 @@ export function FloorOutline({ width: w, depth: d, at }: { width: number; depth:
 function Shell({ room, door, selected, selectedId, onSelect, showGuides }: { room: Room; door: NonNullable<ReturnType<typeof beyond>>; selected: boolean; selectedId: string | null; onSelect: (id: string) => void; showGuides: boolean }) {
   const inside = useLook() === 'inside';
   const marks = useLookStore((s) => s.marks);
-  const { x, y, room: zone } = verandaZone(room, { wall: door.wall, depth: door.veranda.depth as Veranda['depth'] });
+  const { x, y, room: zone } = verandaZone(room, { wall: door.wall, depth: door.veranda.depth });
   const at = [M(x + zone.width / 2 - room.width / 2), M(y + zone.depth / 2 - room.depth / 2)] as const;
   const [w, d, h] = [M(zone.width), M(zone.depth), M(zone.wallHeight)];
   const face = useWallPaint();

@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCloudStore } from '../../store/cloudStore';
 
 export interface StepperRange {
@@ -35,6 +35,16 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
   useEffect(() => {
     if (!editing) setDraft(String(value));
   }, [value, editing]);
+  // 도면이나 3D 를 바로 누르면 선택이 풀려 입력칸이 먼저 사라지므로, 그 전에 포커스를 떼어 입력한 값을 확정함
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    const leave = (e: PointerEvent) => {
+      if (e.target !== input.current) input.current?.blur();
+    };
+    window.addEventListener('pointerdown', leave, true);
+    return () => window.removeEventListener('pointerdown', leave, true);
+  }, [editing]);
 
   const commit = () => {
     setEditing(false);
@@ -73,6 +83,7 @@ export function NumberStepper({ name, short, value, range, step = 5, compact = f
         −
       </button>
       <input
+        ref={input}
         type="number"
         inputMode="numeric"
         min={range.min}

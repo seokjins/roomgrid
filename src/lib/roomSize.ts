@@ -3,7 +3,7 @@ import type { Furniture, Opening, Room, Veranda, WallFrame } from '../types/layo
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
-import { canStandOut, fromZone, inVeranda, roomOpenings, toZone, verandaZone } from './veranda';
+import { canStandOut, fromZone, inVeranda, roomOpenings, seatOut, seatsOut, toZone, verandaZone } from './veranda';
 import { fitFrames } from './wallFrames';
 import { refitOnWall } from './wallUnits';
 
@@ -99,8 +99,11 @@ export function fitFurniture(f: Furniture, to: Room): Furniture {
 
 /** 베란다에 둔 가구는 베란다를 방으로 보고 맞춤 */
 function fitOut(f: Furniture, from: Room, to: Room, veranda: Veranda): Furniture {
-  const zone = verandaZone(to, veranda);
-  return fromZone(fitFurniture(toZone(f, verandaZone(from, veranda)), zone.room), zone);
+  // 베란다보다 깊은 가구도 줄이지 않고 그대로 둠 (진단이 겹침으로 알림)
+  const sized = normalizeSize(f, to);
+  const moved = fromZone(toZone(sized, verandaZone(from, veranda)), verandaZone(to, veranda));
+  const pos = seatOut(moved, to, veranda);
+  return seatsOut(pos, to, veranda.wall) ? { ...moved, ...pos } : fitFurniture(f, to);
 }
 
 export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], loading = false, veranda: Veranda | null = null) {

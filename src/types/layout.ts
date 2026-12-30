@@ -158,9 +158,6 @@ export interface Room {
   wallHeight: number;
 }
 
-/** 베란다 안쪽 깊이 (cm) */
-export type VerandaDepth = 100 | 120 | 150;
-
 export type VerandaFloor = 'lightGray' | 'beige' | 'terrazzo' | 'deck' | 'grass' | 'slate';
 
 /** 외벽 바깥에 붙는 베란다. 방마다 하나 */
@@ -169,7 +166,8 @@ export interface Veranda {
   id: 'veranda';
   /** 붙은 벽 */
   wall: Wall;
-  depth: VerandaDepth;
+  /** 안쪽 깊이 (cm, 60~250 의 정수) */
+  depth: number;
   /** 바닥재 (lib/verandaFloors). 이전 저장본에는 없음 → 라이트 그레이 타일 */
   floorMaterial?: VerandaFloor;
 }

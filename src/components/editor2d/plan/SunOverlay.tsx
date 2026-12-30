@@ -4,7 +4,7 @@ import { wallShades } from '../../../lib/innerWalls';
 import { computeSun, sunHitsWall } from '../../../lib/sun';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { beyond, sunWindows, verandaZone } from '../../../lib/veranda';
-import type { Facing, Furniture, Opening, Point, Room, VerandaDepth, WindowOpening } from '../../../types/layout';
+import type { Facing, Furniture, Opening, Point, Room, WindowOpening } from '../../../types/layout';
 import { PLAN_ID } from './planStyle';
 
 /** 낮은 해(일출·일몰)에 빛이 방 끝까지 닿아도 이보다 길게 그리지 않음 (cm) */
@@ -100,7 +100,7 @@ export const SunOverlay = memo(function SunOverlay({
 
   // 유리 중문은 베란다 바깥창을 지난 햇살이 겹치는 부분만큼
   const door = beyond(openings);
-  const zone = door && verandaZone(room, { wall: door.wall, depth: door.veranda.depth as VerandaDepth });
+  const zone = door && verandaZone(room, { wall: door.wall, depth: door.veranda.depth });
   const lights = openings.flatMap((op) => (op.kind !== 'window' || !sunHitsWall(sun, op.wall) ? [] : op.veranda ? sunWindows([{ ...op, treatment: 'none' }], sun.direction) : [op]));
 
   return (

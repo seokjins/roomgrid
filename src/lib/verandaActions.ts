@@ -1,5 +1,5 @@
 import { useCloudStore } from '../store/cloudStore';
-import { useLayoutStore } from '../store/layoutStore';
+import { useLayoutStore, type MoveStart } from '../store/layoutStore';
 import type { Veranda, VerandaFloor } from '../types/layout';
 
 const toast = (text: string) => useCloudStore.getState().showToast('info', text, 4000);
@@ -15,7 +15,31 @@ export function addVerandaOrExplain() {
 export function changeVeranda(patch: Partial<Pick<Veranda, 'wall' | 'depth'>>) {
   const moved = useLayoutStore.getState().updateVeranda(patch);
   if (moved === null) toast('문이 있는 벽에는 베란다를 붙일 수 없어요. 문을 다른 벽으로 옮긴 뒤 골라 주세요');
-  else if (moved > 0) toast(`베란다에 들어가지 않는 가구 ${moved}개를 방 안으로 옮겼어요`);
+  else tellMoved(moved);
+}
+
+const tellMoved = (moved: number) => {
+  if (moved > 0) toast(`베란다에 들어가지 않는 가구 ${moved}개를 방 안으로 옮겼어요`);
+};
+
+/** 깊이 슬라이더를 끄는 동안의 상태 */
+export interface DepthDrag {
+  start: MoveStart;
+  moved: number;
+}
+
+export const beginDepth = (): DepthDrag => ({ start: useLayoutStore.getState().beginMove(), moved: 0 });
+
+/** 끄는 동안: 되돌리기 기록 없이 화면에만 바로 반영 */
+export function dragDepth(drag: DepthDrag, depth: number) {
+  const s = useLayoutStore.getState();
+  if (s.veranda?.depth !== depth) drag.moved = s.updateVeranda({ depth }, drag.start) ?? 0;
+}
+
+/** 놓았을 때: 되돌리기 기록 한 번 */
+export function endDepth({ start, moved }: DepthDrag) {
+  useLayoutStore.getState().commitVeranda(start);
+  tellMoved(moved);
 }
 
 /** 베란다 바닥재를 바꿈 */

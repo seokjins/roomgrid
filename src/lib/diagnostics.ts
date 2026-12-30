@@ -6,7 +6,7 @@ import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } 
 import { innerSwing, swingHitsRoom } from './innerWalls';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
-import { inVeranda, roomItems } from './veranda';
+import { beyond, inVeranda, overflows, roomItems } from './veranda';
 import { reachesUnit, wallSpot } from './wallUnits';
 
 /** 바깥으로 열리는 문 앞에 비워 둬야 하는 깊이 (cm) */
@@ -85,6 +85,16 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
       conflicts.push({ id: `door:${wall.id}:${f.id}`, type: 'door', ids: [f.id], message: `${withSubject(label(f))} 방문 스윙 반경 침범` });
     });
     if (swingHitsRoom(swing, room)) conflicts.push({ id: `door:${wall.id}:room`, type: 'door', ids: [wall.id], message: `${label(wall)}의 방문이 방 벽에 걸려 다 열리지 않음` });
+  }
+
+  // 베란다보다 큰 가구
+  const annex = beyond(openings);
+  if (annex) {
+    for (const f of furniture) {
+      if (inVeranda(f, room) && overflows(f, room, { wall: annex.wall, depth: annex.veranda.depth })) {
+        conflicts.push({ id: `overlap:${f.id}:veranda`, type: 'overlap', ids: [f.id], message: `${label(f)} · 베란다 벽 겹침` });
+      }
+    }
   }
 
   // 베란다에 둔 것은 방의 통로와 상관없음

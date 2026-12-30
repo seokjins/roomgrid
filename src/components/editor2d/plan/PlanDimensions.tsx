@@ -2,7 +2,8 @@ import { memo } from 'react';
 import { wallFrame } from '../../../lib/geometry';
 import { isFloorWindow, isHorizontalWall, wallLength, WALLS } from '../../../lib/openings';
 import type { PlanLayout } from '../../../lib/planLayout';
-import type { Opening, Room, Wall } from '../../../types/layout';
+import { VERANDA_GAP } from '../../../lib/veranda';
+import type { Opening, Room, Veranda, Wall } from '../../../types/layout';
 import { textEm } from './planStyle';
 
 /** 벽 바깥은 카드 바탕 위라 테마를 따름 (index.css 의 .dark). 4컷 이미지에는 이 변수가 없어 언제나 쉼표 뒤의 밝은 테마 색으로 그려짐 */
@@ -18,6 +19,7 @@ interface Props {
   room: Room;
   openings: Opening[];
   layout: PlanLayout;
+  veranda?: Veranda | null;
   selectedId: string | null;
   /** 북쪽이 향하는 각도 (위=0°, 시계방향) */
   northAngle: number;
@@ -34,7 +36,7 @@ function openingLabel(op: Opening, widthPx: number, font: number): string {
   return options.find((t) => textEm(t) * font <= widthPx) ?? '';
 }
 
-function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'northAngle'> & { wall: Wall }) {
+function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'northAngle' | 'veranda'> & { wall: Wall }) {
   const { unit: u, metrics: m, base } = layout;
   const L = wallLength(wall, room);
   const { origin, dir, normal } = wallFrame(wall, room);
@@ -123,8 +125,42 @@ function WallDims({ wall, room, openings, layout, selectedId }: Omit<Props, 'nor
   );
 }
 
+/** 베란다 깊이 치수: 방 전체 치수와 같은 줄에 이어서 */
+function VerandaDims({ veranda: { wall, depth }, room, layout: { unit: u, metrics: m, base } }: { veranda: Veranda; room: Room; layout: PlanLayout }) {
+  const upright = isHorizontalWall(wall);
+  const L = upright ? room.depth : room.width;
+  const [a, b] = wall === 'S' || wall === 'E' ? [L + VERANDA_GAP, L + VERANDA_GAP + depth] : [-VERANDA_GAP - depth, -VERANDA_GAP];
+  /** 깊이 방향으로 v, 벽 바깥면에서 px 만큼 떨어진 점 */
+  const at = (v: number, px: number) => (upright ? { x: -base.W - px * u, y: v } : { x: v, y: -base.N - px * u });
+  const line = (v0: number, px0: number, v1: number, px1: number, color: string, w: number) => {
+    const [p, q] = [at(v0, px0), at(v1, px1)];
+    return <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={color} strokeWidth={w * u} />;
+  };
+  const font = m.font + 0.5;
+  const value = [`${depth} cm`, `${depth}`].find((t) => textEm(t) * font * u <= depth - 2 * u) ?? '';
+  const mid = at((a + b) / 2, m.overallText);
+  const r = 3.2 * u;
+  return (
+    <g data-dim-veranda={depth}>
+      {[a, b].map((v) => (
+        <g key={v}>{line(v, 3, v, m.overall + 3, EXT, 0.8)}</g>
+      ))}
+      {line(a, m.overall, b, m.overall, DIM_LINE, 0.9)}
+      {[a, b].map((v) => {
+        const p = at(v, m.overall);
+        return <line key={v} x1={p.x - r} y1={p.y + r} x2={p.x + r} y2={p.y - r} stroke={DIM} strokeWidth={1.5 * u} strokeLinecap="round" />;
+      })}
+      {value && (
+        <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={font * u} fontWeight={700} fill={TITLE} transform={upright ? `rotate(-90 ${mid.x} ${mid.y})` : undefined}>
+          {value}
+        </text>
+      )}
+    </g>
+  );
+}
+
 /** 벽 바깥 치수: 개구부가 있는 벽의 구간 치수 + 방 전체 가로·세로 + 방위 표시 */
-export const PlanDimensions = memo(function PlanDimensions({ room, openings, layout, selectedId, northAngle }: Props) {
+export const PlanDimensions = memo(function PlanDimensions({ room, openings, layout, veranda, selectedId, northAngle }: Props) {
   const { unit: u, base, metrics } = layout;
   const k = metrics.padSide < 28 ? 0.86 : 1;
   const rad = (northAngle * Math.PI) / 180;
@@ -135,6 +171,7 @@ export const PlanDimensions = memo(function PlanDimensions({ room, openings, lay
       {WALLS.map((w) => (
         <WallDims key={w} wall={w} room={room} openings={openings} layout={layout} selectedId={selectedId} />
       ))}
+      {veranda && <VerandaDims veranda={veranda} room={room} layout={layout} />}
       {/* 방위표: 방 방위(아래쪽 벽이 바라보는 방위)에 맞춰 북쪽 화살표 회전 */}
       <g transform={`translate(${room.width + base.E + shift * u} ${-base.N - 25 * u * k}) scale(${u * k})`}>
         <circle r={8} fill="var(--plan-dial, #ffffff)" stroke={DIM_LINE} strokeWidth={0.9} />

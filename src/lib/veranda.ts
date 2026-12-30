@@ -1,5 +1,5 @@
-import { isStructure, isWallMounted } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDepth, Wall, WindowOpening } from '../types/layout';
+import { isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, WALLS, isHorizontalWall, treatmentOf, wallLength } from './openings';
@@ -16,8 +16,12 @@ import { isVerandaFloor } from './verandaFloors';
  */
 
 export const VERANDA_ID = 'veranda';
-export const VERANDA_DEPTHS: VerandaDepth[] = [100, 120, 150];
-const DEFAULT_DEPTH: VerandaDepth = 120;
+/** 깊이 (cm): 빠른 선택 · 조절 범위 */
+export const VERANDA_DEPTHS = [100, 120, 150];
+export const VERANDA_DEPTH = { min: 60, max: 250 };
+const DEFAULT_DEPTH = 120;
+/** 정수 cm 로 반올림하고 범위 안으로. 숫자가 아니면 기본 깊이 */
+export const clampDepth = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v), VERANDA_DEPTH.min, VERANDA_DEPTH.max) : DEFAULT_DEPTH);
 /** 방과 베란다 사이 벽의 두께 (3D 벽 두께와 같음) */
 export const VERANDA_GAP = 17;
 
@@ -43,7 +47,7 @@ export function sanitizeVeranda(v: unknown, openings: Opening[]): Veranda | null
   return {
     id: VERANDA_ID,
     wall: wall as Wall,
-    depth: VERANDA_DEPTHS.includes(depth as VerandaDepth) ? (depth as VerandaDepth) : DEFAULT_DEPTH,
+    depth: clampDepth(depth),
     // 기본 바닥재(라이트 그레이 타일)는 저장하지 않음
     ...(isVerandaFloor(floorMaterial) && floorMaterial !== 'lightGray' && { floorMaterial }),
   };
@@ -77,7 +81,7 @@ interface Spaced {
 }
 
 /** 문·창문 배열마다 마지막으로 만든 목록. 베란다의 바닥재만 바뀌면 같은 목록을 그대로 돌려줘 3D 를 다시 만들지 않게 */
-const cache = new WeakMap<Opening[], { room: Room; wall: Wall; depth: VerandaDepth; made: Opening[] }>();
+const cache = new WeakMap<Opening[], { room: Room; wall: Wall; depth: number; made: Opening[] }>();
 
 /** 방 안에서 본 문·창문. 베란다가 붙은 벽의 창문들은 유리 중문 하나로 바뀜. 베란다가 없으면 받은 배열 그대로 */
 export function roomOpenings({ room, openings, veranda }: Spaced): Opening[] {
@@ -192,6 +196,74 @@ export function verandaSpot(f: Furniture, room: Room, veranda: Veranda, furnitur
 }
 
 /**
+ * 베란다 가구를 안쪽 경계 안으로 밀어 넣은 자리 (도면 좌표). 자리를 이미 지키고 있으면 그대로.
+ * 베란다보다 깊은 가구는 바깥벽을 뚫지 않게 바깥벽에 붙임 → 방 쪽으로 넘친 만큼은 진단이 겹침으로 알림
+ */
+export function seatOut(f: Pick<Furniture, 'x' | 'y' | 'w' | 'd' | 'rotation'>, room: Room, veranda: Pick<Veranda, 'wall' | 'depth'>): Point {
+  const zone = verandaZone(room, veranda);
+  const { fw, fd } = footprintSize(f);
+  const axis = (v: number, len: number, max: number, outerAtEnd: boolean) => (len <= max ? clamp(v, len / 2, max - len / 2) : outerAtEnd ? max - len / 2 : len / 2);
+  return { x: axis(f.x - zone.x, fw, zone.room.width, veranda.wall === 'E') + zone.x, y: axis(f.y - zone.y, fd, zone.room.depth, veranda.wall === 'S') + zone.y };
+}
+
+/** 방 벽의 가운데보다 바깥에 중심이 있는지. 아니면 베란다보다 방을 더 차지하는 큰 가구 */
+export const seatsOut = (p: Point, room: Room, wall: Wall) => {
+  const { origin, normal } = wallFrame(wall, room);
+  return -((p.x - origin.x) * normal.x + (p.y - origin.y) * normal.y) >= VERANDA_GAP / 2;
+};
+
+/** 베란다 바닥을 벗어난 가구인지 (깊이보다 큰 가구) */
+export function overflows(f: Furniture, room: Room, veranda: Pick<Veranda, 'wall' | 'depth'>): boolean {
+  const zone = verandaZone(room, veranda);
+  const r = footprint(f);
+  return r.x < zone.x - 0.5 || r.y < zone.y - 0.5 || r.x + r.w > zone.x + zone.room.width + 0.5 || r.y + r.h > zone.y + zone.room.depth + 0.5;
+}
+
+/**
+ * 베란다의 깊이만 바뀔 때: 바깥벽에 붙여 둔 가구는 바깥벽을 따라가고, 나머지는 제자리에 두되 새 경계 안쪽으로 밀어 넣음.
+ * 밀리다 다른 가구와 새로 겹치면 가까운 빈자리로. 빈자리도 없으면 밀린 자리에 두어 겹침 경고가 뜨게 함.
+ * 중심이 방으로 넘어갈 만큼 큰 가구만 방에 들여놓음
+ */
+function resizeAround(furniture: Furniture[], room: Room, from: Veranda, to: Veranda, inside: (f: Furniture, near: Point, others: Furniture[]) => Point) {
+  const { origin, normal } = wallFrame(from.wall, room);
+  const seated = new Map<string, Furniture>();
+  const leaving: Furniture[] = [];
+  for (const f of furniture) {
+    if (!inVeranda(f, room)) continue;
+    const { fw, fd } = footprintSize(f);
+    const half = (isHorizontalWall(from.wall) ? fd : fw) / 2;
+    const out = -((f.x - origin.x) * normal.x + (f.y - origin.y) * normal.y) - VERANDA_GAP;
+    const [near, far] = [out - half, from.depth - out - half];
+    const shift = far <= 10 && (far < near || near < 0) ? to.depth - from.depth : 0;
+    const moved = { ...f, x: f.x - normal.x * shift, y: f.y - normal.y * shift };
+    const next = { ...moved, ...seatOut(moved, room, to) };
+    // 러그는 겹침 경고가 없으므로 넘치면 방으로
+    if (seatsOut(next, room, to.wall) && (takesFloor(f.type) || !overflows(next, room, to))) seated.set(f.id, next.x === f.x && next.y === f.y ? f : next);
+    else leaving.push(f);
+  }
+  const zone = verandaZone(room, to);
+  const before = new Map(furniture.map((f) => [f.id, f]));
+  const hits = (a: Furniture, b: Furniture) => rectsOverlap(footprint(a), footprint(b));
+  for (const [id, f] of seated) {
+    if (!takesFloor(f.type)) continue;
+    const others = [...seated.values()].filter((o) => o.id !== id && takesFloor(o.type));
+    if (!others.some((o) => hits(f, o) && !hits(before.get(id)!, before.get(o.id)!))) continue;
+    const spot = zoneSpot(f, zone, others.map((o) => toZone(o, zone)), toZone(f, zone));
+    if (spot) seated.set(id, { ...f, ...fromZone(spot, zone) });
+  }
+  const indoors = furniture.filter((o) => !inVeranda(o, room));
+  for (const f of leaving) {
+    const sized = normalizeSize(f, room);
+    const { fw, fd } = footprintSize(sized);
+    const near = isHorizontalWall(from.wall) ? { x: f.x, y: origin.y + (normal.y * fd) / 2 } : { x: origin.x + (normal.x * fw) / 2, y: f.y };
+    const next = { ...sized, ...inside(sized, near, indoors) };
+    indoors.push(next);
+    seated.set(f.id, next);
+  }
+  return { furniture: furniture.map((f) => seated.get(f.id) ?? f), moved: leaving.length };
+}
+
+/**
  * 베란다의 벽·깊이가 바뀌거나 베란다가 사라질 때 안에 있던 가구를 옮김.
  * 벽을 바꾸면 바깥벽을 등진 모습 그대로 돌려 따라가고, 자리가 모자라면 방 안쪽 경계에서 가장 가까운 빈자리로 들여놓는다.
  * inside = 방 안의 빈자리를 찾는 함수
@@ -204,6 +276,7 @@ export function carryItems(
   inside: (f: Furniture, near: Point, others: Furniture[]) => Point,
 ): { furniture: Furniture[]; moved: number } {
   if (!furniture.some((f) => inVeranda(f, room))) return { furniture, moved: 0 };
+  if (to && to.wall === from.wall) return resizeAround(furniture, room, from, to, inside);
   const a = wallFrame(from.wall, room);
   const placed = new Map<string, Furniture>();
   let moved = 0;
