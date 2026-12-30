@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { countItems } from '../../data/furnitureCatalog';
 import type { AffiliateProduct } from '../../data/affiliateCatalog';
 import { useAffiliateProducts } from '../../hooks/useAffiliateProducts';
 import { useBackLayer } from '../../hooks/useBackLayer';
@@ -54,7 +55,7 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
   const wallFrames = useLayoutStore((s) => s.wallFrames);
   const products = useAffiliateProducts();
   const items = useMemo(() => buildShoppingList(furniture, wallFrames, products ?? []), [furniture, wallFrames, products]);
-  const total = furniture.length + wallFrames.length;
+  const total = countItems(furniture, wallFrames);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);

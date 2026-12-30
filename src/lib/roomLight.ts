@@ -1,5 +1,6 @@
 import type { Opening, Room, Wall } from '../types/layout';
 import { mixColor } from './colors';
+import { wallHit, type WallBox } from './innerWalls';
 import { offWall } from './interiorView';
 import { MIN_INCIDENCE, mainWindow, sunOnWall, type SunState } from './sun';
 import { clearWindow, coverOf } from './treatments';
@@ -52,6 +53,8 @@ interface Input {
   level: number;
   /** 천장까지 닫힌 실내뷰인지 */
   inside: boolean;
+  /** 햇살을 가로막는 내부 벽 */
+  walls?: WallBox[];
 }
 
 type Point = [number, number, number];
@@ -65,9 +68,10 @@ const LIFT = 0.1;
 /**
  * 햇살이 방 안에서 닿는 자리. 창의 트인 부분 한가운데를 지나는 햇살이 바닥이나 맞은편 벽과 만나는 점을 구한다.
  * 해가 움직이면 바닥을 훑고 지나가고, 해가 낮아지면 벽을 타고 오른다.
+ * 가는 길에 내부 벽이 있으면 그 벽에서 멈춘다.
  * 두 창에 함께 들면 빛이 많이 드는 창 쪽으로 기움. amount = 직사광이 드는 정도 0~1, up = 벽으로 올라간 정도 0~1
  */
-export function sunPatch(sun: SunState, room: Room, openings: Opening[]): { at: Point; amount: number; up: number } {
+export function sunPatch(sun: SunState, room: Room, openings: Opening[], walls: WallBox[] = []): { at: Point; amount: number; up: number } {
   const [w, h, d] = [room.width / 200, room.wallHeight / 100, room.depth / 200];
   const [dx, dy, dz] = sun.direction;
   const at: Point = [0, 0, 0];
@@ -81,7 +85,7 @@ export function sunPatch(sun: SunState, room: Room, openings: Opening[]): { at: 
     const from = offWall(clear.wall, clear.offset + clear.width / 2, 0, room);
     const y = (clear.sillHeight + clear.height / 2) / 100;
     // 창에서 나아가 바닥·벽 가운데 가장 먼저 닿는 면까지의 거리
-    const reach = Math.min(y / dy, (from.x + Math.sign(dx) * w) / (dx || 1e-9), (from.z + Math.sign(dz) * d) / (dz || 1e-9));
+    const reach = Math.min(y / dy, (from.x + Math.sign(dx) * w) / (dx || 1e-9), (from.z + Math.sign(dz) * d) / (dz || 1e-9), wallHit([from.x, y, from.z], [-dx, -dy, -dz], walls));
     const weight = (enter * clear.width * clear.height) ** 3;
     at[0] += clamp(from.x - dx * reach, LIFT - w, w - LIFT) * weight;
     at[1] += clamp(y - dy * reach, LIFT, h - LIFT) * weight;
@@ -94,7 +98,7 @@ export function sunPatch(sun: SunState, room: Room, openings: Opening[]): { at: 
   return { at: patch, amount, up: smooth(LIFT, 0.7, patch[1]) };
 }
 
-export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', coveOn, level, inside }: Input): RoomLight {
+export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', coveOn, level, inside, walls }: Input): RoomLight {
   // 낮과 밤의 값을 해 질 무렵 천천히 이어 붙여, 재생할 때 밝기가 툭 바뀌지 않게 함
   const night = sun.nightAmount;
   const H = room.wallHeight / 100;
@@ -127,7 +131,7 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
 
   // 실내뷰: 사방에서 고르게 미는 보조광은 최소로 두고(뿌연 화면의 원인), 방향이 있는 빛
   // (창 면광원 · 방을 본뜬 반사 환경 · 햇살이 닿은 바닥의 반사광)이 밝고 어두운 자리를 만들게 함
-  const patch = sunPatch(sun, room, openings);
+  const patch = sunPatch(sun, room, openings, walls);
   const day = clamp(sun.windowIntensity / 5, 0, 1);
   const lit = level * mix(0.7, 1, night);
   // 오후에는 햇살이 닿은 자리만 따뜻하게: 되튄 빛에서 햇빛 색을 덜어 흰 벽·천장이 누렇게 뜨지 않게 하고, 노을이 되면 다시 물들임

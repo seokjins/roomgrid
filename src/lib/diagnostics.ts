@@ -1,4 +1,4 @@
-import { furnitureName, isPartition, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import { furnitureName, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
@@ -23,10 +23,10 @@ const label = furnitureName;
 const withSubject = (name: string) => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
 
 /** 펼치거나 세워 두면 방을 가르는 것: 걸어 들어갈 자리가 끊기는지까지 검사 */
-const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type);
+const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type) || isStructure(f.type);
 
 /**
- * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
+ * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션·내부 벽의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
  * 벽걸이 에어컨은 머리 위에 있어 바닥 겹침·문 열림·통로에서 빼고, 같은 높이에서 실제로 부딪치는 것만 따로 본다.
  * 러그는 바닥 장식이라 검사하지 않고, 상판 위에 올린 미니 화분은 받치는 가구와의 겹침으로 보지 않는다.
  */
@@ -40,6 +40,8 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
   for (let i = 0; i < furniture.length; i++) {
     for (let j = i + 1; j < furniture.length; j++) {
       if (hosts[i] === furniture[j].id || hosts[j] === furniture[i].id) continue;
+      // 내부 벽끼리는 ㄱ·T 자로 맞물려 이어지는 것이 자연스러움
+      if (isStructure(furniture[i].type) && isStructure(furniture[j].type)) continue;
       if (touching(i, j)) {
         const a = furniture[i];
         const b = furniture[j];

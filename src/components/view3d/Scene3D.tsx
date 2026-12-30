@@ -39,7 +39,7 @@ import { DECOR_LAYER, PICK_LAYER } from './parts';
 import { PinToggle } from '../showroom/Showroom';
 import { PinProjector, ShowroomPins, usePinBoard } from './ShowroomPins';
 import { PostStage } from './PostStage';
-import { RoomShell } from './RoomShell';
+import { BaseFinishProvider, RoomShell } from './RoomShell';
 import { SceneLighting } from './SceneLighting';
 import { SelectionBar3D } from './SelectionBar3D';
 import { MarkWarmup } from './SelectionMark';
@@ -297,36 +297,38 @@ export function Scene3D() {
             <MarkWarmup />
             <group position={[0, FLOOR_Y, 0]}>
               <SceneLighting shadowSize={Math.min(SHADOW_SIZE[quality][touch ? 'touch' : 'desktop'], mobileGpu ? MOBILE_LIMIT.shadow : Infinity)} />
-              <RoomShell
-                room={room}
-                openings={openings}
-                blockedDoors={blockedDoors}
-                interior={interior}
-                selectedId={selectedId}
-                onSelect={select}
-                showGuides={!sheetBusy && !showroom}
-              />
-              <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
-              {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
-              {!showroom && <Decor room={room} furniture={furniture} interior={interior} />}
-              <group ref={items}>
-                <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
-                {hung.map((f) => (
-                  <WallUnit3D key={f.id} item={f} room={room} selected={f.id === selectedId} conflict={conflictIds.has(f.id)} onSelect={select} showGuides={!sheetBusy} />
-                ))}
-                {standing.map((f) => (
-                  <Furniture3D
-                    key={f.id}
-                    item={f}
-                    room={room}
-                    selected={f.id === selectedId}
-                    conflict={conflictIds.has(f.id)}
-                    onSelect={select}
-                    onRotate={rotateFurniture}
-                  />
-                ))}
-              </group>
-              <SunBeams room={room} openings={openings} />
+              <BaseFinishProvider interior={interior}>
+                <RoomShell
+                  room={room}
+                  openings={openings}
+                  blockedDoors={blockedDoors}
+                  interior={interior}
+                  selectedId={selectedId}
+                  onSelect={select}
+                  showGuides={!sheetBusy && !showroom}
+                />
+                <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
+                {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
+                {!showroom && <Decor room={room} furniture={furniture} interior={interior} />}
+                <group ref={items}>
+                  <WallFrames3D room={room} frames={wallFrames} selectedId={selectedId} onSelect={select} showGuides={!sheetBusy} />
+                  {hung.map((f) => (
+                    <WallUnit3D key={f.id} item={f} room={room} selected={f.id === selectedId} conflict={conflictIds.has(f.id)} onSelect={select} showGuides={!sheetBusy} />
+                  ))}
+                  {standing.map((f) => (
+                    <Furniture3D
+                      key={f.id}
+                      item={f}
+                      room={room}
+                      selected={f.id === selectedId}
+                      conflict={conflictIds.has(f.id)}
+                      onSelect={select}
+                      onRotate={rotateFurniture}
+                    />
+                  ))}
+                </group>
+              </BaseFinishProvider>
+              <SunBeams room={room} openings={openings} furniture={furniture} />
               <CaptureBridge room={room} openings={openings} furniture={furniture} />
             </group>
             <GroundPad room={room} />

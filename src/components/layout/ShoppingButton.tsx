@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { countItems } from '../../data/furnitureCatalog';
 import { useLayoutStore } from '../../store/layoutStore';
 import { GHOST } from './ghost';
 import { lazyPanel } from './lazyPanel';
@@ -16,7 +17,7 @@ function BagIcon({ phone }: { phone: boolean }) {
 
 /** 상단 [이 배치 가구 찾기]: 배치한 가구의 치수·색으로 쇼핑 리스트를 엶 */
 export function ShoppingButton({ phone }: { phone: boolean }) {
-  const count = useLayoutStore((s) => s.furniture.length + s.wallFrames.length);
+  const count = useLayoutStore((s) => countItems(s.furniture, s.wallFrames));
   const [open, setOpen] = useState(false);
 
   return (

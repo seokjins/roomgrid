@@ -822,7 +822,7 @@ function FloorLamp({ w, h, tint }: PieceProps) {
 
 const PlantModel = ({ w, h, tint, plantStyle }: PieceProps) => <PottedPlant w={w} h={h} pot={tint ?? FURNITURE_CATALOG.plant.color} plantStyle={plantStyle ?? 'medium'} />;
 
-/** 러그는 바닥에 붙는 얇은 천이라 Rug3D 가 따로 그림 */
+/** 러그(Rug3D)와 내부 벽(InnerWall3D)은 따로 그림 */
 const NoModel = () => null;
 
 export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf'>, (p: PieceProps) => JSX.Element | null> = {
@@ -853,4 +853,5 @@ export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'cha
   standAC: StandAC,
   wallAC: WallAC,
   shoeRack: ShoeRack,
+  innerWall: NoModel,
 };

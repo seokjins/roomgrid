@@ -13,6 +13,7 @@ export const PLAN_ID = {
   wallHatch: 'plan-wall-hatch',
   dangerHatch: 'plan-danger-hatch',
   roomClip: 'plan-room-clip',
+  sunShade: 'plan-sun-shade',
 } as const;
 
 /** 글자 폭 추정 (em): 한글 1, 숫자·기호 약 0.6 */

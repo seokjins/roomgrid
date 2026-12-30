@@ -1,5 +1,5 @@
 import { memo, type PointerEvent } from 'react';
-import { FURNITURE_CATALOG, furnitureName } from '../../data/furnitureCatalog';
+import { FURNITURE_CATALOG, furnitureName, isStructure } from '../../data/furnitureCatalog';
 import { planFill } from '../../lib/colors';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
@@ -112,7 +112,7 @@ export const FurnitureItem = memo(function FurnitureItem({
   const sideways = !labelSpot && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const name = item.type === 'diningTable' ? furnitureName(item) : meta.planLabel ?? meta.label;
+  const name = item.type === 'diningTable' || isStructure(item.type) ? furnitureName(item) : meta.planLabel ?? meta.label;
   const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
@@ -171,7 +171,7 @@ export const FurnitureItem = memo(function FurnitureItem({
       {lines.length > 0 && (
         <g transform={`translate(${center.x} ${center.y})`} pointerEvents="none" data-label={item.id}>
           {/* 글자 뒤 심볼 선을 가리는 바탕 (도면의 문자 가리기) */}
-          <rect x={-maskW / 2} y={-maskH / 2} width={maskW} height={maskH} rx={1.5 * unit} fill={fill} fillOpacity={0.9} />
+          <rect x={-maskW / 2} y={-maskH / 2} width={maskW} height={maskH} rx={1.5 * unit} fill={isStructure(item.type) && !conflict ? '#f1f5f9' : fill} fillOpacity={0.9} />
           {lines.map((l) => (
             <text
               key={l.text}

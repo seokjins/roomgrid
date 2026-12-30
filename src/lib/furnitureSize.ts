@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG, isFloorDecor, isPartition, isRoundType } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
 
@@ -28,9 +28,11 @@ export const SIZE_LABEL: Record<SizeKey, { name: string; short: string }> = {
 };
 
 /** 치수창에 보여 줄 칸: 원형 가구는 지름 하나, 러그는 두께를 바꾸지 않음 */
-export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) ? ['w', 'd'] : SIZE_KEYS);
+export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) || isStructure(type) ? ['w', 'd'] : SIZE_KEYS);
 
-export const sizeLabel = (type: FurnitureType, key: SizeKey) => (key === 'w' && isRoundType(type) ? { name: '지름', short: 'Ø' } : SIZE_LABEL[key]);
+const WALL_LABEL: Record<SizeKey, { name: string; short: string }> = { w: { name: '길이', short: 'L' }, d: { name: '두께', short: 'T' }, h: SIZE_LABEL.h };
+
+export const sizeLabel = (type: FurnitureType, key: SizeKey) => (isStructure(type) ? WALL_LABEL[key] : key === 'w' && isRoundType(type) ? { name: '지름', short: 'Ø' } : SIZE_LABEL[key]);
 
 /** 가구 종류별 안전 범위 (실제 상한은 방 크기·천장고로 한 번 더 제한) */
 export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 'byRoom'>>> = {
@@ -67,6 +69,7 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   standAC: { w: { min: 25, max: 60 }, d: { min: 25, max: 60 }, h: { min: 150, max: 200 } },
   wallAC: { w: { min: 60, max: 120 }, d: { min: 15, max: 35 }, h: { min: 20, max: 40 } },
   shoeRack: { w: { min: 40, max: 180 }, d: { min: 25, max: 45 }, h: { min: 60, max: 210 } },
+  innerWall: { w: { min: 60, max: 600 }, d: { min: 8, max: 20 }, h: { min: HALF_WALL_H, max: 300 } },
 };
 
 export interface SizePreset {
@@ -235,6 +238,7 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'medium', label: '중형', w: 80, d: 35, h: 105 },
     { id: 'large', label: '대형', w: 100, d: 35, h: 105 },
   ],
+  innerWall: [100, 150, 200, 250].map((w) => ({ id: `l${w}`, label: `${w}cm`, w, d: 10 })),
 };
 
 /** 옷장 문짝 수: 75cm 미만 1문(여닫이), 125cm 미만 2문, 그 이상 3문(슬라이딩) */
@@ -284,7 +288,7 @@ export const flutedPanes = (wCm: number) => Math.max(1, Math.round(wCm / 52));
 export const flutedBase = (h: number) => h * 0.4;
 
 /** 몸체가 얇아 안에 글자를 쓰거나 손가락으로 잡기 어려운 것 (파티션 · 벽에 기댄 거울) */
-export const isThin = (f: Pick<Furniture, 'type' | 'd'>) => isPartition(f.type) || f.d <= 12;
+export const isThin = (f: Pick<Furniture, 'type' | 'd'>) => isPartition(f.type) || isStructure(f.type) || f.d <= 12;
 
 /** 전신거울: 이보다 얇으면 뒤 받침 다리 없이 벽에 기대는 형태 */
 export const mirrorLeans = (dCm: number) => dCm < 20;
@@ -332,14 +336,23 @@ export function sizeRange(type: FurnitureType, key: SizeKey, rotation: Furniture
   const base = SIZE_LIMITS[type][key];
   const sideways = rotation % 180 !== 0;
   const roomMax =
-    key === 'h' ? room.wallHeight - CEILING_GAP : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
+    key === 'h' ? room.wallHeight - (isStructure(type) ? 0 : CEILING_GAP) : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
   return { min: base.min, max: Math.max(base.min, Math.min(base.max, roomMax)), byRoom: roomMax < base.max };
 }
+
+export type WallMode = 'full' | 'screen' | 'half';
+
+/** 내부 벽 높이 모드. 방 높이는 220cm 이상이라 세 높이가 서로 겹치지 않음 */
+export const wallMode = (h: number): WallMode => (h < (HALF_WALL_H + SCREEN_WALL_H) / 2 ? 'half' : h <= SCREEN_WALL_H ? 'screen' : 'full');
+
+export const innerWallHeight = (h: number, room: Pick<Room, 'wallHeight'>): number => ({ half: HALF_WALL_H, screen: SCREEN_WALL_H, full: room.wallHeight })[wallMode(h)];
 
 /** 정수 cm 로 반올림 후 범위 제한 */
 export function clampSize(type: FurnitureType, key: SizeKey, value: number, rotation: Furniture['rotation'], room: Room): number {
   const { min, max } = sizeRange(type, key, rotation, room);
   if (!Number.isFinite(value)) return clamp(defaultSize(type)[key], min, max);
+  // 내부 벽은 세 가지 높이만: 완전 가벽은 천장고를 바꾸면 함께 따라감
+  if (key === 'h' && isStructure(type)) return innerWallHeight(value, room);
   return clamp(Math.round(value), min, max);
 }
 

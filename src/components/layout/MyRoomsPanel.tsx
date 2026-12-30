@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { countItems } from '../../data/furnitureCatalog';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import {
   currentRoom,
@@ -114,7 +115,7 @@ function RoomCard({ room, kept = false, current = false, onOpen }: { room: Saved
     return () => window.clearTimeout(t);
   }, [asking]);
   const { width, depth } = room.snapshot.room;
-  const count = room.snapshot.furniture.length + (room.snapshot.wallFrames?.length ?? 0);
+  const count = countItems(room.snapshot.furniture, room.snapshot.wallFrames);
 
   if (naming) {
     return (

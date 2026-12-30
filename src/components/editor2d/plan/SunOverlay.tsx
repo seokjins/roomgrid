@@ -1,8 +1,9 @@
 import { memo } from 'react';
 import { openingSegment, wallFrame } from '../../../lib/geometry';
+import { wallShade } from '../../../lib/innerWalls';
 import { computeSun, sunHitsWall } from '../../../lib/sun';
 import { useLayoutStore } from '../../../store/layoutStore';
-import type { Facing, Opening, Room } from '../../../types/layout';
+import type { Facing, Furniture, Opening, Room } from '../../../types/layout';
 import { PLAN_ID } from './planStyle';
 
 /** 낮은 해(일출·일몰)에 빛이 방 끝까지 닿아도 이보다 길게 그리지 않음 (cm) */
@@ -14,9 +15,12 @@ export const SunOverlay = memo(function SunOverlay({
   openings,
   facing,
   unit,
+  walls,
 }: {
   room: Room;
   openings: Opening[];
+  /** 햇빛을 가로막는 내부 벽 */
+  walls: Furniture[];
   facing: Facing;
   unit: number;
 }) {
@@ -30,8 +34,17 @@ export const SunOverlay = memo(function SunOverlay({
   const tan = Math.tan((Math.max(sun.elevation, 3) * Math.PI) / 180);
   const color = sun.elevation > 35 ? '#fbbf24' : sun.elevation > 15 ? '#f59e0b' : '#f97316';
 
+  // 내부 벽 뒤는 그늘이라 빛 띠를 그리지 않음
+  const shades = walls.map((w) => `M ${wallShade(w, d, tan).map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} Z`);
+
   return (
     <g pointerEvents="none" clipPath={`url(#${PLAN_ID.roomClip})`} data-sun-overlay="">
+      {shades.length > 0 && (
+        <mask id={PLAN_ID.sunShade} maskUnits="userSpaceOnUse" x={0} y={0} width={room.width} height={room.depth}>
+          <rect x={0} y={0} width={room.width} height={room.depth} fill="#ffffff" />
+          <path d={shades.join(' ')} fill="#000000" />
+        </mask>
+      )}
       {openings.map((op) => {
         if (op.kind !== 'window' || !sunHitsWall(sun, op.wall)) return null;
         const { start, end } = openingSegment(op, room);
@@ -45,7 +58,7 @@ export const SunOverlay = memo(function SunOverlay({
         const head = 5 * unit;
         const side = { x: -d.y, y: d.x };
         return (
-          <g key={op.id}>
+          <g key={op.id} mask={shades.length > 0 ? `url(#${PLAN_ID.sunShade})` : undefined}>
             <linearGradient
               id={id}
               gradientUnits="userSpaceOnUse"

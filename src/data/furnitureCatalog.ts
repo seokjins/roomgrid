@@ -1,6 +1,6 @@
-import type { Furniture, FurnitureType } from '../types/layout';
+import type { Furniture, FurnitureType, WallFrame } from '../types/layout';
 
-export type CategoryId = 'bedroom' | 'desk' | 'storage' | 'living' | 'kitchen' | 'appliance';
+export type CategoryId = 'bedroom' | 'desk' | 'storage' | 'living' | 'kitchen' | 'appliance' | 'structure';
 
 export interface CatalogItem {
   type: FurnitureType;
@@ -64,6 +64,8 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   plant: { type: 'plant', label: '화분', category: 'appliance', w: 35, d: 35, h: 100, color: '#b86b52', accent: '#4a7a43', fill: '#ead0c5' },
   slatPartition: { type: 'slatPartition', label: '간살 우드 파티션', planLabel: '간살 파티션', category: 'appliance', w: 100, d: 8, h: 230, color: '#c19a6b', accent: '#a67c52', fill: '#ecd9bf' },
   flutedPartition: { type: 'flutedPartition', label: '모루유리 파티션', planLabel: '모루 파티션', category: 'appliance', w: 100, d: 10, h: 230, color: '#2f343b', accent: '#f1efea', fill: '#e2ecee' },
+  // 공간·구조
+  innerWall: { type: 'innerWall', label: '내부 벽(가벽)', planLabel: '내부 벽', category: 'structure', w: 150, d: 10, h: 240, color: '#f5f4f1', accent: '#c19a6b', fill: '#b4bfcd' },
 };
 
 export const CATEGORY_TABS: { id: CategoryId | 'all'; label: string }[] = [
@@ -74,6 +76,7 @@ export const CATEGORY_TABS: { id: CategoryId | 'all'; label: string }[] = [
   { id: 'living', label: '거실' },
   { id: 'kitchen', label: '주방' },
   { id: 'appliance', label: '가전·데코' },
+  { id: 'structure', label: '공간/구조' },
 ];
 
 export const CATALOG_ORDER = Object.keys(FURNITURE_CATALOG) as FurnitureType[];
@@ -97,15 +100,26 @@ export const inCategory = (type: FurnitureType, tab: CategoryId | 'all') => {
 export const WASHER_TOWER_H = 140;
 export const BAR_TABLE_H = 90;
 
+/** 내부 벽 높이 (cm): 반가벽 · 파티션. 이보다 높으면 천장까지 닿는 완전 가벽 */
+export const HALF_WALL_H = 110;
+export const SCREEN_WALL_H = 180;
+
 /** 놓인 가구의 이름: 같은 종류라도 규격에 따라 부르는 이름이 다른 것을 구분 */
 export function furnitureName({ type, h }: Pick<Furniture, 'type' | 'h'>): string {
   if (type === 'washer') return h >= WASHER_TOWER_H ? '세탁·건조 타워' : '드럼 세탁기';
   if (type === 'diningTable') return h >= BAR_TABLE_H ? '바 테이블' : '식탁';
+  if (type === 'innerWall') return h <= HALF_WALL_H ? '반가벽' : h <= SCREEN_WALL_H ? '파티션 벽' : '내부 벽';
   return FURNITURE_CATALOG[type].label;
 }
 
 /** 공간을 나누는 얇은 가벽 (바닥부터 천장 가까이까지) */
 export const isPartition = (type: FurnitureType) => type === 'slatPartition' || type === 'flutedPartition';
+
+/** 방의 구조(내부 벽): 사는 물건이 아니므로 쇼핑 목록에 넣지 않음 */
+export const isStructure = (type: FurnitureType) => type === 'innerWall';
+
+/** 배치한 가구·액자 수 (내부 벽은 빼고) */
+export const countItems = (furniture: readonly Furniture[], frames: readonly WallFrame[] = []) => furniture.filter((f) => !isStructure(f.type)).length + frames.length;
 
 /** 가로와 세로가 늘 같은 원형 가구: 치수는 지름 하나로 조절 */
 export const isRoundType = (type: FurnitureType) => type === 'cafeTable' || type === 'floorLamp' || type === 'plant';

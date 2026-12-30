@@ -1,7 +1,8 @@
-import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats } from '../../../lib/furnitureSize';
+import { FURNITURE_CATALOG } from '../../../data/furnitureCatalog';
+import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats, wallMode } from '../../../lib/furnitureSize';
 import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../../types/layout';
 import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
-import { INK, LINE, THIN } from './planStyle';
+import { INK, LINE, PLAN_ID, THIN } from './planStyle';
 
 /**
  * 확장 카탈로그 탑뷰 심볼 (회전 전 로컬 좌표, 중심 원점, 앞면 = +y, 단위 cm).
@@ -404,6 +405,20 @@ function FlutedPartition(p: SymbolProps) {
   );
 }
 
+/** 내부 벽: 바깥벽과 같은 단면 해칭. 천장에 닿지 않는 파티션은 해칭만, 반가벽은 가운데 점선으로 구분 */
+function InnerWall({ w, d, h, fill, stroke, strokeWidth, thin }: SymbolProps) {
+  const mode = wallMode(h ?? FURNITURE_CATALOG.innerWall.h);
+  const box = { x: -w / 2, y: -d / 2, width: w, height: d };
+  return (
+    <>
+      <rect {...box} fill={mode === 'full' ? fill : '#e6ebf1'} />
+      {mode !== 'half' && <rect {...box} fill={`url(#${PLAN_ID.wallHatch})`} fillOpacity={mode === 'full' ? 0.55 : 0.35} />}
+      {mode === 'half' && <path d={`M ${-w / 2 + 3} 0 H ${w / 2 - 3}`} stroke={LINE} strokeWidth={thin} strokeDasharray="6 4" />}
+      <rect {...box} fill="none" stroke={stroke} strokeWidth={Math.max(strokeWidth, thin * 2)} />
+    </>
+  );
+}
+
 export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf'>, (p: SymbolProps) => JSX.Element> = {
   mattress: Mattress,
   sofabed: SofaBed,
@@ -432,6 +447,7 @@ export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'ch
   standAC: StandAC,
   wallAC: WallAC,
   shoeRack: ShoeRack,
+  innerWall: InnerWall,
 };
 
 /** 이름·치수를 쓸 로컬 영역 (중심 원점 기준 좌상단 + 크기). 따로 정할 필요가 없으면 null */

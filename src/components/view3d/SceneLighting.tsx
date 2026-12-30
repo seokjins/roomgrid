@@ -17,6 +17,7 @@ import { floorShownColor, wallShownColor } from '../../data/interiorCatalog';
 import { ceilingPlan, lightSlots } from '../../lib/ceiling';
 import { lightness } from '../../lib/colors';
 import { floorLampShade } from '../../lib/furnitureSize';
+import { wallBoxes } from '../../lib/innerWalls';
 import { roomLight } from '../../lib/roomLight';
 import { SUN_DISTANCE, sunFrame } from '../../lib/sunShadow';
 import { createTexture, lampShadeTexture } from '../../lib/textures';
@@ -208,6 +209,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   const { type, color: light, cove, coveOn } = useCeilingLight();
   const floor = floorShownColor(interior);
   const wall = wallShownColor(interior);
+  const walls = useMemo(() => wallBoxes(room, furniture), [room, furniture]);
   const slots = useMemo(() => lightSlots(ceilingPlan(room, openings, type, coveOn)), [room, openings, type, coveOn]);
 
   const sunRef = useRef<DirectionalLight>(null);
@@ -221,7 +223,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   useSceneEnvironment(inside);
   useDaylight(
     ({ hour, sun, level }) => {
-      const fill = roomLight({ sun, room, openings, light, cove, floor, wall, coveOn, level, inside });
+      const fill = roomLight({ sun, room, openings, light, cove, floor, wall, coveOn, level, inside, walls });
       const golden = MathUtils.smoothstep(hour, 15.5, 17.5) * (1 - sun.nightAmount);
       gl.toneMappingExposure = sun.exposure * (inside ? indoorExposure(golden) : 1);
       scene.environmentIntensity = fill.environment;
@@ -251,7 +253,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       key.intensity = frame ? sun.sunIntensity * (inside ? indoorSun(golden) * glareCut(floor) : 1) : 0;
       if (frame) fitShadowMap(key, frame, size, inside);
     },
-    [gl, scene, room, openings, light, cove, floor, wall, coveOn, inside, mapSize],
+    [gl, scene, room, openings, light, cove, floor, wall, coveOn, inside, mapSize, walls],
   );
 
   // 화질을 바꾸거나 실내뷰를 드나들면 그림자 맵의 칸 수·범위가 달라짐

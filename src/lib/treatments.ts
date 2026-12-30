@@ -1,4 +1,4 @@
-import { takesFloor } from '../data/furnitureCatalog';
+import { isStructure, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, Wall, WindowOpening, WindowTreatment } from '../types/layout';
 import { footprintParts } from './footprints';
 import { footprint, rectsOverlap, wallFrame } from './geometry';
@@ -57,7 +57,7 @@ export function curtainBottom(win: WindowOpening, panel: [number, number], wallL
   const ys = [a, b].flatMap((o) => [0, CURTAIN_REACH].map((n) => origin.y + dir.y * o + normal.y * n));
   const strip = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   const tall = furniture
-    .filter((f) => takesFloor(f.type) && footprintParts(f).some((r) => rectsOverlap(r, strip)))
+    .filter((f) => takesFloor(f.type) && !isStructure(f.type) && footprintParts(f).some((r) => rectsOverlap(r, strip)))
     .reduce((h, f) => Math.max(h, f.h), 0);
   if (!tall) return 1.5;
   return Math.min(room.wallHeight - 25, Math.max(tall + 3, win.sillHeight - 14));

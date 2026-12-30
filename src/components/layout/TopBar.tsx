@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { countItems } from '../../data/furnitureCatalog';
 import { APP_ICON } from '../../lib/appIcon';
 import { useIsPhone } from '../../hooks/useMediaQuery';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -16,7 +17,7 @@ import { ShowroomButton } from './ShowroomButton';
 import { ViewToggle } from './ViewToggle';
 
 export function TopBar() {
-  const count = useLayoutStore((s) => s.furniture.length + s.wallFrames.length);
+  const count = useLayoutStore((s) => countItems(s.furniture, s.wallFrames));
   const phone = useIsPhone();
   const [resetting, setResetting] = useState(false);
 

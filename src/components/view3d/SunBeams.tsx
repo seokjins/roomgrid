@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3, type Mesh } from 'three';
+import { wallBoxes, type WallBox } from '../../lib/innerWalls';
 import { sunHitsWall } from '../../lib/sun';
 import { clearWindow } from '../../lib/treatments';
-import type { Opening, Room, WindowOpening } from '../../types/layout';
+import type { Furniture, Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
 import { useDaylight } from './daylight';
 import { useLook, useLookStore } from './look';
@@ -45,6 +46,10 @@ uniform vec3 uRoomMax;
 uniform vec3 uColor;
 uniform float uStrength;
 uniform float uShafts;   // 창살 사이로 갈라지는 결의 진하기 (실내뷰)
+#ifdef WALLS
+uniform vec3 uWallMin[WALLS]; // 햇살을 가로막는 내부 벽
+uniform vec3 uWallMax[WALLS];
+#endif
 varying vec3 vLocal;
 varying vec3 vCam;
 
@@ -55,6 +60,22 @@ void slab(float o, float d, float lo, float hi, inout float t0, inout float t1) 
   t0 = max(t0, min(a, b));
   t1 = min(t1, max(a, b));
 }
+
+#ifdef WALLS
+// 이 자리에서 창 쪽으로 되짚어 갈 때 내부 벽에 막히는지 (0 = 막힘). back = 창까지의 거리
+float reached(vec3 p, float back) {
+  vec3 toSun = -uFromBeam[2];
+  for (int i = 0; i < WALLS; i++) {
+    float a = 0.0;
+    float b = back;
+    slab(p.x, toSun.x, uWallMin[i].x, uWallMax[i].x, a, b);
+    slab(p.y, toSun.y, uWallMin[i].y, uWallMax[i].y, a, b);
+    slab(p.z, toSun.z, uWallMin[i].z, uWallMax[i].z, a, b);
+    if (b > a) return 0.0;
+  }
+  return 1.0;
+}
+#endif
 
 void main() {
   vec3 rd = normalize(vLocal - vCam);
@@ -88,6 +109,14 @@ void main() {
   // 먼지는 해 쪽을 볼 때 빛나고, 아래를 내려다보면 뿌연 막이 되므로 걷어 냄
   float glint = mix(0.2, 1.0, smoothstep(-0.1, 0.85, -dot(rd, normalize(uFromBeam[2])))) * smoothstep(-0.42, -0.06, rd.y);
   alpha *= mix(1.0, shaft * dust * glint, uShafts);
+#ifdef WALLS
+  float lit = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float t = mix(t0, t1, (float(i) + 0.5) / 6.0);
+    lit += reached(vCam + rd * t, max(o.z + d.z * t, 0.0));
+  }
+  alpha *= lit / 6.0;
+#endif
   gl_FragColor = vec4(uColor, alpha);
   #include <colorspace_fragment>
 
@@ -106,10 +135,11 @@ const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0
 /** 후처리 버퍼에서는 빛을 실제 밝기로 더해 어두운 가구가 훨씬 뿌옇게 보이므로 빔을 옅게 */
 const FX_STRENGTH = 0.3;
 
-function Beam({ win, room }: { win: WindowOpening; room: Room }) {
+function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: WallBox[] }) {
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
   const mesh = useRef<Mesh>(null);
+  const count = walls.length;
   const mat = useMemo(
     () =>
       new ShaderMaterial({
@@ -119,7 +149,10 @@ function Beam({ win, room }: { win: WindowOpening; room: Room }) {
         transparent: true,
         depthWrite: false,
         toneMapped: false,
+        // 내부 벽이 없는 방은 막힘 계산이 아예 없는 셰이더를 씀
+        ...(count > 0 && { defines: { WALLS: count } }),
         uniforms: {
+          ...(count > 0 && { uWallMin: { value: walls.map(() => new Vector3()) }, uWallMax: { value: walls.map(() => new Vector3()) } }),
           uFromBeam: { value: new Matrix3() },
           uToBeam: { value: new Matrix3() },
           uReach: { value: 1 },
@@ -132,7 +165,8 @@ function Beam({ win, room }: { win: WindowOpening; room: Room }) {
           uShafts: { value: 0 },
         },
       }),
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 벽 자리는 아래에서 값만 바꿔 넣음
+    [count],
   );
   useEffect(() => () => mat.dispose(), [mat]);
 
@@ -167,13 +201,17 @@ function Beam({ win, room }: { win: WindowOpening; room: Room }) {
       u.uToBeam.value.copy(u.uFromBeam.value).invert();
       u.uRoomMin.value.set(-W / 2, 0, -D / 2);
       u.uRoomMax.value.set(W / 2, H, D / 2);
+      walls.forEach((w, i) => {
+        u.uWallMin.value[i].set(...w.min);
+        u.uWallMax.value[i].set(...w.max);
+      });
       // 햇빛 색을 밝게 띄워 먼지에 산란된 빛처럼
       u.uColor.value.set(sun.sunColor).lerp(new Color('#ffffff'), 0.35);
       u.uStrength.value = strength;
       u.uShafts.value = inside ? 1 : 0;
       mat.blending = inside ? AdditiveBlending : NormalBlending;
     },
-    [shape, room, win, inside, fx, mat],
+    [shape, room, win, inside, fx, mat, walls],
   );
 
   // 형상이 셰이더에서 정해지므로 화면 밖 판정(frustumCulled)은 끔
@@ -187,13 +225,21 @@ function beamReach(center: Vector3, side: Vector3, halfH: number, travel: Vector
   return Math.max(0.1, ...corners.map((p) => Math.min(exit(p.x, travel.x, -W / 2, W / 2), exit(p.y, travel.y, 0, H), exit(p.z, travel.z, -D / 2, D / 2), 30)));
 }
 
-export function SunBeams({ room, openings }: { room: Room; openings: Opening[] }) {
+/** 햇살을 가로막는지 따져 볼 내부 벽 수 (픽셀마다 계산하므로 큰 벽부터 이만큼만) */
+const MAX_WALLS = 4;
+const area = ({ min, max }: WallBox) => (max[0] - min[0] + max[2] - min[2]) * max[1];
+
+export function SunBeams({ room, openings, furniture }: { room: Room; openings: Opening[]; furniture: Furniture[] }) {
+  const walls = useMemo(() => {
+    const all = wallBoxes(room, furniture);
+    return all.length > MAX_WALLS ? [...all].sort((a, b) => area(b) - area(a)).slice(0, MAX_WALLS) : all;
+  }, [room, furniture]);
   // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦
   const windows = useMemo(() => openings.filter((o): o is WindowOpening => o.kind === 'window').map(clearWindow), [openings]);
   return (
     <DecorLayer>
       {windows.map((w) => (
-        <Beam key={w.id} win={w} room={room} />
+        <Beam key={w.id} win={w} room={room} walls={walls} />
       ))}
     </DecorLayer>
   );

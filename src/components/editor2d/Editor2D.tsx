@@ -3,7 +3,7 @@ import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
-import { isFloorDecor, isWallMounted } from '../../data/furnitureCatalog';
+import { isFloorDecor, isStructure, isWallMounted } from '../../data/furnitureCatalog';
 import { floorShownColor } from '../../data/interiorCatalog';
 import { planFloorTint } from '../../lib/colors';
 import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
@@ -161,6 +161,7 @@ export function Editor2D() {
   }, []);
   const layout = useMemo(() => planLayout(room, openings, size), [room, openings, size]);
   const { unit, viewBox } = layout;
+  const walls = useMemo(() => furniture.filter((f) => isStructure(f.type)), [furniture]);
 
   // 방향키: 선택한 가구를 10cm 눈금씩 (Shift 는 1cm)
   useEffect(() => {
@@ -425,7 +426,7 @@ export function Editor2D() {
         />
       ))}
 
-      <SunOverlay room={room} openings={openings} facing={facing} unit={unit} />
+      <SunOverlay room={room} openings={openings} walls={walls} facing={facing} unit={unit} />
 
       {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
       {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}

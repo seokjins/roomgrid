@@ -33,10 +33,14 @@ export type FurnitureType =
   | 'washer'
   | 'standAC'
   | 'wallAC'
-  | 'shoeRack';
+  | 'shoeRack'
+  | 'innerWall';
 
 /** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
 export type PlantStyle = 'mini' | 'medium' | 'large';
+
+/** 내부 벽 마감: 방 벽지 그대로 · 화이트 도장 · 우드 패널 */
+export type WallFinish = 'room' | 'white' | 'wood';
 
 export type Rotation = 0 | 90 | 180 | 270;
 
@@ -59,6 +63,8 @@ export interface Furniture {
   color?: string;
   /** 화분 종류 (type 이 plant 일 때만). 없으면 중형 */
   plantStyle?: PlantStyle;
+  /** 내부 벽 마감 (type 이 innerWall 일 때만). 없으면 방 벽지 */
+  finish?: WallFinish;
 }
 
 export type Wall = 'N' | 'E' | 'S' | 'W';

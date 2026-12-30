@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -45,7 +45,7 @@ import { ChiffonCurtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 const T = WALL_T;
 /** 벽을 자른 단면과 바깥면의 색 */
-const SHELL_COLOR = '#f3f2f0';
+export const SHELL_COLOR = '#f3f2f0';
 const TRIM = '#f6f4ef';
 
 /** 벽·바닥 한 면의 마감: 텍스처 정보 + 재질 + 화면에 보이는 색 */
@@ -123,6 +123,20 @@ function useFinish(preset: FinishPreset, color: string): FinishUse {
     requestDraw();
   }, [spec, material, louver, color]);
   return { pattern: preset.pattern, spec, material, color, louver };
+}
+
+const BaseFinish = createContext<FinishUse | null>(null);
+
+/** 방 벽지 재질을 바깥벽과 내부 벽이 함께 쓰게 나눠 줌 (텍스처를 벽마다 새로 만들지 않음) */
+export function BaseFinishProvider({ interior, children }: { interior: InteriorSettings; children: ReactNode }) {
+  const finish = useFinish(getWall(interior.wallId), wallShownColor(interior));
+  return <BaseFinish.Provider value={finish}>{children}</BaseFinish.Provider>;
+}
+
+export function useBaseFinish(): FinishUse {
+  const finish = useContext(BaseFinish);
+  if (!finish) throw new Error('BaseFinishProvider 안에서만 쓸 수 있습니다');
+  return finish;
 }
 
 /** 그라데이션 알파맵 (한쪽 끝이 가장 진함). 그늘·간접등 번짐에 공용 */
@@ -596,7 +610,7 @@ const BASE_PROFILE = ((): [number, number][] => {
   ];
 })();
 
-function Baseboard({ from, to, material }: { from: number; to: number; material: MeshStandardMaterial }) {
+export function Baseboard({ from, to, material }: { from: number; to: number; material: MeshStandardMaterial }) {
   const geometry = useGeometry(() => strip(M(from), M(to), BASE_PROFILE), [from, to]);
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
@@ -683,7 +697,7 @@ interface WallMeshProps {
 }
 
 /** 벽 색을 따라가는 단색 재질: 벽 두께(마감 색을 옅게 풀어 실내보다 튀지 않게)와 걸레받이. 벽마다 하나를 두고 색만 바꿈 */
-function useTintMat(color: string, roughness: number) {
+export function useTintMat(color: string, roughness: number) {
   const mat = useMemo(() => new MeshStandardMaterial({ roughness }), [roughness]);
   useEffect(() => () => mat.dispose(), [mat]);
   useLayoutEffect(() => void mat.color.set(color), [mat, color]);
@@ -904,7 +918,7 @@ export function RoomShell({ room, openings, blockedDoors, interior, selectedId, 
   const inside = useLook() === 'inside';
   const { accentWall } = interior;
   useLouverCleanup();
-  const baseFinish = useFinish(getWall(interior.wallId), wallShownColor(interior));
+  const baseFinish = useBaseFinish();
   const accentFinish = useFinish(
     getWall(accentWall ? accentWall.wallId : interior.wallId),
     accentWall ? accentShownColor(accentWall) : wallShownColor(interior),

@@ -1,4 +1,4 @@
-import { furnitureName } from '../../data/furnitureCatalog';
+import { furnitureName, isStructure } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_PRESETS,
@@ -17,6 +17,7 @@ import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
 import { ColorBar } from './ColorBar';
+import { InnerWallOptions } from './InnerWallOptions';
 import { NumberStepper } from './NumberStepper';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
@@ -141,7 +142,9 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const name = furnitureName(item);
   // 화분은 고른 종류마다 기본 크기가 다름
   const styleDef = item.type === 'plant' ? SIZE_PRESETS.plant.find((p) => p.plantStyle === (item.plantStyle ?? 'medium')) : undefined;
-  const def = styleDef ? { w: styleDef.w, d: styleDef.d, h: styleDef.h as number } : defaultSize(item.type);
+  const structure = isStructure(item.type);
+  // 내부 벽의 높이는 아래의 높이 모드로 고르므로 [기본 크기]는 길이와 두께만
+  const def = { ...(styleDef ? { w: styleDef.w, d: styleDef.d, h: styleDef.h as number } : defaultSize(item.type)), ...(structure && { h: item.h }) };
   const isDefault = item.w === def.w && item.d === def.d && item.h === def.h;
   const presets = SIZE_PRESETS[item.type];
   const activeId = activePresetId(item);
@@ -181,8 +184,12 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     />
   ));
   const cols = steppers.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
-  const colors = <ColorBar id={item.id} color={item.color} shown={furnitureTint(item)} part={item.type === 'plant' ? '화분 색' : '색상'} layout={sheet ? 'line' : 'panel'} />;
-  const resetLabel = `${def.w}×${def.d}×${def.h}`;
+  const colors = structure ? (
+    <InnerWallOptions item={item} room={room} layout={sheet ? 'line' : 'panel'} />
+  ) : (
+    <ColorBar id={item.id} color={item.color} shown={furnitureTint(item)} part={item.type === 'plant' ? '화분 색' : '색상'} layout={sheet ? 'line' : 'panel'} />
+  );
+  const resetLabel = structure ? `${def.w}×${def.d}` : `${def.w}×${def.d}×${def.h}`;
 
   if (variant === 'body') {
     // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
@@ -262,7 +269,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       </div>
       {colors}
       <div>
-        <p className="mb-1 text-[10px] font-semibold text-slate-400">{item.type === 'plant' ? '식물 종류' : '빠른 규격'}</p>
+        <p className="mb-1 text-[10px] font-semibold text-slate-400">{item.type === 'plant' ? '식물 종류' : structure ? '빠른 길이' : '빠른 규격'}</p>
         <div className={`grid gap-1 ${presets.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>{presetButtons}</div>
       </div>
       <button
