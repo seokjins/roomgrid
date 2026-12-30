@@ -3,13 +3,12 @@ import { wallFrame } from '../../../lib/geometry';
 import { wallLength } from '../../../lib/openings';
 import { WALL_T } from '../../../lib/planLayout';
 import { VERANDA_GAP } from '../../../lib/veranda';
+import { verandaFloor } from '../../../lib/verandaFloors';
 import type { Room, Veranda } from '../../../types/layout';
+import { FloorMarks } from './FloorMarks';
 import { ACCENT, INK, PLAN_ID, textEm } from './planStyle';
 
-/** 바닥 타일 한 장 (cm) */
-const TILE = 30;
-
-/** 도면의 베란다: 밝은 그레이 타일 바닥 + 세 면의 벽체. 바닥을 누르면 고름 */
+/** 도면의 베란다: 고른 바닥재 색과 무늬 + 세 면의 벽체. 바닥을 누르면 고름 */
 export const VerandaPlan = memo(function VerandaPlan({ room, veranda, unit, selected, onPointerDown }: { room: Room; veranda: Veranda; unit: number; selected: boolean; onPointerDown: (e: PointerEvent<SVGGElement>) => void }) {
   const { origin, dir, normal } = wallFrame(veranda.wall, room);
   const L = wallLength(veranda.wall, room);
@@ -26,20 +25,21 @@ export const VerandaPlan = memo(function VerandaPlan({ room, veranda, unit, sele
   const band = `${path([...outer, ...[...inner].reverse()])} Z`;
   const label = `베란다 ${veranda.depth}cm`;
   const mid = at(L / 2, (T + end) / 2);
+  const ground = verandaFloor(veranda.floorMaterial);
   const upright = floor.height > floor.width;
   const font = 11 * unit;
   return (
     <g onPointerDown={onPointerDown} data-veranda={veranda.wall} style={{ cursor: 'pointer' }} aria-label={label}>
       <defs>
-        <pattern id={PLAN_ID.verandaTile} x={floor.x} y={floor.y} width={TILE} height={TILE} patternUnits="userSpaceOnUse">
-          <path d={`M ${TILE} 0 L 0 0 0 ${TILE}`} fill="none" stroke="#c5ccd3" strokeWidth={0.9 * unit} />
+        <pattern id={PLAN_ID.verandaTile} x={floor.x} y={floor.y} width={ground.cell} height={ground.cell} patternUnits="userSpaceOnUse">
+          <FloorMarks floor={ground} line={ground.plan.line} width={0.9 * unit} />
         </pattern>
         <clipPath id={PLAN_ID.verandaClip}>
           {/* 베란다 왼쪽 위 모서리를 원점으로 본 좌표 */}
           <rect x={0} y={0} width={floor.width - (floor.width > floor.height ? 0 : VERANDA_GAP - T)} height={floor.height - (floor.width > floor.height ? VERANDA_GAP - T : 0)} />
         </clipPath>
       </defs>
-      <rect {...floor} fill="#eceff2" />
+      <rect {...floor} fill={ground.plan.fill} />
       <rect {...floor} fill={`url(#${PLAN_ID.verandaTile})`} />
       <path d={band} fill="#b4bfcd" />
       <path d={band} fill={`url(#${PLAN_ID.wallHatch})`} fillOpacity={0.55} />
@@ -47,7 +47,7 @@ export const VerandaPlan = memo(function VerandaPlan({ room, veranda, unit, sele
       <path d={path(inner)} fill="none" stroke={INK} strokeWidth={Math.max(2.2, 1.9 * unit)} />
       {selected && <rect x={floor.x + 2 * unit} y={floor.y + 2 * unit} width={floor.width - 4 * unit} height={floor.height - 4 * unit} fill={ACCENT} fillOpacity={0.06} stroke={ACCENT} strokeWidth={1.8 * unit} strokeDasharray={`${6 * unit} ${4 * unit}`} />}
       {textEm(label) * font < Math.max(floor.width, floor.height) - 10 && (
-        <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={600} fill={selected ? ACCENT : '#64748b'} transform={upright ? `rotate(-90 ${mid.x} ${mid.y})` : undefined} pointerEvents="none">
+        <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={600} fill={selected ? ACCENT : ground.plan.text} transform={upright ? `rotate(-90 ${mid.x} ${mid.y})` : undefined} pointerEvents="none">
           {label}
         </text>
       )}

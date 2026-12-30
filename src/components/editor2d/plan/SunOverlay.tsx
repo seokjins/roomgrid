@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { openingSegment, wallFrame } from '../../../lib/geometry';
-import { wallShade } from '../../../lib/innerWalls';
+import { wallShades } from '../../../lib/innerWalls';
 import { computeSun, sunHitsWall } from '../../../lib/sun';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { beyond, sunWindows, verandaZone } from '../../../lib/veranda';
@@ -96,7 +96,7 @@ export const SunOverlay = memo(function SunOverlay({
   const color = sun.elevation > 35 ? '#fbbf24' : sun.elevation > 15 ? '#f59e0b' : '#f97316';
 
   // 내부 벽 뒤는 그늘이라 빛 띠를 그리지 않음
-  const shades = walls.map((w) => `M ${wallShade(w, d, tan).map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} Z`);
+  const shades = walls.flatMap((w) => wallShades(w, d, tan)).map((shade) => `M ${shade.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ')} Z`);
 
   // 유리 중문은 베란다 바깥창을 지난 햇살이 겹치는 부분만큼
   const door = beyond(openings);

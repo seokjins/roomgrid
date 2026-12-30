@@ -1,8 +1,9 @@
 import { FURNITURE_CATALOG } from '../../../data/furnitureCatalog';
 import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats, wallMode } from '../../../lib/furnitureSize';
-import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../../types/layout';
+import { doorPillars, doorSpan, slidePanels, type DoorSpan } from '../../../lib/innerDoor';
+import type { Furniture, FurnitureType, InnerDoor, PlantStyle, Rect } from '../../../types/layout';
 import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
-import { INK, LINE, PLAN_ID, THIN } from './planStyle';
+import { DANGER, INK, LINE, PLAN_ID, THIN } from './planStyle';
 
 /**
  * 확장 카탈로그 탑뷰 심볼 (회전 전 로컬 좌표, 중심 원점, 앞면 = +y, 단위 cm).
@@ -21,6 +22,9 @@ export interface SymbolProps {
   plantStyle?: PlantStyle;
   /** 높이에 따라 모양이 달라지는 것(세탁기 타워·바 테이블)에만 씀 */
   h?: number;
+  /** 내부 벽의 방문·개구부와, 여닫이가 도는 자리를 가구가 막고 있는지 */
+  door?: InnerDoor;
+  doorBlocked?: boolean;
 }
 
 const LEAF = '#a9c79a';
@@ -406,16 +410,72 @@ function FlutedPartition(p: SymbolProps) {
 }
 
 /** 내부 벽: 바깥벽과 같은 단면 해칭. 천장에 닿지 않는 파티션은 해칭만, 반가벽은 가운데 점선으로 구분 */
-function InnerWall({ w, d, h, fill, stroke, strokeWidth, thin }: SymbolProps) {
-  const mode = wallMode(h ?? FURNITURE_CATALOG.innerWall.h);
-  const box = { x: -w / 2, y: -d / 2, width: w, height: d };
+function InnerWall({ w, d, h, fill, stroke, strokeWidth, thin, door, doorBlocked = false }: SymbolProps) {
+  const height = h ?? FURNITURE_CATALOG.innerWall.h;
+  const mode = wallMode(height);
+  const span = doorSpan({ type: 'innerWall', w, h: height, door });
+  const boxes = span ? doorPillars({ w, d }, span) : [{ x: -w / 2, y: -d / 2, w, h: d }];
   return (
     <>
-      <rect {...box} fill={mode === 'full' ? fill : '#e6ebf1'} />
-      {mode !== 'half' && <rect {...box} fill={`url(#${PLAN_ID.wallHatch})`} fillOpacity={mode === 'full' ? 0.55 : 0.35} />}
-      {mode === 'half' && <path d={`M ${-w / 2 + 3} 0 H ${w / 2 - 3}`} stroke={LINE} strokeWidth={thin} strokeDasharray="6 4" />}
-      <rect {...box} fill="none" stroke={stroke} strokeWidth={Math.max(strokeWidth, thin * 2)} />
+      {boxes.map((r) => {
+        const box = { x: r.x, y: r.y, width: r.w, height: r.h };
+        return (
+          <g key={r.x}>
+            <rect {...box} fill={mode === 'full' ? fill : '#e6ebf1'} />
+            {mode !== 'half' && <rect {...box} fill={`url(#${PLAN_ID.wallHatch})`} fillOpacity={mode === 'full' ? 0.55 : 0.35} />}
+            {mode === 'half' && <path d={`M ${-w / 2 + 3} 0 H ${w / 2 - 3}`} stroke={LINE} strokeWidth={thin} strokeDasharray="6 4" />}
+            <rect {...box} fill="none" stroke={stroke} strokeWidth={Math.max(strokeWidth, thin * 2)} />
+          </g>
+        );
+      })}
+      {span && <InnerDoorway d={d} span={span} stroke={stroke} thin={thin} blocked={doorBlocked} />}
     </>
+  );
+}
+
+/** 내부 벽의 통로: 벽선이 끊긴 자리에 인방 점선, 여닫이는 문짝과 열림 호, 슬라이딩은 평행 레일과 유리 문짝 */
+function InnerDoorway({ d, span: { door, from, to }, stroke, thin, blocked }: { d: number; span: DoorSpan; stroke: string; thin: number; blocked: boolean }) {
+  const W = to - from;
+  if (door.type === 'open') return <path d={`M ${from} ${-d / 2} H ${to} M ${from} ${d / 2} H ${to}`} stroke={THIN} strokeWidth={thin} strokeDasharray="5 4" pointerEvents="none" />;
+  const low = door.hinge !== 'right';
+  if (door.type === 'slide') {
+    const n = slidePanels(W);
+    const pane = W / n + 2;
+    const gap = Math.min(3, d / (n + 1));
+    // 열어 두면 문짝이 한쪽에 겹쳐 서고, 닫으면 나란히 늘어섬
+    const at = (i: number) => {
+      const step = door.closed ? i * ((W - pane) / (n - 1)) : 0;
+      return low ? from + step : to - pane - step;
+    };
+    return (
+      <g pointerEvents="none">
+        {Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap).map((y, i) => (
+          <g key={i}>
+            <path d={`M ${from} ${y} H ${to}`} stroke={THIN} strokeWidth={thin * 0.8} />
+            <rect x={at(i)} y={y - 0.9} width={pane} height={1.8} fill="#bfe3f5" stroke={stroke} strokeWidth={thin * 0.9} />
+          </g>
+        ))}
+      </g>
+    );
+  }
+  const out = door.side === 'back' ? -1 : 1;
+  const face = (out * d) / 2;
+  const [hx, tx] = low ? [from, to] : [to, from];
+  const tip = face + out * W;
+  const arc = `A ${W} ${W} 0 0 ${low === out > 0 ? 0 : 1} ${tx} ${face}`;
+  const leaf = 3.6;
+  const color = blocked ? DANGER : LINE;
+  return (
+    <g pointerEvents="none">
+      <path d={`M ${from} ${-face} H ${to}`} stroke={THIN} strokeWidth={thin} strokeDasharray="5 4" />
+      {blocked && <path d={`M ${hx} ${face} L ${hx} ${tip} ${arc} Z`} fill={`url(#${PLAN_ID.dangerHatch})`} fillOpacity={0.4} />}
+      <path d={`M ${hx} ${tip} ${arc}`} fill="none" stroke={color} strokeWidth={thin * 1.1} strokeDasharray="5 4" />
+      {door.closed ? (
+        <rect x={from} y={Math.min(face, face - out * leaf)} width={W} height={leaf} fill="#ffffff" stroke={stroke} strokeWidth={thin * 1.2} />
+      ) : (
+        <rect x={low ? hx : hx - leaf} y={Math.min(face, tip)} width={leaf} height={W} fill="#ffffff" stroke={blocked ? DANGER : stroke} strokeWidth={thin * 1.2} />
+      )}
+    </g>
   );
 }
 

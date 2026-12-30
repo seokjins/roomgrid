@@ -7,6 +7,8 @@ import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from 
 import { dividerSpot, freeSpot } from '../lib/freeSpot';
 import { placeFurniture } from '../lib/geometry';
 import { normalizeColor } from '../lib/colors';
+import { canHaveDoor, patchDoor, sameDoor } from '../lib/innerDoor';
+import { easiestSwing } from '../lib/innerWalls';
 import { nudgeMove, snapMove } from '../lib/planGuides';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_FURNITURE, sanitizeFurniture } from '../lib/snapshot';
@@ -23,6 +25,7 @@ import type {
   Facing,
   Furniture,
   FurnitureType,
+  InnerDoor,
   InteriorSettings,
   LayoutSnapshot,
   Opening,
@@ -32,6 +35,7 @@ import type {
   Rotation,
   Entryway,
   Veranda,
+  VerandaFloor,
   Wall,
   WallFinish,
   WallFrame,
@@ -103,6 +107,8 @@ export interface LayoutState {
   rotateFurniture: (id: string) => void;
   /** 가구 치수 변경 (종류별·방 크기 범위 보정, 벽 밖으로 나가지 않게 위치 보정) */
   resizeFurniture: (id: string, patch: Partial<FurnitureSize> & { plantStyle?: PlantStyle; finish?: WallFinish }) => void;
+  /** 내부 벽에 방문·개구부를 내거나 바꿈 (null 이면 막힌 벽으로). 낼 수 없는 벽이면 그대로 둠 */
+  setInnerDoor: (id: string, patch: Partial<InnerDoor> | null) => void;
   /** 가구·액자 색 변경 (null 이면 기본 색으로) */
   setItemColor: (id: string, color: string | null) => void;
   removeFurniture: (id: string) => void;
@@ -134,6 +140,8 @@ export interface LayoutState {
   removeEntryway: () => void;
   /** 베란다의 벽·깊이 변경. 안의 가구도 따라 옮기고, 자리가 모자라 방으로 들여놓은 개수를 돌려줌. 붙일 수 없는 벽이면 null */
   updateVeranda: (patch: Partial<Pick<Veranda, 'wall' | 'depth'>>) => number | null;
+  /** 베란다 바닥재 변경 */
+  setVerandaFloor: (floor: VerandaFloor) => void;
   /** 베란다 삭제: 외벽·창문은 원래대로, 안에 둔 가구는 방 안쪽 경계로. 옮긴 가구 수를 돌려줌 */
   removeVeranda: () => number;
   /** 처음 위치·크기로 되돌림 */
@@ -420,14 +428,32 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (!cur) return;
     if (!sizeBase || sizeBase.id !== id || sizeBase.last !== s.furniture) sizeBase = { id, item: cur, last: s.furniture };
     const zone = zoneOf(cur, s.room, s.veranda);
-    const size = normalizeSize({ ...cur, ...patch }, zone?.room ?? s.room);
+    // 벽을 줄이다 사라지거나 좁아진 방문은, 이어서 다시 늘리면 원래대로 돌아옴
+    const { door } = sizeBase.item;
+    const size = normalizeSize({ ...cur, ...patch, ...(door && { door }) }, zone?.room ?? s.room);
     if (size.finish === 'room') delete size.finish; // 방 벽지가 기본값
-    if (size.w === cur.w && size.d === cur.d && size.h === cur.h && size.plantStyle === cur.plantStyle && size.finish === cur.finish) return;
+    if (size.w === cur.w && size.d === cur.d && size.h === cur.h && size.plantStyle === cur.plantStyle && size.finish === cur.finish && sameDoor(size.door, cur.door)) return;
     const pos = zone ? fromZone(resizedPosition(toZone(sizeBase.item, zone), size, zone.room), zone) : resizedPosition(sizeBase.item, size, s.room);
     const resized = { ...size, ...pos };
     const furniture = s.furniture.map((f) => (f.id !== id ? f : isWallMounted(f.type) ? rehang(resized, s.room) : resized));
     sizeBase.last = furniture;
     set({ furniture, dirty: true, ...recordHistory(s, `size:${id}`) });
+  },
+
+  setInnerDoor: (id, patch) => {
+    const s = get();
+    const cur = s.furniture.find((f) => f.id === id);
+    if (!cur || !isStructure(cur.type) || (patch && !canHaveDoor(cur))) return;
+    const { door: before, ...wall } = cur;
+    let next: Furniture = wall;
+    if (patch) {
+      next = { ...wall, door: patchDoor(before, patch) };
+      // 여닫이로 처음 바꿀 때는 가구와 벽에 걸리지 않는 쪽으로 열리게
+      if (next.door?.type === 'swing' && before?.type !== 'swing') next = { ...wall, door: patchDoor(next.door, easiestSwing(next, s.room, roomItems(s.furniture, s.room))) };
+      next = normalizeSize(next, s.room);
+    }
+    if (sameDoor(next.door, before)) return;
+    set({ furniture: s.furniture.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, null) });
   },
 
   setItemColor: (id, value) => {
@@ -522,6 +548,13 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const carried = carryItems(s.furniture, s.room, cur, veranda, indoorSpot({ ...s, veranda }));
     set({ veranda, ...clearDoor({ ...s, furniture: carried.furniture }, veranda), dirty: true, ...recordHistory(s, null) });
     return carried.moved;
+  },
+
+  setVerandaFloor: (floor) => {
+    const s = get();
+    if (!s.veranda || (s.veranda.floorMaterial ?? 'lightGray') === floor) return;
+    const { floorMaterial: _before, ...veranda } = s.veranda;
+    set({ veranda: floor === 'lightGray' ? veranda : { ...veranda, floorMaterial: floor }, dirty: true, ...recordHistory(s, null) });
   },
 
   removeVeranda: () => {

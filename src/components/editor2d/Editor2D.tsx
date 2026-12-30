@@ -9,6 +9,7 @@ import { planFloorTint } from '../../lib/colors';
 import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
+import { innerSwing } from '../../lib/innerWalls';
 import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { planLayout } from '../../lib/planLayout';
@@ -380,7 +381,8 @@ export function Editor2D() {
   const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
 
   // 가구 안에 글자를 쓸 수 없는 것의 글자 자리: 러그는 가려지지 않는 구석, 파티션·벽에 기댄 거울은 몸체 옆 (이들끼리는 먼저 놓인 글자도 피함)
-  const taken: Rect[] = [];
+  const swings = walls.flatMap((f) => innerSwing(f)?.box ?? []);
+  const taken: Rect[] = [...swings];
   const labelSpots = new Map<string, Rect | null>();
   for (const f of furniture) {
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
@@ -451,6 +453,7 @@ export function Editor2D() {
           conflict={conflictIds.has(f.id)}
           coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
+          doorBlocked={blockedDoors.has(f.id)}
           labelSpot={labelSpots.get(f.id)}
           unit={unit}
           onPointerDown={handleItemDown}

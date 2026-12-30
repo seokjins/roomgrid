@@ -25,6 +25,7 @@ import { FLOOR_Y, M } from './coords';
 import { DayDriver } from './DayDriver';
 import { Decor } from './Decor';
 import { Furniture3D } from './Furniture3D';
+import { InnerSwings } from './InnerDoor3D';
 import { OVERVIEW_FOV } from './insideCamera';
 import { InsideBar, InsidePanel, LookHint, LookSwitch, PresetButtons } from './InsidePanel';
 import { GroundPad } from './GroundPad';
@@ -313,6 +314,7 @@ export function Scene3D() {
                   onSelect={select}
                   showGuides={!sheetBusy && !showroom}
                 />
+                <InnerSwings room={room} furniture={furniture} selectedId={selectedId} blockedDoors={blockedDoors} />
                 <WallFixtures room={room} openings={openings} furniture={furniture} frames={wallFrames} />
                 {/* 쇼룸에는 상품으로 찾을 수 있는 것만 놓음 (자동 소품 없음) */}
                 {!showroom && <Decor room={room} furniture={furniture} interior={interior} />}

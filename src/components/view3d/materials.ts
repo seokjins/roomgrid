@@ -193,6 +193,9 @@ export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0
  */
 export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#4f5856', 0.22, 0.52, 0.26, 'fluted'));
 
+/** 슬라이딩 중문의 반투명 유리: 모루유리보다 뽀얗고 짙어, 뒤가 형태만 비침 */
+export const milkyGlassMat = () => memo('glass-milky', () => clearGlass('#8d9694', 0.2, 0.78, 0.36, 'fluted'));
+
 const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04, trace: TraceTag = 'pane') =>
   new MeshPhysicalMaterial({
     // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음

@@ -57,6 +57,9 @@ export const FLOOR_GLOSS: Record<FloorPattern, FloorGloss> = {
   microcement: bare(0.65),
   marble: { shine: 0.6, coat: 0.2, coatRoughness: 0.26 },
   carpet: bare(0.3),
+  deck: bare(0.45),
+  grass: bare(0.18),
+  slate: bare(0.6),
 };
 
 type Rgb = [number, number, number];
@@ -449,6 +452,153 @@ function drawJoints(ctx: CanvasRenderingContext2D, w: number, h: number, color: 
   ctx.fillRect(w - half, 0, half, h);
   ctx.fillRect(0, h - half, w, half);
 }
+
+/* ---------- 베란다 바닥재 ---------- */
+
+/** 조립식 데크타일: 30cm 정사각 판에 살 네 줄, 옆 판과 결 방향이 번갈아 놓임. 네 장 × 네 장이 1.2m 를 덮음 */
+const DECK_N = 4;
+const DECK_M = 0.3 * DECK_N;
+const DECK_SLATS = 4;
+/** 살 사이 · 판 사이 틈의 절반 (mm) */
+const SLAT_GAP = 3;
+
+function deckLayers(seed: number, size: number) {
+  const rand = rng(seed);
+  const boards = Array.from({ length: DECK_N * DECK_N * DECK_SLATS }, () => ({ tone: rand() - 0.5, shift: Math.floor(rand() * size) }));
+  const grain = anisoNoise(size, 6, (200 * size) / SIZE, seed + 1);
+  const band = anisoNoise(size, 3, 46, seed + 2);
+  const wood = new Float32Array(size * size);
+  const edge = new Float32Array(size * size);
+  const board = new Uint8Array(size * size);
+  const cell = size / DECK_N;
+  const mm = (DECK_M * 1000) / size;
+  const slat = cell / DECK_SLATS;
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i++) {
+      const [cx, cy] = [Math.floor(x / cell), Math.floor(y / cell)];
+      // 결을 따라 u, 살을 가로질러 v
+      const upright = (cx + cy) % 2 === 1;
+      const [u, v] = upright ? [y, x] : [x, y];
+      const [du, dv] = [(u % cell) + 0.5, (v % slat) + 0.5];
+      const n = (cy * DECK_N + cx) * DECK_SLATS + Math.floor((v % cell) / slat);
+      const at = v * size + ((u + boards[n].shift) % size);
+      board[i] = n;
+      wood[i] = grain[at] * 0.6 + band[at] * 0.4;
+      edge[i] = Math.min(du, cell - du, dv, slat - dv) * mm;
+    }
+  }
+  return { boards, wood, edge, board };
+}
+type Deck = ReturnType<typeof deckLayers>;
+
+function drawDeck(ctx: CanvasRenderingContext2D, w: number, h: number, { boards, wood, edge, board }: Deck) {
+  paintRgb(ctx, w, h, (c, i) => {
+    const face = 0.88 + boards[board[i]].tone * 0.17;
+    const dark = ramp(0.35, 0.8, wood[i]) * 0.26;
+    // 살 사이로 보이는 어두운 받침
+    const lit = 0.2 + 0.8 * ramp(SLAT_GAP - 1.2, SLAT_GAP + 1.8, edge[i]);
+    c[0] = face * (1 - dark * 0.8) * lit;
+    c[1] = face * (1 - dark) * lit;
+    c[2] = face * (1 - dark * 1.2) * lit;
+  });
+}
+
+const deckRelief = (key: string, size: number, { boards, wood, edge, board }: Deck): ReliefCanvases =>
+  maps(
+    key,
+    field((i) => ramp(SLAT_GAP - 2, SLAT_GAP + 4, edge[i]) - wood[i] * 0.16, size),
+    field((i) => (edge[i] < SLAT_GAP ? 0.96 : 0.58 + wood[i] * 0.2 + boards[board[i]].tone * 0.08), size),
+    (2.4 * size) / SIZE,
+    (2.4 * size) / SIZE,
+    size,
+  );
+
+/** 인조잔디: 여러 방향으로 누운 가는 잎. 위에 얹힌 잎일수록 밝음 */
+const GRASS_M = 0.4;
+const GRASS_BLADES = 9000;
+function blades(ctx: CanvasRenderingContext2D, seed: number, color: (depth: number, rand: () => number) => string) {
+  const rand = rng(seed);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < GRASS_BLADES; i++) {
+    const [x, y] = [rand() * SIZE, rand() * SIZE];
+    const a = rand() * Math.PI * 2;
+    const len = 9 + rand() * 15;
+    const [dx, dy] = [Math.cos(a) * len, Math.sin(a) * len];
+    const bend = (rand() - 0.5) * 7;
+    ctx.strokeStyle = color(i / GRASS_BLADES, rand);
+    ctx.lineWidth = 1.5 + rand() * 1.3;
+    // 가장자리를 넘는 잎은 반대편에도 그려 이음새가 없게
+    for (const ox of x < 26 ? [0, SIZE] : x > SIZE - 26 ? [0, -SIZE] : [0]) {
+      for (const oy of y < 26 ? [0, SIZE] : y > SIZE - 26 ? [0, -SIZE] : [0]) {
+        ctx.beginPath();
+        ctx.moveTo(x + ox, y + oy);
+        ctx.quadraticCurveTo(x + ox + dx / 2 - (dy / len) * bend, y + oy + dy / 2 + (dx / len) * bend, x + ox + dx, y + oy + dy);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawGrass(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+  ctx.fillStyle = '#4a5a44';
+  ctx.fillRect(0, 0, w, h);
+  blades(ctx, seed, (depth, rand) => {
+    const v = 0.36 + depth * 0.4 + rand() * 0.2;
+    // 몇 가닥은 마른 잎처럼 누런 빛
+    const dry = rand() < 0.07 ? 0.16 : 0;
+    return `rgb(${[v + dry, v * (0.98 + rand() * 0.04), v * 0.9 - dry].map((c) => Math.round(255 * clamp01(c))).join(',')})`;
+  });
+}
+
+function grassRelief(key: string, seed: number): ReliefCanvases {
+  const height = fieldOf(SIZE, SIZE, (ctx, w, h) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    blades(ctx, seed, (depth) => {
+      const v = Math.round(60 + depth * 190);
+      return `rgb(${v},${v},${v})`;
+    });
+  });
+  return maps(key, height, height.map((v) => 0.92 - v * 0.14), 1.7);
+}
+
+/** 다크 슬레이트 600각: 결대로 쪼갠 돌의 얕은 층과 밝은 회색 줄눈 */
+function slateLayers(seed: number, size: number) {
+  const k = SIZE / size;
+  const flow = fbm(size, 3, 5, seed);
+  const layer = anisoNoise(size, 4, 18, seed + 7);
+  const fine = fbm(size, (100 * size) / SIZE, 2, seed + 3);
+  const tones = Array.from({ length: 4 }, rng(seed + 5));
+  // 층이 진 자리마다 살짝 턱이 지게
+  const cleft = field((i) => {
+    const t = (flow[i] * 0.7 + layer[i] * 0.3) * 6;
+    const f = t - Math.floor(t);
+    return (Math.floor(t) + ramp(0.7, 1, f)) / 6;
+  }, size);
+  const joint = field((_, x, y) => clamp01((1.3 - jointGap((x + 0.5) * k, (y + 0.5) * k)) * 1.4), size);
+  const tone = field((_, x, y) => tones[(x * k < HALF ? 0 : 1) + (y * k < HALF ? 0 : 2)], size);
+  return { cleft, fine, joint, tone };
+}
+type Slate = ReturnType<typeof slateLayers>;
+
+function drawSlate(ctx: CanvasRenderingContext2D, w: number, h: number, { cleft, fine, joint, tone }: Slate) {
+  paintRgb(ctx, w, h, (c, i) => {
+    const v = 0.5 + (cleft[i] - 0.5) * 0.24 + (fine[i] - 0.5) * 0.12 + (tone[i] - 0.5) * 0.05;
+    c[0] = v * 0.985 * (1 - joint[i]) + 0.86 * joint[i];
+    c[1] = v * (1 - joint[i]) + 0.86 * joint[i];
+    c[2] = v * 1.015 * (1 - joint[i]) + 0.85 * joint[i];
+  });
+}
+
+const slateRelief = (key: string, size: number, { cleft, fine, joint }: Slate): ReliefCanvases =>
+  maps(
+    key,
+    field((i) => cleft[i] * 1.5 + fine[i] * 0.08 - joint[i] * 0.5, size),
+    field((i) => 0.52 + (fine[i] - 0.5) * 0.2 - (cleft[i] - 0.5) * 0.14 + joint[i] * 0.36, size),
+    (2 * size) / SIZE,
+    (2 * size) / SIZE,
+    size,
+  );
 
 /** 테라조 스톤 칩: 크기가 다른 다각형 조각 (서로 겹치지 않게 뿌림) */
 function terrazzoChips(seed: number) {
@@ -1031,6 +1181,27 @@ const FINISHES: Record<FloorPattern | WallPattern, (seed: number, size: number) 
     draw: (ctx, w, h) => drawCarpet(ctx, w, h, seed),
     relief: (key) => weaveRelief(key, seed, 8, 3.2),
   }),
+  deck: (seed, size, once = share(() => deckLayers(seed, size))) => ({
+    tile: [DECK_M, DECK_M],
+    bump: 1,
+    view: 0.9,
+    draw: (ctx, w, h) => drawDeck(ctx, w, h, once.get()),
+    relief: (key) => deckRelief(key, size, once.take()),
+  }),
+  grass: (seed) => ({
+    tile: [GRASS_M, GRASS_M],
+    bump: 1,
+    view: 0.4,
+    draw: (ctx, w, h) => drawGrass(ctx, w, h, seed),
+    relief: (key) => grassRelief(key, seed),
+  }),
+  slate: (seed, size, once = share(() => slateLayers(seed, size))) => ({
+    tile: TILE_600,
+    bump: 0.8,
+    view: 1.2,
+    draw: (ctx, w, h) => drawSlate(ctx, w, h, once.get()),
+    relief: (key) => slateRelief(key, size, once.take()),
+  }),
   silk: (seed, size, once = share(() => silkLayers(seed, size))) => ({
     tile: [SILK_M, SILK_M],
     bump: 0.6,
@@ -1189,7 +1360,7 @@ const specs = new Map<string, FinishSpec>();
 
 /** 가까이에서 결까지 보여 고화질에서 1024px 로 그리는 마감 */
 const FINE = new Set<string>([
-  ...(['planks', 'herringbone', 'widePlank', 'porcelain', 'vinyl', 'microcement'] satisfies FloorPattern[]),
+  ...(['planks', 'herringbone', 'widePlank', 'porcelain', 'vinyl', 'microcement', 'deck', 'slate'] satisfies FloorPattern[]),
   ...(['silk', 'plaster', 'limewash', 'tambour', 'wainscot', 'cement'] satisfies WallPattern[]),
 ]);
 

@@ -1,6 +1,7 @@
 import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
+import { fitDoor } from './innerDoor';
 
 /** 개별 가구 치수(가로 w · 세로 d · 높이 h) 편집 규칙. 단위 cm */
 
@@ -357,11 +358,17 @@ export function clampSize(type: FurnitureType, key: SizeKey, value: number, rota
 }
 
 /** 세 치수를 모두 범위 안으로 (바뀐 게 없으면 같은 객체 반환) */
-export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'rotation'>>(f: T, room: Room): T {
+export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'rotation'> & { door?: Furniture['door'] }>(f: T, room: Room): T {
   const w = clampSize(f.type, 'w', f.w, f.rotation, room);
   const d = isRoundType(f.type) ? w : clampSize(f.type, 'd', f.d, f.rotation, room);
   const h = clampSize(f.type, 'h', f.h, f.rotation, room);
-  return w === f.w && d === f.d && h === f.h ? f : { ...f, w, d, h };
+  const sized = w === f.w && d === f.d && h === f.h ? f : { ...f, w, d, h };
+  if (!f.door) return sized;
+  // 내부 벽이 짧아지거나 낮아지면 방문을 좁히고, 낼 수 없는 벽이 되면 막힌 벽으로
+  const door = fitDoor(f.door, sized);
+  if (door === f.door) return sized;
+  const { door: _gone, ...rest } = sized;
+  return { ...rest, ...(door && { door }) } as T;
 }
 
 /** 5cm 눈금으로 한 칸 올림/내림 (47 → 50 / 45) */

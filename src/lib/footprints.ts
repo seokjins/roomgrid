@@ -2,9 +2,10 @@ import { isFloorDecor } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, Rect, Room } from '../types/layout';
 import { cornerDeskParts } from './furnitureSize';
 import { footprint } from './geometry';
+import { doorPillars, doorSpan } from './innerDoor';
 
 /** 로컬 사각형(중심 원점)을 가구 위치·회전에 맞춰 방 좌표로 */
-function placeRect(r: Rect, f: Furniture): Rect {
+export function placeRect(r: Rect, f: Furniture): Rect {
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   const [x, y] = f.rotation === 90 ? [-cy, cx] : f.rotation === 180 ? [-cx, -cy] : f.rotation === 270 ? [cy, -cx] : [cx, cy];
@@ -14,10 +15,13 @@ function placeRect(r: Rect, f: Furniture): Rect {
 
 /**
  * 가구가 실제로 차지하는 바닥. 대부분 사각형 하나이고, ㄱ자 책상은 상판 두 개로 나눠
- * 안쪽 빈 자리(의자가 들어가는 곳)를 겹침으로 보지 않는다.
+ * 안쪽 빈 자리(의자가 들어가는 곳)를 겹침으로 보지 않는다. 방문을 낸 내부 벽은 통로 양옆의 벽 두 쪽만 차지한다.
  */
 export function footprintParts(f: Furniture): Rect[] {
-  if (f.type !== 'cornerDesk') return [footprint(f)];
+  if (f.type !== 'cornerDesk') {
+    const span = f.door ? doorSpan(f) : null;
+    return span ? doorPillars(f, span).map((r) => placeRect(r, f)) : [footprint(f)];
+  }
   const { main, side } = cornerDeskParts(f.w, f.d);
   return [placeRect(main, f), placeRect(side, f)];
 }

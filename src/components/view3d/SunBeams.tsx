@@ -237,12 +237,15 @@ function beamReach(center: Vector3, side: Vector3, halfH: number, travel: Vector
 
 /** 햇살을 가로막는지 따져 볼 내부 벽 수 (픽셀마다 계산하므로 큰 벽부터 이만큼만) */
 const MAX_WALLS = 4;
-const area = ({ min, max }: WallBox) => (max[0] - min[0] + max[2] - min[2]) * max[1];
+/** 방문을 낸 벽은 세 조각으로 나뉘므로 조금 더 */
+const MAX_PIECES = 6;
+const area = ({ min, max }: WallBox) => (max[0] - min[0] + max[2] - min[2]) * (max[1] - min[1]);
 
 export function SunBeams({ room, openings, furniture }: { room: Room; openings: Opening[]; furniture: Furniture[] }) {
   const walls = useMemo(() => {
     const all = wallBoxes(room, furniture);
-    return all.length > MAX_WALLS ? [...all].sort((a, b) => area(b) - area(a)).slice(0, MAX_WALLS) : all;
+    const most = furniture.some((f) => f.door) ? MAX_PIECES : MAX_WALLS;
+    return all.length > most ? [...all].sort((a, b) => area(b) - area(a)).slice(0, most) : all;
   }, [room, furniture]);
   // 커튼·블라인드가 가리지 않은 부분으로만 햇살이 듦. 유리 중문은 베란다 바깥창마다 하나씩
   const windows = useMemo(

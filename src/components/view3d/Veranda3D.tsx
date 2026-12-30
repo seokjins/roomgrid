@@ -1,11 +1,12 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { MeshStandardMaterial } from 'three';
+import { MeshStandardMaterial, PlaneGeometry } from 'three';
 import type { TraceTag } from '../../lib/trace/tags';
 
-import { getFloor } from '../../data/interiorCatalog';
 import { PICK_SLOP_PX } from '../../lib/touchTap';
 import { VERANDA_GAP, VERANDA_ID, beyond, verandaZone } from '../../lib/veranda';
+import { verandaFloor, type VerandaFloorDef } from '../../lib/verandaFloors';
+import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening, Room, Veranda, Wall, WindowOpening } from '../../types/layout';
 import { M, wallTransform } from './coords';
 import { useDaylight } from './daylight';
@@ -13,19 +14,16 @@ import { useLook, useLookStore } from './look';
 import { paintMat, shadowOnlyMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
+import { useGeometry } from './pieces';
 import { SHELL_COLOR, WallShadow, WindowShadowProxy, WindowUnit, holeOf, useFinish, wallPanels } from './RoomShell';
-import { useMeterPlane } from './soft';
 import { SelectedOutline, WALL_T, WallGuide, WallPick } from './wallMarks';
 
 /**
- * 외벽 바깥에 붙은 베란다: 밝은 그레이 타일 바닥 + 바깥벽(원래 창문이 옮겨 온 자리) + 양 옆벽 + 천장.
+ * 외벽 바깥에 붙은 베란다: 고른 바닥재 + 바깥벽(원래 창문이 옮겨 온 자리) + 양 옆벽 + 천장.
  * 방과 베란다 사이의 벽과 유리 중문은 RoomShell 이 그린다.
  * 벽 숨김 판정(WallSide)이 장면 좌표를 쓰므로 묶음을 옮기지 않고 자리를 직접 더한다.
  */
 
-/** 바닥 타일 무늬와 색 */
-const TILE = 'floor-tile';
-const TILE_COLOR = '#d3d7da';
 const WALL_COLOR = '#f1f1ee';
 const MARK = '#6366f1';
 
@@ -45,7 +43,7 @@ interface PartProps {
  * 실내뷰에서는 낮의 하늘빛만큼 재질이 스스로 조금 밝아지게 해 유리 너머가 어두운 상자로 보이지 않게 함
  */
 const SKY_GLOW = 0.34;
-function useSkyLit(material: MeshStandardMaterial) {
+function useSkyLit(material: MeshStandardMaterial, color = WALL_COLOR) {
   const inside = useLook() === 'inside';
   useDaylight(
     ({ sun }) => {
@@ -58,7 +56,7 @@ function useSkyLit(material: MeshStandardMaterial) {
       material.emissive.copy(material.color);
       material.emissiveIntensity = inside ? SKY_GLOW * Math.min(1, sun.windowIntensity / 5) : 0;
     },
-    [material, inside],
+    [material, inside, color],
   );
   return material;
 }
@@ -139,10 +137,20 @@ function Side({ wall, zone, at, windows, joint, selectedId, onSelect, showGuides
   );
 }
 
-/** 타일 바닥. 누르면 베란다를 고름 */
-function TileFloor({ zone, at, onSelect }: PartProps) {
-  const material = useSkyLit(useFinish(getFloor(TILE), TILE_COLOR).material);
-  const geometry = useMeterPlane(M(zone.width), M(zone.depth));
+/**
+ * 베란다 바닥. 누르면 베란다를 고름.
+ * 무늬 좌표를 실제 길이(m)로 매기고 텍스처를 반복(RepeatWrapping)하므로 폭·깊이가 바뀌어도 타일과 데크 살의 크기는 그대로다.
+ * 바닥재를 바꾸면 useFinish 가 이전 재질과 텍스처를 GPU 에서 내리고, 그림은 바닥재마다 한 번만 그려 다시 씀
+ */
+function VerandaGround({ zone, at, onSelect, floor }: PartProps & { floor: VerandaFloorDef }) {
+  const material = useSkyLit(useFinish(floor.finish, floor.color).material, floor.color);
+  const [w, d] = [M(zone.width), M(zone.depth)];
+  const geometry = useGeometry(() => {
+    const g = new PlaneGeometry(w, d);
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / floor.scale, (uv.getY(i) * d) / floor.scale);
+    return g;
+  }, [w, d, floor.scale]);
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > PICK_SLOP_PX) return;
     e.stopPropagation();
@@ -179,6 +187,7 @@ function Shell({ room, door, selected, selectedId, onSelect, showGuides }: { roo
   const at = [M(x + zone.width / 2 - room.width / 2), M(y + zone.depth / 2 - room.depth / 2)] as const;
   const [w, d, h] = [M(zone.width), M(zone.depth), M(zone.wallHeight)];
   const face = useWallPaint();
+  const floor = verandaFloor(useLayoutStore((s) => s.veranda?.floorMaterial));
   const part = { zone, at, onSelect, showGuides, face };
   /** 옆벽에서 방과 만나는 끝 (벽 로컬 좌표는 S·W 벽에서 도면과 반대) */
   const jointOf = (side: Wall) => {
@@ -191,7 +200,7 @@ function Shell({ room, door, selected, selectedId, onSelect, showGuides }: { roo
   return (
     <group>
       <RBox args={[w + WALL_T * 2 + 0.08, 0.138, d + WALL_T * 2 + 0.08]} radius={0.025} position={[at[0], -0.0735, at[1]]} material={paintMat('#e8e3db', 0.9)} castShadow={false} />
-      <TileFloor {...part} />
+      <VerandaGround {...part} floor={floor} />
       <Side {...part} wall={door.wall} windows={door.veranda.outer} joint={null} selectedId={selectedId} />
       {SIDES[door.wall].map((s) => (
         <Side key={s} {...part} wall={s} windows={[]} joint={jointOf(s)} selectedId={null} />

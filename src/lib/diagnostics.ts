@@ -3,9 +3,10 @@ import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
+import { innerSwing, swingHitsRoom } from './innerWalls';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
-import { roomItems } from './veranda';
+import { inVeranda, roomItems } from './veranda';
 import { reachesUnit, wallSpot } from './wallUnits';
 
 /** 바깥으로 열리는 문 앞에 비워 둬야 하는 깊이 (cm) */
@@ -73,6 +74,17 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
         });
       }
     });
+  }
+
+  // 내부 벽의 여닫이 방문도 현관문과 똑같이
+  for (const wall of furniture) {
+    const swing = innerSwing(wall);
+    if (!swing) continue;
+    furniture.forEach((f, i) => {
+      if (f.id === wall.id || hosts[i] || inVeranda(f, room) || !parts[i].some((r) => rectIntersectsSwing(r, swing))) return;
+      conflicts.push({ id: `door:${wall.id}:${f.id}`, type: 'door', ids: [f.id], message: `${withSubject(label(f))} 방문 스윙 반경 침범` });
+    });
+    if (swingHitsRoom(swing, room)) conflicts.push({ id: `door:${wall.id}:room`, type: 'door', ids: [wall.id], message: `${label(wall)}의 방문이 방 벽에 걸려 다 열리지 않음` });
   }
 
   // 베란다에 둔 것은 방의 통로와 상관없음

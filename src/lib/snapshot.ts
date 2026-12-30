@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import type { Furniture, LayoutSnapshot, PlantStyle, WallFinish } from '../types/layout';
 import { normalizeColor } from './colors';
+import { sanitizeDoor } from './innerDoor';
 
 type Obj = Record<string, unknown>;
 
@@ -58,11 +59,12 @@ const WALL_FINISHES: WallFinish[] = ['white', 'wood'];
 
 /** 이전 저장본에 없는 색·화분 종류는 비워 두고(기본값으로 그려짐), 잘못된 값은 버림 */
 export function sanitizeFurniture(f: Furniture): Furniture {
-  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, ...rest } = f;
+  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, ...rest } = f;
   const color = normalizeColor(rawColor);
   const plantStyle = f.type === 'plant' && PLANT_STYLES.includes(rawStyle as PlantStyle) ? rawStyle : undefined;
   const finish = f.type === 'innerWall' && WALL_FINISHES.includes(rawFinish as WallFinish) ? rawFinish : undefined;
-  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }) };
+  const door = f.type === 'innerWall' ? sanitizeDoor(rawDoor) : undefined;
+  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }), ...(door && { door }) };
 }
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

@@ -225,7 +225,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     return (
       <section
         aria-label={`${name} 크기 조정`}
-        className={`shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2.5 shadow-[0_-6px_16px_rgba(15,23,42,0.06)] ${className}`}
+        className={`shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2.5 shadow-[0_-6px_16px_rgba(15,23,42,0.06)] ${structure ? 'max-h-[46vh] overflow-y-auto' : ''} ${className}`}
       >
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />

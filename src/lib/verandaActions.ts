@@ -1,6 +1,6 @@
 import { useCloudStore } from '../store/cloudStore';
 import { useLayoutStore } from '../store/layoutStore';
-import type { Veranda } from '../types/layout';
+import type { Veranda, VerandaFloor } from '../types/layout';
 
 const toast = (text: string) => useCloudStore.getState().showToast('info', text, 4000);
 
@@ -17,6 +17,9 @@ export function changeVeranda(patch: Partial<Pick<Veranda, 'wall' | 'depth'>>) {
   if (moved === null) toast('문이 있는 벽에는 베란다를 붙일 수 없어요. 문을 다른 벽으로 옮긴 뒤 골라 주세요');
   else if (moved > 0) toast(`베란다에 들어가지 않는 가구 ${moved}개를 방 안으로 옮겼어요`);
 }
+
+/** 베란다 바닥재를 바꿈 */
+export const paintVeranda = (floorMaterial: VerandaFloor) => useLayoutStore.getState().setVerandaFloor(floorMaterial);
 
 /** 베란다 삭제. 안에 있던 가구를 방으로 옮겼으면 알림 */
 export function removeVerandaOrExplain() {

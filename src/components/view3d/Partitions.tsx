@@ -53,7 +53,7 @@ const FLUTE = 0.017;
 const RIDGE = 0.0042;
 
 /** 앞뒤 면이 반원기둥처럼 볼록한 골로 이어진 유리판. 골마다 빛이 다르게 맺히도록 법선을 식으로 구함 */
-function flutedPane(w: number, h: number): BufferGeometry {
+export function flutedPane(w: number, h: number): BufferGeometry {
   const flutes = Math.max(2, Math.round(w / FLUTE));
   const seg = 6;
   const position: number[] = [];

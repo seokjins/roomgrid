@@ -3,6 +3,7 @@ import type { Furniture, Opening, Point, Rect, Room, WallFrame } from '../types/
 import { DOORWAY_DEPTH } from './diagnostics';
 import { blocksWalkway } from './access';
 import { footprintParts } from './footprints';
+import { innerDoorway } from './innerWalls';
 import { GRID, doorSwing, doorwayRect, footprint, placeFurniture, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { WALLS, isHorizontalWall, wallLength } from './openings';
 
@@ -22,9 +23,11 @@ export function freeSpot(item: Furniture, room: Room, openings: Opening[], furni
 
   const taken = furniture.filter((f) => takesFloor(f.type)).flatMap(footprintParts);
   const doors = openings.flatMap((o) => (o.kind === 'door' ? [{ swing: doorSwing(o, room), front: doorwayRect(o, room, DOORWAY_DEPTH) }] : []));
+  const doorways = furniture.flatMap(innerDoorway);
   const partsAt = (p: Point) => footprintParts({ ...item, ...p });
   const free = (parts: Rect[]) => parts.every((r) => taken.every((t) => !rectsOverlap(r, t)));
-  const clearOfDoor = (parts: Rect[]) => parts.every((r) => doors.every((d) => (d.swing.inward ? !rectIntersectsSwing(r, d.swing) : !rectsOverlap(r, d.front))));
+  const clearOfDoor = (parts: Rect[]) =>
+    parts.every((r) => doors.every((d) => (d.swing.inward ? !rectIntersectsSwing(r, d.swing) : !rectsOverlap(r, d.front))) && doorways.every((d) => !rectsOverlap(r, d)));
 
   const empty = spots.filter((p) => free(partsAt(p)));
   // 가운데에 이미 놓인 것과 두 눈금(20cm) 이상 떨어져야 두 개로 보임
@@ -42,7 +45,7 @@ const WALK_GAP = 70;
  * 가구·문·창문을 피하고, 방 가운데에 가까우면서 걸어 다닐 자리를 막지 않는 곳을 고른다. 그런 자리가 없으면 null
  */
 export function dividerSpot(item: Furniture, room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[] = []): Pick<Furniture, 'x' | 'y' | 'w' | 'rotation'> | null {
-  const taken = furniture.filter((f) => !isFloorDecor(f.type)).flatMap(footprintParts);
+  const taken = furniture.filter((f) => !isFloorDecor(f.type)).flatMap((f) => [...footprintParts(f), ...innerDoorway(f)]);
   const doors = openings.flatMap((o) => (o.kind === 'door' ? [{ swing: doorSwing(o, room), front: doorwayRect(o, room, DOORWAY_DEPTH) }] : []));
   const onWalls = [...openings, ...frames];
   const tried = new Set<number>();

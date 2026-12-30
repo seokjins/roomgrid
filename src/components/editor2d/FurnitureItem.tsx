@@ -14,6 +14,8 @@ interface Props {
   /** 환경 코칭 대상 (눈부심·외풍) */
   coached?: boolean;
   dragging: boolean;
+  /** 내부 벽의 방문이 도는 자리를 가구가 막고 있는지 */
+  doorBlocked?: boolean;
   /** 글자를 놓을 자리 (방 방향, 가구 중심 기준). null 이면 글자를 숨기고, 없으면 가구 종류별 기본 자리 */
   labelSpot?: Rect | null;
   /** 화면 1px 이 몇 cm 인지 (글자·선 굵기를 화면 기준으로 유지) */
@@ -96,6 +98,7 @@ export const FurnitureItem = memo(function FurnitureItem({
   conflict,
   coached = false,
   dragging,
+  doorBlocked = false,
   labelSpot,
   unit,
   onPointerDown,
@@ -134,6 +137,8 @@ export const FurnitureItem = memo(function FurnitureItem({
           d={item.d}
           h={item.h}
           plantStyle={item.plantStyle}
+          door={item.door}
+          doorBlocked={doorBlocked}
           fill={fill}
           stroke={stroke}
           strokeWidth={(selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8)}

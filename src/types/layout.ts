@@ -42,6 +42,27 @@ export type PlantStyle = 'mini' | 'medium' | 'large';
 /** 내부 벽 마감: 방 벽지 그대로 · 화이트 도장 · 우드 패널 */
 export type WallFinish = 'room' | 'white' | 'wood';
 
+/** 내부 벽에 낸 통로: 오픈 개구부 · 여닫이 방문 · 슬라이딩 중문 */
+export type InnerDoorType = 'open' | 'swing' | 'slide';
+/** 통로 자리. 회전 전 내부 벽의 왼쪽(-x) · 가운데 · 오른쪽 */
+export type InnerDoorSpot = 'left' | 'center' | 'right';
+
+/** 내부 벽의 방문·개구부. 기본값인 항목은 비워 둠 (lib/innerDoor) */
+export interface InnerDoor {
+  type: InnerDoorType;
+  /** 폭 (cm) */
+  width: number;
+  at: InnerDoorSpot;
+  /** 여닫이는 경첩이 있는 쪽, 슬라이딩은 문짝이 모이는 쪽 (회전 전 기준). 없으면 왼쪽 */
+  hinge?: 'right';
+  /** 여닫이가 벽의 뒤쪽(-y)으로 열리면 back. 없으면 앞쪽 */
+  side?: 'back';
+  /** 문짝을 닫아 둔 모습. 없으면 열린 모습 */
+  closed?: true;
+  /** 슬라이딩 중문의 투명 유리. 없으면 반투명 */
+  glass?: 'clear';
+}
+
 export type Rotation = 0 | 90 | 180 | 270;
 
 export interface Furniture {
@@ -65,6 +86,8 @@ export interface Furniture {
   plantStyle?: PlantStyle;
   /** 내부 벽 마감 (type 이 innerWall 일 때만). 없으면 방 벽지 */
   finish?: WallFinish;
+  /** 내부 벽의 방문·개구부 (type 이 innerWall 일 때만). 없으면 막힌 벽 */
+  door?: InnerDoor;
 }
 
 export type Wall = 'N' | 'E' | 'S' | 'W';
@@ -138,6 +161,8 @@ export interface Room {
 /** 베란다 안쪽 깊이 (cm) */
 export type VerandaDepth = 100 | 120 | 150;
 
+export type VerandaFloor = 'lightGray' | 'beige' | 'terrazzo' | 'deck' | 'grass' | 'slate';
+
 /** 외벽 바깥에 붙는 베란다. 방마다 하나 */
 export interface Veranda {
   /** 선택할 때 가구·창문과 같은 방식으로 쓰는 고정 id */
@@ -145,6 +170,8 @@ export interface Veranda {
   /** 붙은 벽 */
   wall: Wall;
   depth: VerandaDepth;
+  /** 바닥재 (lib/verandaFloors). 이전 저장본에는 없음 → 라이트 그레이 타일 */
+  floorMaterial?: VerandaFloor;
 }
 
 export type EntrywayTile = 'gray' | 'white' | 'beige' | 'charcoal';

@@ -5,6 +5,7 @@ import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geom
 import { EDGE_MARGIN, HEAD_MARGIN, WALLS, isHorizontalWall, treatmentOf, wallLength } from './openings';
 import { mainWindow } from './sun';
 import { clearWindow } from './treatments';
+import { isVerandaFloor } from './verandaFloors';
 
 /**
  * 베란다: 외벽 하나의 바깥으로 이어 붙인 좁은 공간 (순수 함수, 단위 cm).
@@ -37,9 +38,15 @@ export function newVeranda(openings: Opening[]): Veranda | null {
 /** 저장본의 베란다. 없거나 쓸 수 없는 값이면 null */
 export function sanitizeVeranda(v: unknown, openings: Opening[]): Veranda | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { wall, depth } = v as Partial<Veranda>;
+  const { wall, depth, floorMaterial } = v as Partial<Veranda>;
   if (!WALLS.includes(wall as Wall) || !canAttach(wall as Wall, openings)) return null;
-  return { id: VERANDA_ID, wall: wall as Wall, depth: VERANDA_DEPTHS.includes(depth as VerandaDepth) ? (depth as VerandaDepth) : DEFAULT_DEPTH };
+  return {
+    id: VERANDA_ID,
+    wall: wall as Wall,
+    depth: VERANDA_DEPTHS.includes(depth as VerandaDepth) ? (depth as VerandaDepth) : DEFAULT_DEPTH,
+    // 기본 바닥재(라이트 그레이 타일)는 저장하지 않음
+    ...(isVerandaFloor(floorMaterial) && floorMaterial !== 'lightGray' && { floorMaterial }),
+  };
 }
 
 /** 창 없는 벽에 붙인 베란다의 바깥창 */
@@ -69,15 +76,17 @@ interface Spaced {
   veranda: Veranda | null;
 }
 
-const cache = new WeakMap<Veranda, { room: Room; openings: Opening[]; made: Opening[] }>();
+/** 문·창문 배열마다 마지막으로 만든 목록. 베란다의 바닥재만 바뀌면 같은 목록을 그대로 돌려줘 3D 를 다시 만들지 않게 */
+const cache = new WeakMap<Opening[], { room: Room; wall: Wall; depth: VerandaDepth; made: Opening[] }>();
 
 /** 방 안에서 본 문·창문. 베란다가 붙은 벽의 창문들은 유리 중문 하나로 바뀜. 베란다가 없으면 받은 배열 그대로 */
 export function roomOpenings({ room, openings, veranda }: Spaced): Opening[] {
   if (!veranda) return openings;
-  const kept = cache.get(veranda);
-  if (kept && kept.room === room && kept.openings === openings) return kept.made;
-  const made = [...openings.filter((o) => o.wall !== veranda.wall), glassDoor(veranda, room, openings)];
-  cache.set(veranda, { room, openings, made });
+  const { wall, depth } = veranda;
+  const kept = cache.get(openings);
+  if (kept && kept.room === room && kept.wall === wall && kept.depth === depth) return kept.made;
+  const made = [...openings.filter((o) => o.wall !== wall), glassDoor(veranda, room, openings)];
+  cache.set(openings, { room, wall, depth, made });
   return made;
 }
 

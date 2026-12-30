@@ -1,6 +1,7 @@
 import type { Furniture, Opening, Rect, Room, Wall, WindowOpening } from '../types/layout';
 import { takesFloor } from '../data/furnitureCatalog';
-import { footprint, wallFrame } from './geometry';
+import { wallFrame } from './geometry';
+import { opaqueParts, solidParts } from './innerWalls';
 import { treatmentOf } from './openings';
 import { mainWindow } from './sun';
 import { VERANDA_GAP, beyond, roomItems } from './veranda';
@@ -86,7 +87,7 @@ export function walkable(room: Room, openings: Opening[], furniture: Furniture[]
   const gap = (wall: Wall) => WALL_GAP + (openings.some((o) => o.kind === 'window' && o.wall === wall && treatmentOf(o) !== 'none') ? CURTAIN_GAP : 0);
   const blocks = furniture
     .filter((f) => f.h >= TALL && takesFloor(f.type))
-    .map(footprint)
+    .flatMap(solidParts)
     .map((r) => ({
       x: r.x / 100 - w - TALL_PAD,
       y: r.y / 100 - d - TALL_PAD,
@@ -233,17 +234,14 @@ const RAYS = 25;
 
 function sceneryOf(room: Room, openings: Opening[], furniture: Furniture[], aspect: number, fov: number): Scenery {
   const [w, d] = [room.width / 200, room.depth / 200];
-  const box = (f: Furniture): Rect => {
-    const r = footprint(f);
-    return { x: r.x / 100 - w, y: r.y / 100 - d, w: r.w / 100, h: r.h / 100 };
-  };
+  const box = (f: Furniture): Rect[] => opaqueParts(f).map((r) => ({ x: r.x / 100 - w, y: r.y / 100 - d, w: r.w / 100, h: r.h / 100 }));
   return {
     room,
     area: walkable(room, openings, furniture),
     screens: furniture
       .filter((f) => f.h >= SCREEN && takesFloor(f.type))
-      .map(box),
-    near: furniture.filter((f) => f.h >= TALL && takesFloor(f.type)).map(box),
+      .flatMap(box),
+    near: furniture.filter((f) => f.h >= TALL && takesFloor(f.type)).flatMap(box),
     windows: openings
       .filter((o): o is WindowOpening => o.kind === 'window')
       .map((o) => ({ wall: o.wall, from: offWall(o.wall, o.offset, 0, room), to: offWall(o.wall, o.offset + o.width, 0, room) })),

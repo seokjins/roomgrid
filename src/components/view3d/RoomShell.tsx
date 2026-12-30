@@ -19,7 +19,7 @@ import { mixColor, skirtingColor } from '../../lib/colors';
 import { FLOOR_GLOSS, finishSpec, readyFine, type FinishSpec } from '../../lib/finishes';
 import { loadFine } from '../../lib/finishLoader';
 import { BASEBOARD, CASING, wallLift } from '../../lib/wallRelief';
-import { doorSwing, hingeAtStart } from '../../lib/geometry';
+import { doorSwing, hingeAtStart, type DoorSwing } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
 import { ENTRYWAY_ID, entrywayPlace, type EntrywayPlace } from '../../lib/entryway';
 import { VERANDA_ID } from '../../lib/veranda';
@@ -460,7 +460,7 @@ export function WindowShadowProxy({ hole, slide = false }: { hole: Hole; slide?:
 
 /** 문틀 라이닝 두께 · 문짝 두께 · 문턱 높이 (m) */
 const JAMB = 0.02;
-const LEAF_T = 0.036;
+export const LEAF_T = 0.036;
 const THRESHOLD_H = 0.012;
 
 /** 문 부재 치수 (m, 벽 로컬). 폭·높이·경첩·열림 방향에서 매번 다시 계산 (늘려서 쓰지 않음) */
@@ -487,7 +487,7 @@ function doorParts(door: DoorOpening, flip: boolean, length: number, drop = 0) {
 /** 문짝 판의 테두리 단면: 비스듬히 올라왔다가 안쪽으로 다시 내려가는 베벨 */
 const LEAF_BEVEL = [[0, 0], [0.006, 0.006], [0.012, 0.006], [0.026, 0.0015], [0.03, 0]] as const;
 
-function LeafPanel({ w, h, z, y, x }: { w: number; h: number; x: number; y: number; z: number }) {
+export function LeafPanel({ w, h, z, y, x }: { w: number; h: number; x: number; y: number; z: number }) {
   const geometry = useGeometry(() => ring(-w / 2, w / 2, -h / 2, h / 2, LEAF_BEVEL), [w, h]);
   return <mesh geometry={geometry} material={woodMat('#c49a6c', true)} position={[x, y, z]} />;
 }
@@ -888,8 +888,7 @@ function EdgeShade({ length, height, lift }: { length: number; height: number; l
 }
 
 /** 바닥 위 문 스윙 부채꼴 */
-function DoorSwingFloor({ door, room, blocked }: { door: DoorOpening; room: Room; blocked: boolean }) {
-  const swing = useMemo(() => doorSwing(door, room), [door, room]);
+export function DoorSwingFloor({ swing, room, blocked }: { swing: DoorSwing; room: Room; blocked: boolean }) {
   // 바닥 원판은 rotation-x=-π/2 → 로컬 각도 θ: 월드 +x에서 -z 방향으로 증가 (2D에서는 -y 방향)
   const ang = (p: { x: number; y: number }) => Math.atan2(-(p.y - swing.hinge.y), p.x - swing.hinge.x);
   const a1 = ang(swing.openTip);
@@ -996,7 +995,7 @@ export function RoomShell({ room, openings, entryway, blockedDoors, interior, se
         {openings
           .filter((o): o is DoorOpening => o.kind === 'door' && (o.id === selectedId || blockedDoors.has(o.id)))
           .map((d) => (
-            <DoorSwingFloor key={d.id} door={d} room={room} blocked={blockedDoors.has(d.id)} />
+            <DoorSwingFloor key={d.id} swing={doorSwing(d, room)} room={room} blocked={blockedDoors.has(d.id)} />
           ))}
       </group>
     </group>

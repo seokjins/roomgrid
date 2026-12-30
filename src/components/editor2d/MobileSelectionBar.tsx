@@ -52,7 +52,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
   const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : veranda ? VERANDA_COLOR : entryway ? entrywayTile(entryway.tile).color : frameColor(frame!);
   const dims = item ? `${item.w}×${item.d}` : veranda ? `깊이 ${veranda.depth}` : entryway ? entryway.step ? `단차 ${entryway.step}` : '타일 바닥' : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
-  const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : veranda ? '벽·깊이' : entryway ? '크기·타일' : '편집';
+  const sizeLabel = item ? '크기·색' : opening ? '크기/위치' : veranda ? '벽·바닥재' : entryway ? '크기·타일' : '편집';
 
   return (
     <section

@@ -24,7 +24,7 @@ interface PresetBase {
   keywords: string[];
 }
 
-export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'vinyl' | 'terrazzo' | 'microcement' | 'marble' | 'carpet';
+export type FloorPattern = 'planks' | 'herringbone' | 'widePlank' | 'porcelain' | 'vinyl' | 'terrazzo' | 'microcement' | 'marble' | 'carpet' | 'deck' | 'grass' | 'slate';
 export type WallPattern = 'silk' | 'plaster' | 'limewash' | 'tambour' | 'wainscot' | 'cement' | 'brick' | 'concrete' | 'subway' | 'linen';
 
 export interface FloorPreset extends PresetBase {
@@ -346,6 +346,9 @@ const FLOOR_TONES: Record<FloorPattern, keyof typeof FLOOR_COLORS> = {
   marble: 'stone',
   microcement: 'cement',
   carpet: 'fabric',
+  deck: 'wood',
+  grass: 'fabric',
+  slate: 'stone',
 };
 export const floorColors = (id: string): readonly ColorPreset[] => FLOOR_COLORS[FLOOR_TONES[getFloor(id).pattern]];
 /** 바닥 색 이름. 다른 바닥재의 추천 색을 쓰는 예전 저장본도 이름으로 */
