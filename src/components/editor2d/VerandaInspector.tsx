@@ -2,14 +2,14 @@ import { WALL_PLAN_LABEL, isHorizontalWall, wallLength } from '../../lib/opening
 import { FACING_LABEL, wallFacing } from '../../lib/sun';
 import { DOOR_WIDTHS, MIN_DOOR_WIDTH, VERANDA_DEPTH, VERANDA_DEPTHS, VERANDA_ID, beyond, canSlideDoor } from '../../lib/veranda';
 import { VERANDA_FLOORS, verandaFloor, verandaFloorName, type VerandaFloorDef } from '../../lib/verandaFloors';
-import { beginVerandaDrag, changeVeranda, dragVeranda, endVerandaDrag, type VerandaDrag, paintVeranda, removeVerandaOrExplain } from '../../lib/verandaActions';
-import { useEffect, useId, useRef } from 'react';
+import { beginVerandaDrag, changeVeranda, dragVeranda, endVerandaDrag, paintVeranda, removeVerandaOrExplain } from '../../lib/verandaActions';
+import { useId } from 'react';
 import { toneColor } from '../../lib/colors';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { Veranda, VerandaDoorAlign } from '../../types/layout';
 import { Choices, twoLines } from './InnerWallOptions';
 import { FloorMarks } from './plan/FloorMarks';
-import { NumberStepper, type StepperRange } from './NumberStepper';
+import { CmStepper, DragSlider } from './SliderInput';
 import { SpaceSection } from './SpaceSection';
 import { TreatmentPicker } from '../panels/StylePickers';
 import { WallPicker } from './WallControls';
@@ -59,73 +59,17 @@ function FloorSwatch({ floor, active }: { floor: VerandaFloorDef; active: boolea
   );
 }
 
-/** 끄는 동안 화면이 바로 따라오고, 놓았을 때 되돌리기 기록을 한 번만 남기는 5cm 슬라이더 */
-function DragSlider({ label, value, min, max, patch }: { label: string; value: number; min: number; max: number; patch: (v: number) => Partial<Pick<Veranda, 'depth' | 'doorWidth'>> }) {
-  const drag = useRef<VerandaDrag | null>(null);
-  const finish = () => {
-    if (!drag.current) return;
-    endVerandaDrag(drag.current);
-    drag.current = null;
-  };
-  // 끄는 도중 패널이 닫히거나 손가락을 화면 밖에서 떼어도 기록이 빠지지 않게
-  const slider = useRef<HTMLInputElement>(null);
-  const last = useRef(finish);
-  last.current = finish;
-  useEffect(() => {
-    const up = () => last.current();
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    window.addEventListener('touchend', up);
-    // 브라우저가 값을 확정했을 때 (막대를 톡 눌러 옮긴 경우 등)
-    const bar = slider.current;
-    bar?.addEventListener('change', up);
-    return () => {
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-      window.removeEventListener('touchend', up);
-      bar?.removeEventListener('change', up);
-      up();
-    };
-  }, []);
-  return (
-    <input
-      ref={slider}
-      type="range"
-      min={min}
-      max={max}
-      step={5}
-      value={value}
-      onChange={(e) => {
-        drag.current ??= beginVerandaDrag();
-        dragVeranda(drag.current, patch(Number(e.target.value)));
-      }}
-      onKeyUp={finish}
-      onBlur={finish}
-      aria-label={`${label} 슬라이더, ${min}~${max}cm`}
-      aria-valuetext={`${value}cm`}
-      className="block h-6 w-full cursor-pointer touch-pan-y accent-indigo-600 coarse:h-9"
-    />
-  );
-}
-
-/** 1cm 숫자 입력 */
-function CmStepper({ name, value, range, onChange }: { name: string; value: number; range: StepperRange; onChange: (v: number) => void }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="min-w-0 flex-1">
-        <NumberStepper name={name} value={value} range={range} onChange={onChange} />
-      </div>
-      <span className="shrink-0 text-[11px] font-semibold text-slate-500">cm</span>
-    </div>
-  );
-}
+/** 끄는 동안 베란다에 바로 반영하는 슬라이더 */
+const VerandaSlider = ({ patch, ...bar }: { label: string; value: number; min: number; max: number; patch: (v: number) => Partial<Pick<Veranda, 'depth' | 'doorWidth'>> }) => (
+  <DragSlider {...bar} begin={beginVerandaDrag} drag={(drag, v) => dragVeranda(drag, patch(v))} end={endVerandaDrag} />
+);
 
 /** 깊이: 빠른 선택 + 5cm 슬라이더 + 1cm 숫자 입력 */
 function DepthControl({ depth, line }: { depth: number; line: boolean }) {
   return (
     <div className="space-y-1.5" data-veranda-depth={depth}>
       <Choices label="깊이" line={line} value={depth} onPick={(d) => changeVeranda({ depth: d })} options={VERANDA_DEPTHS.map((d) => ({ id: d, label: `${d}cm` }))} />
-      <DragSlider label="베란다 깊이" value={depth} {...VERANDA_DEPTH} patch={(d) => ({ depth: d })} />
+      <VerandaSlider label="베란다 깊이" value={depth} {...VERANDA_DEPTH} patch={(d) => ({ depth: d })} />
       <CmStepper name="깊이" value={depth} range={VERANDA_DEPTH} onChange={(d) => changeVeranda({ depth: d })} />
     </div>
   );
@@ -158,7 +102,7 @@ function DoorControl({ veranda, line }: { veranda: Veranda; line: boolean }) {
         onPick={(w) => changeVeranda({ doorWidth: w })}
         options={[{ id: L, label: '전체', hint: `벽을 꽉 채움 (${L}cm)` }, ...DOOR_WIDTHS.filter((w) => w < L).map((w) => ({ id: w, label: <span className="tracking-[-0.05em]">{w}cm</span> }))]}
       />
-      <DragSlider label="중문 폭" value={width} min={MIN_DOOR_WIDTH} max={L} patch={(w) => ({ doorWidth: w })} />
+      <VerandaSlider label="중문 폭" value={width} min={MIN_DOOR_WIDTH} max={L} patch={(w) => ({ doorWidth: w })} />
       <CmStepper name="중문 폭" value={width} range={{ min: MIN_DOOR_WIDTH, max: L, byRoom: true }} onChange={(w) => changeVeranda({ doorWidth: w })} />
       <Choices<VerandaDoorAlign | ''>
         label="위치"

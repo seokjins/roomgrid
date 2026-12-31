@@ -1,47 +1,70 @@
-import { isStructure } from '../data/furnitureCatalog';
+import { isFloorDecor, isStructure } from '../data/furnitureCatalog';
 import type { Furniture, Point, Rect, Room } from '../types/layout';
 import { footprintParts, placeRect } from './footprints';
-import { footprint, rectIntersectsSwing, type DoorSwing } from './geometry';
-import { doorSpan, type DoorSpan } from './innerDoor';
+import { footprint, rectIntersectsSwing, rectsOverlap, type DoorSwing } from './geometry';
+import { doorSpan, swingLeaves, type DoorSpan } from './innerDoor';
 
 /** 방 안에 선 내부 벽: 방문이 도는 자리, 햇빛을 막는 자리 (순수 함수) */
 
 /** 문 앞뒤로 비워 두면 좋은 깊이 (cm) */
 const DOOR_FRONT = 60;
 
-/** 여닫이 방문이 도는 부채꼴 (방 좌표 cm). 바깥 현관문과 같은 모양이라 같은 함수로 검사하고 그림. 여닫이가 아니면 null */
-export function innerSwing(wall: Furniture): DoorSwing | null {
+/** 여닫이 방문의 문짝마다 도는 부채꼴 (방 좌표 cm). 바깥 현관문과 같은 모양이라 같은 함수로 검사하고 그림. 여닫이가 아니면 빈 배열 */
+export function innerSwings(wall: Furniture): DoorSwing[] {
   const span = wall.door ? doorSpan(wall) : null;
-  if (span?.door.type !== 'swing') return null;
-  const { door, from, to } = span;
-  const out = door.side === 'back' ? -1 : 1;
+  if (!span) return [];
+  const out = span.door.side === 'back' ? -1 : 1;
   const face = (out * wall.d) / 2;
-  const [hinge, tip] = door.hinge === 'right' ? [to, from] : [from, to];
   const at = (x: number, y: number): Point => {
     const { x: px, y: py } = placeRect({ x, y, w: 0, h: 0 }, wall);
     return { x: px, y: py };
   };
-  return {
-    hinge: at(hinge, face),
-    closedTip: at(tip, face),
-    openTip: at(hinge, face + out * door.width),
-    radius: door.width,
-    inward: true,
-    box: placeRect({ x: from, y: Math.min(face, face + out * door.width), w: door.width, h: door.width }, wall),
-  };
+  return swingLeaves(span).map(({ hinge, tip }) => {
+    const radius = Math.abs(tip - hinge);
+    return {
+      hinge: at(hinge, face),
+      closedTip: at(tip, face),
+      openTip: at(hinge, face + out * radius),
+      radius,
+      inward: true,
+      box: placeRect({ x: Math.min(hinge, tip), y: Math.min(face, face + out * radius), w: radius, h: radius }, wall),
+    };
+  });
+}
+
+export interface DoorLabelSpot {
+  id: string;
+  width: number;
+  /** 글자가 놓이는 자리 (방 좌표) · 세운 벽이라 글자도 세워 쓰는지 */
+  box: Rect;
+  upright: boolean;
+}
+
+/** 도면에서 문 너비를 적을 자리: 통로 바로 옆, 문짝이 돌지 않는 쪽. 다른 가구에 가리면 반대쪽 (글자 길이 len × 높이 h) */
+export function innerDoorLabelSpot(wall: Furniture, furniture: Furniture[], room: Room, len: number, h: number, gap: number): DoorLabelSpot | null {
+  const span = wall.door ? doorSpan(wall) : null;
+  if (!span) return null;
+  const covers = furniture.filter((f) => f.id !== wall.id && !isFloorDecor(f.type)).flatMap(footprintParts);
+  const free = (r: Rect) => r.x >= 0 && r.y >= 0 && r.x + r.w <= room.width && r.y + r.h <= room.depth && !covers.some((c) => rectsOverlap(c, r));
+  const still = span.door.type === 'swing' && span.door.side !== 'back' ? -1 : 1;
+  const spots = [still, -still].map((side) => {
+    const near = side * (wall.d / 2 + gap);
+    return placeRect({ x: (span.from + span.to - len) / 2, y: Math.min(near, near + side * h), w: len, h }, wall);
+  });
+  return { id: wall.id, width: span.door.width, box: spots.find(free) ?? spots[0], upright: wall.rotation % 180 !== 0 };
 }
 
 /** 드나들 수 있게 비워 둘 자리: 통로와 그 앞뒤, 여닫이면 문짝이 도는 자리까지 */
 export function innerDoorway(wall: Furniture): Rect[] {
   const span = wall.door ? doorSpan(wall) : null;
   if (!span) return [];
-  const swing = innerSwing(wall);
   const front = placeRect({ x: span.from, y: -wall.d / 2 - DOOR_FRONT, w: span.door.width, h: wall.d + DOOR_FRONT * 2 }, wall);
-  return swing ? [front, swing.box] : [front];
+  return [front, ...innerSwings(wall).map((s) => s.box)];
 }
 
 /** 문짝이 방 바깥벽에 걸려 다 열리지 않는지 */
-export const swingHitsRoom = ({ box }: DoorSwing, room: Room) => box.x < -1 || box.y < -1 || box.x + box.w > room.width + 1 || box.y + box.h > room.depth + 1;
+export const swingHitsRoom = (swings: DoorSwing[], room: Room) =>
+  swings.some(({ box }) => box.x < -1 || box.y < -1 || box.x + box.w > room.width + 1 || box.y + box.h > room.depth + 1);
 
 /** 여닫이 방문을 처음 낼 때의 경첩·열림 방향: 네 가지 가운데 바깥벽과 가구에 가장 덜 걸리는 것 */
 export function easiestSwing(wall: Furniture, room: Room, furniture: Furniture[]): Pick<NonNullable<Furniture['door']>, 'hinge' | 'side'> {
@@ -49,9 +72,9 @@ export function easiestSwing(wall: Furniture, room: Room, furniture: Furniture[]
   let best = { hits: Infinity, way: {} as ReturnType<typeof easiestSwing> };
   for (const side of [undefined, 'back'] as const) {
     for (const hinge of [undefined, 'right'] as const) {
-      const swing = innerSwing({ ...wall, door: { ...wall.door!, hinge, side } });
-      if (!swing) return {};
-      const hits = (swingHitsRoom(swing, room) ? 100 : 0) + others.filter((r) => rectIntersectsSwing(r, swing)).length;
+      const swings = innerSwings({ ...wall, door: { ...wall.door!, hinge, side } });
+      if (!swings.length) return {};
+      const hits = (swingHitsRoom(swings, room) ? 100 : 0) + others.filter((r) => swings.some((swing) => rectIntersectsSwing(r, swing))).length;
       if (hits < best.hits) best = { hits, way: { hinge, side } };
     }
   }

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { HALF_WALL_H, SCREEN_WALL_H } from '../../data/furnitureCatalog';
 import { sizeRange, wallMode, type WallMode } from '../../lib/furnitureSize';
-import { canHaveDoor, doorRoom, doorWidths } from '../../lib/innerDoor';
+import { DOOR_PRESETS, canHaveDoor, canShiftDoor, doorRange, fitDoor, isDoubleDoor, minDoorWall } from '../../lib/innerDoor';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, InnerDoor, InnerDoorSpot, InnerDoorType, Room, WallFinish } from '../../types/layout';
+import { CmStepper, DragSlider } from './SliderInput';
 
 /** 하나만 고르는 버튼 줄 (공간·구조 편집에서 함께 씀) */
 export function Choices<T extends string | number>({
@@ -114,16 +115,38 @@ const SPOT_LABEL = ['왼쪽', '가운데', '오른쪽'];
 const ACTION =
   'min-h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-1 py-1 text-[11px] font-semibold leading-tight text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 active:bg-indigo-100 coarse:min-h-11';
 
+/** 너비: 빠른 선택 + 5cm 슬라이더 + 1cm 숫자 입력 */
+function DoorWidth({ item, door, line }: { item: Furniture; door: InnerDoor; line: boolean }) {
+  const { setInnerDoor, beginMove, commitInnerDoor } = useLayoutStore.getState();
+  const range = doorRange(door.type, item.w);
+  const pick = (width: number) => setInnerDoor(item.id, { width });
+  return (
+    <div className="space-y-1.5" data-inner-door-width={door.width}>
+      <Choices<number>
+        label="너비"
+        line={line}
+        value={door.width}
+        onPick={pick}
+        options={DOOR_PRESETS.map((v) => ({ id: v, label: <span className="tracking-[-0.05em]">{v}cm</span>, disabled: v < range.min || v > range.max }))}
+      />
+      <DragSlider label="방문 너비" value={door.width} {...range} begin={beginMove} drag={(start, width) => setInnerDoor(item.id, { width }, start)} end={(start) => commitInnerDoor(item.id, start)} />
+      <CmStepper name="너비" value={door.width} range={range} onChange={pick} />
+    </div>
+  );
+}
+
 /** 내부 벽의 방문·개구부: 종류 · 너비 · 위치 · 열림 방향 */
 function DoorOptions({ item, line }: { item: Furniture; line: boolean }) {
   const setInnerDoor = useLayoutStore((s) => s.setInnerDoor);
-  const { door } = item;
+  const door = fitDoor(item.door, item);
   const possible = canHaveDoor(item);
+  const slidable = canHaveDoor(item, 'slide');
   const set = (patch: Partial<InnerDoor>) => setInnerDoor(item.id, patch);
   const flipped = item.rotation >= 180;
   const upright = item.rotation % 180 !== 0;
   const spots = flipped ? [...SPOT_ORDER].reverse() : SPOT_ORDER;
-  const spare = door ? doorRoom(item.w) - door.width : 0;
+  const movable = !!door && canShiftDoor(item.w, door.width);
+  const double = !!door && isDoubleDoor(door);
   return (
     <div className="space-y-1.5 border-t border-slate-200 pt-2" data-inner-door={door?.type ?? 'none'}>
       <Choices
@@ -131,12 +154,13 @@ function DoorOptions({ item, line }: { item: Furniture; line: boolean }) {
         line={false}
         value={door?.type ?? 'none'}
         onPick={(type) => setInnerDoor(item.id, type === 'none' ? null : { type })}
-        options={DOOR_TYPES.map((o) => ({ ...o, disabled: o.id !== 'none' && !possible }))}
+        options={DOOR_TYPES.map((o) => ({ ...o, disabled: o.id === 'slide' ? !slidable : o.id !== 'none' && !possible }))}
       />
-      {!possible && <p className="break-keep text-[11px] leading-snug text-slate-500">방문을 넣으려면 벽 길이 110cm 이상·완전 가벽/파티션이 필요해요</p>}
+      {!possible && <p className="break-keep text-[11px] leading-snug text-slate-500">방문을 넣으려면 벽 길이 {minDoorWall('open')}cm 이상·완전 가벽/파티션이 필요해요</p>}
+      {possible && !slidable && <p className="break-keep text-[11px] leading-snug text-slate-500">슬라이딩 중문은 벽 길이 {minDoorWall('slide')}cm부터 넣을 수 있어요</p>}
       {door && (
         <>
-          <Choices label="너비" line={line} value={door.width} onPick={(width) => set({ width })} options={doorWidths(door.type).map((v) => ({ id: v, label: `${v}cm`, disabled: v > doorRoom(item.w) }))} />
+          <DoorWidth item={item} door={door} line={line} />
           <Choices
             label="위치"
             line={line}
@@ -147,7 +171,7 @@ function DoorOptions({ item, line }: { item: Furniture; line: boolean }) {
               label: upright && i !== 1 ? twoLines(SPOT_LABEL[i], i ? '(아래)' : '(위)') : SPOT_LABEL[i],
               hint: upright ? ['도면에서 위쪽', '가운데', '도면에서 아래쪽'][i] : `도면에서 ${SPOT_LABEL[i]}`,
               // 문 양쪽에 기둥만 남는 짧은 벽에서는 옮길 자리가 없음
-              disabled: spare < 1 && id !== door.at,
+              disabled: !movable && id !== door.at,
             }))}
           />
           {door.type !== 'open' && (
@@ -180,9 +204,12 @@ function DoorOptions({ item, line }: { item: Furniture; line: boolean }) {
                     ⇅ 열림 방향 반전
                   </button>
                 )}
-                <button type="button" className={ACTION} onClick={() => set({ hinge: door.hinge ? undefined : 'right' })}>
-                  {door.type === 'swing' ? '⇄ 경첩 좌우 반전' : '⇄ 여는 쪽 반전'}
-                </button>
+                {/* 양개문은 양쪽에 경첩이 있어 뒤집을 것이 없음 */}
+                {!double && (
+                  <button type="button" className={ACTION} onClick={() => set({ hinge: door.hinge ? undefined : 'right' })}>
+                    {door.type === 'swing' ? '⇄ 경첩 좌우 반전' : '⇄ 여는 쪽 반전'}
+                  </button>
+                )}
               </div>
             </>
           )}

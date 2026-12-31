@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { innerSwing } from '../../lib/innerWalls';
-import { slidePanels, type DoorSpan } from '../../lib/innerDoor';
+import { innerSwings } from '../../lib/innerWalls';
+import { slidePanels, swingLeaves, type DoorSpan } from '../../lib/innerDoor';
 import type { Furniture, Room } from '../../types/layout';
 import { M } from './coords';
 import { useLook, useLookStore } from './look';
@@ -48,45 +48,56 @@ function Frame({ span: { from, to, head }, d, lintel, jamb, material }: Props & 
 /** 문짝 없는 통로의 얇은 문틀: 루버·몰딩이 잘린 자리를 마감함 */
 export const OpenFrame = (props: Props) => <Frame {...props} jamb={0.012} material={paintMat('#efebe4', 0.45)} />;
 
-/** 여닫이 방문: 문틀 + 원목 문짝 + 레버 손잡이 */
+const SWING_JAMB = 0.02;
+
+/** 여닫이 방문: 문틀 + 원목 문짝 + 레버 손잡이. 넓으면 좌우 두 짝 */
 export function SwingDoor({ span, d, lintel }: Props) {
-  const { door, from, to, head } = span;
-  const jamb = 0.02;
-  const low = door.hinge !== 'right';
+  const leaves = swingLeaves(span);
+  // 문틀과 문짝 사이, 두 짝이 만나는 가운데에 3mm 틈
+  const w = (M(span.to - span.from) - SWING_JAMB * 2 - 0.003 * (leaves.length + 1)) / leaves.length;
+  return (
+    <>
+      <Frame span={span} d={d} lintel={lintel} jamb={SWING_JAMB} material={paintMat('#efebe4', 0.45)} />
+      {leaves.map(({ hinge, tip }) => (
+        <SwingLeaf key={hinge} span={span} d={d} w={w} low={hinge < tip} />
+      ))}
+    </>
+  );
+}
+
+/** 여닫이 문짝 하나. low = 경첩이 통로의 from 쪽 */
+function SwingLeaf({ span: { door, from, to, head }, d, w, low }: { span: DoorSpan; d: number; w: number; low: boolean }) {
+  const jamb = SWING_JAMB;
   /** 경첩에서 문짝이 뻗는 방향 · 열리는 쪽 */
   const dir = low ? 1 : -1;
   const out = door.side === 'back' ? -1 : 1;
-  const w = M(to - from) - jamb * 2 - 0.006;
   const b = 0.008;
   const h = M(head) - jamb - 0.003 - b;
   const handle = paintMat('#2b2c2f', 0.5);
   const wood = woodMat('#c49a6c', true);
   const knob: V3 = [dir * (w - 0.065), Math.min(1, b + h * 0.48), 0];
   return (
-    <>
-      <Frame span={span} d={d} lintel={lintel} jamb={jamb} material={paintMat('#efebe4', 0.45)} />
-      <group position={[low ? M(from) + jamb + 0.003 : M(to) - jamb - 0.003, 0, out * (d / 2 + PROUD - 0.004)]} rotation={[0, door.closed ? 0 : -out * dir * OPEN, 0]}>
-        <RBox args={[w, h, LEAF_T]} radius={0.004} position={[(dir * w) / 2, b + h / 2, (-out * LEAF_T) / 2]} material={wood} />
-        {[out, -out].map((side) => (
-          <group key={side} position={[0, 0, side === out ? 0 : -out * LEAF_T]} rotation={[0, side > 0 ? 0 : Math.PI, 0]}>
-            {[
-              [0.7, 0.42],
-              [0.255, 0.33],
-            ].map(([k, ph]) => (
-              <LeafPanel key={k} w={Math.max(0.1, w - 0.16)} h={h * ph} x={(side * dir * w) / 2} y={b + h * k} z={0} />
-            ))}
-            <RBox args={[0.05, 0.05, 0.007]} radius={0.002} position={[side * knob[0], knob[1], 0.0035]} material={handle} castShadow={false} />
-            <RBox args={[0.016, 0.016, 0.04]} radius={0.002} position={[side * knob[0], knob[1], 0.024]} material={handle} castShadow={false} />
-            <RBox args={[0.125, 0.016, 0.011]} radius={0.003} position={[side * (knob[0] - dir * 0.053), knob[1], 0.046]} material={handle} />
-          </group>
-        ))}
-        {[b + 0.22, b + h - 0.22].map((y) => (
-          <mesh key={y} position={[0, y, 0]} material={chromeMat()}>
-            <cylinderGeometry args={[0.007, 0.007, 0.09, 8]} />
-          </mesh>
-        ))}
-      </group>
-    </>
+    <group position={[low ? M(from) + jamb + 0.003 : M(to) - jamb - 0.003, 0, out * (d / 2 + PROUD - 0.004)]} rotation={[0, door.closed ? 0 : -out * dir * OPEN, 0]}>
+      <RBox args={[w, h, LEAF_T]} radius={0.004} position={[(dir * w) / 2, b + h / 2, (-out * LEAF_T) / 2]} material={wood} />
+      {[out, -out].map((side) => (
+        <group key={side} position={[0, 0, side === out ? 0 : -out * LEAF_T]} rotation={[0, side > 0 ? 0 : Math.PI, 0]}>
+          {[
+            [0.7, 0.42],
+            [0.255, 0.33],
+          ].map(([k, ph]) => (
+            <LeafPanel key={k} w={Math.max(0.1, w - 0.16)} h={h * ph} x={(side * dir * w) / 2} y={b + h * k} z={0} />
+          ))}
+          <RBox args={[0.05, 0.05, 0.007]} radius={0.002} position={[side * knob[0], knob[1], 0.0035]} material={handle} castShadow={false} />
+          <RBox args={[0.016, 0.016, 0.04]} radius={0.002} position={[side * knob[0], knob[1], 0.024]} material={handle} castShadow={false} />
+          <RBox args={[0.125, 0.016, 0.011]} radius={0.003} position={[side * (knob[0] - dir * 0.053), knob[1], 0.046]} material={handle} />
+        </group>
+      ))}
+      {[b + 0.22, b + h - 0.22].map((y) => (
+        <mesh key={y} position={[0, y, 0]} material={chromeMat()}>
+          <cylinderGeometry args={[0.007, 0.007, 0.09, 8]} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
@@ -159,10 +170,10 @@ export function SlideGlass({ span, d }: Pick<Props, 'span' | 'd'>) {
 /** 여닫이 방문이 도는 자리를 바닥에 표시: 현관문과 같이 전체뷰에서, 그 벽을 골랐거나 가구가 막고 있을 때만 */
 export function InnerSwings({ room, furniture, selectedId, blockedDoors }: { room: Room; furniture: Furniture[]; selectedId: string | null; blockedDoors: Set<string> }) {
   const inside = useLook() === 'inside';
-  const doors = useMemo(() => furniture.flatMap((f) => (f.door ? [{ id: f.id, swing: innerSwing(f) }] : [])), [furniture]);
+  const doors = useMemo(() => furniture.flatMap((f) => innerSwings(f).map((swing, i) => ({ id: f.id, key: `${f.id}:${i}`, swing }))), [furniture]);
   return (
     <group visible={!inside}>
-      {doors.map(({ id, swing }) => swing && (id === selectedId || blockedDoors.has(id)) && <DoorSwingFloor key={id} swing={swing} room={room} blocked={blockedDoors.has(id)} />)}
+      {doors.map(({ id, key, swing }) => (id === selectedId || blockedDoors.has(id)) && <DoorSwingFloor key={key} swing={swing} room={room} blocked={blockedDoors.has(id)} />)}
     </group>
   );
 }

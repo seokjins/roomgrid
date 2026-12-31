@@ -109,7 +109,9 @@ export interface LayoutState {
   /** 가구 치수 변경 (종류별·방 크기 범위 보정, 벽 밖으로 나가지 않게 위치 보정) */
   resizeFurniture: (id: string, patch: Partial<FurnitureSize> & { plantStyle?: PlantStyle; finish?: WallFinish }) => void;
   /** 내부 벽에 방문·개구부를 내거나 바꿈 (null 이면 막힌 벽으로). 낼 수 없는 벽이면 그대로 둠 */
-  setInnerDoor: (id: string, patch: Partial<InnerDoor> | null) => void;
+  setInnerDoor: (id: string, patch: Partial<InnerDoor> | null, start?: MoveStart) => void;
+  /** 너비 슬라이더를 놓음: start 부터 바뀐 것이 있으면 되돌리기 기록 한 번. 끄는 동안은 setInnerDoor 에 start 를 주어 기록 없이 바꿈 */
+  commitInnerDoor: (id: string, start: MoveStart) => void;
   /** 가구·액자 색 변경 (null 이면 기본 색으로) */
   setItemColor: (id: string, color: string | null) => void;
   removeFurniture: (id: string) => void;
@@ -450,10 +452,10 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     set({ furniture, dirty: true, ...recordHistory(s, `size:${id}`) });
   },
 
-  setInnerDoor: (id, patch) => {
+  setInnerDoor: (id, patch, start) => {
     const s = get();
     const cur = s.furniture.find((f) => f.id === id);
-    if (!cur || !isStructure(cur.type) || (patch && !canHaveDoor(cur))) return;
+    if (!cur || !isStructure(cur.type) || (patch && !canHaveDoor(cur, patch.type ?? cur.door?.type))) return;
     const { door: before, ...wall } = cur;
     let next: Furniture = wall;
     if (patch) {
@@ -463,7 +465,18 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       next = normalizeSize(next, s.room);
     }
     if (sameDoor(next.door, before)) return;
-    set({ furniture: s.furniture.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, null) });
+    set({ furniture: s.furniture.map((f) => (f.id === id ? next : f)), dirty: true, ...(!start && recordHistory(s, null)) });
+  },
+
+  commitInnerDoor: (id, { entry, dirty }) => {
+    const s = get();
+    const doorOf = (list: Furniture[]) => list.find((f) => f.id === id)?.door;
+    if (sameDoor(doorOf(s.furniture), doorOf(entry.furniture))) {
+      if (s.furniture !== entry.furniture) set({ furniture: entry.furniture, dirty });
+      return;
+    }
+    lastRecord = { key: '', time: 0 };
+    set({ past: [...s.past, entry].slice(-HISTORY_LIMIT), future: [], dirty: true });
   },
 
   setItemColor: (id, value) => {

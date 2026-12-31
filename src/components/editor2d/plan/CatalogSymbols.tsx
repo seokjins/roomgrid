@@ -1,6 +1,6 @@
 import { FURNITURE_CATALOG } from '../../../data/furnitureCatalog';
 import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats, wallMode } from '../../../lib/furnitureSize';
-import { doorPillars, doorSpan, slidePanels, type DoorSpan } from '../../../lib/innerDoor';
+import { doorPillars, doorSpan, slidePanels, swingLeaves, type DoorSpan } from '../../../lib/innerDoor';
 import type { Furniture, FurnitureType, InnerDoor, PlantStyle, Rect } from '../../../types/layout';
 import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
 import { Armchair, Beanbag, DiningChair, RAIL, RoundStool, SquareStool, armOf, backOf } from './SeatSymbols';
@@ -435,11 +435,12 @@ function InnerWall({ w, d, h, fill, stroke, strokeWidth, thin, door, doorBlocked
 }
 
 /** 내부 벽의 통로: 벽선이 끊긴 자리에 인방 점선, 여닫이는 문짝과 열림 호, 슬라이딩은 평행 레일과 유리 문짝 */
-function InnerDoorway({ d, span: { door, from, to }, stroke, thin, blocked }: { d: number; span: DoorSpan; stroke: string; thin: number; blocked: boolean }) {
+function InnerDoorway({ d, span, stroke, thin, blocked }: { d: number; span: DoorSpan; stroke: string; thin: number; blocked: boolean }) {
+  const { door, from, to } = span;
   const W = to - from;
   if (door.type === 'open') return <path d={`M ${from} ${-d / 2} H ${to} M ${from} ${d / 2} H ${to}`} stroke={THIN} strokeWidth={thin} strokeDasharray="5 4" pointerEvents="none" />;
-  const low = door.hinge !== 'right';
   if (door.type === 'slide') {
+    const low = door.hinge !== 'right';
     const n = slidePanels(W);
     const pane = W / n + 2;
     const gap = Math.min(3, d / (n + 1));
@@ -461,21 +462,27 @@ function InnerDoorway({ d, span: { door, from, to }, stroke, thin, blocked }: { 
   }
   const out = door.side === 'back' ? -1 : 1;
   const face = (out * d) / 2;
-  const [hx, tx] = low ? [from, to] : [to, from];
-  const tip = face + out * W;
-  const arc = `A ${W} ${W} 0 0 ${low === out > 0 ? 0 : 1} ${tx} ${face}`;
   const leaf = 3.6;
   const color = blocked ? DANGER : LINE;
   return (
     <g pointerEvents="none">
       <path d={`M ${from} ${-face} H ${to}`} stroke={THIN} strokeWidth={thin} strokeDasharray="5 4" />
-      {blocked && <path d={`M ${hx} ${face} L ${hx} ${tip} ${arc} Z`} fill={`url(#${PLAN_ID.dangerHatch})`} fillOpacity={0.4} />}
-      <path d={`M ${hx} ${tip} ${arc}`} fill="none" stroke={color} strokeWidth={thin * 1.1} strokeDasharray="5 4" />
-      {door.closed ? (
-        <rect x={from} y={Math.min(face, face - out * leaf)} width={W} height={leaf} fill="#ffffff" stroke={stroke} strokeWidth={thin * 1.2} />
-      ) : (
-        <rect x={low ? hx : hx - leaf} y={Math.min(face, tip)} width={leaf} height={W} fill="#ffffff" stroke={blocked ? DANGER : stroke} strokeWidth={thin * 1.2} />
-      )}
+      {swingLeaves(span).map(({ hinge, tip }) => {
+        const R = Math.abs(tip - hinge);
+        const open = face + out * R;
+        const arc = `A ${R} ${R} 0 0 ${hinge < tip === out > 0 ? 0 : 1} ${tip} ${face}`;
+        return (
+          <g key={hinge}>
+            {blocked && <path d={`M ${hinge} ${face} L ${hinge} ${open} ${arc} Z`} fill={`url(#${PLAN_ID.dangerHatch})`} fillOpacity={0.4} />}
+            <path d={`M ${hinge} ${open} ${arc}`} fill="none" stroke={color} strokeWidth={thin * 1.1} strokeDasharray="5 4" />
+            {door.closed ? (
+              <rect x={Math.min(hinge, tip)} y={Math.min(face, face - out * leaf)} width={R} height={leaf} fill="#ffffff" stroke={stroke} strokeWidth={thin * 1.2} />
+            ) : (
+              <rect x={hinge < tip ? hinge : hinge - leaf} y={Math.min(face, open)} width={leaf} height={R} fill="#ffffff" stroke={blocked ? DANGER : stroke} strokeWidth={thin * 1.2} />
+            )}
+          </g>
+        );
+      })}
     </g>
   );
 }

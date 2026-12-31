@@ -9,7 +9,7 @@ import { planFloorTint } from '../../lib/colors';
 import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
-import { innerSwing } from '../../lib/innerWalls';
+import { innerDoorLabelSpot, innerSwings } from '../../lib/innerWalls';
 import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { planLayout } from '../../lib/planLayout';
@@ -24,6 +24,7 @@ import { FrameSymbol } from './plan/FrameSymbol';
 import { MoveGuides } from './plan/MoveGuides';
 import { OpeningSymbol } from './plan/OpeningSymbol';
 import { PlanBase } from './plan/PlanBase';
+import { ACCENT } from './plan/planStyle';
 import { PlanDimensions } from './plan/PlanDimensions';
 import { SunOverlay } from './plan/SunOverlay';
 import { EntrywayPlan } from './plan/EntrywayPlan';
@@ -381,8 +382,9 @@ export function Editor2D() {
   const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
 
   // 가구 안에 글자를 쓸 수 없는 것의 글자 자리: 러그는 가려지지 않는 구석, 파티션·벽에 기댄 거울은 몸체 옆 (이들끼리는 먼저 놓인 글자도 피함)
-  const swings = walls.flatMap((f) => innerSwing(f)?.box ?? []);
-  const taken: Rect[] = [...swings];
+  const swings = walls.flatMap((f) => innerSwings(f).map((s) => s.box));
+  const doorLabels = walls.flatMap((f) => innerDoorLabelSpot(f, furniture, room, 36 * unit, 12 * unit, 4 + 2 * unit) ?? []);
+  const taken: Rect[] = [...swings, ...doorLabels.map((l) => l.box)];
   const labelSpots = new Map<string, Rect | null>();
   for (const f of furniture) {
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
@@ -460,6 +462,16 @@ export function Editor2D() {
           onDoubleClick={handleItemDoubleClick}
         />
       ))}
+
+      {/* 내부 벽 방문·개구부의 너비 */}
+      {doorLabels.map(({ id, width, box, upright }) => {
+        const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
+        return (
+          <text key={id} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={10 * unit} fontWeight={700} fill={id === selectedId ? ACCENT : '#334155'} stroke="#ffffff" strokeWidth={2.6 * unit} strokeLinejoin="round" paintOrder="stroke" transform={upright ? `rotate(-90 ${x} ${y})` : undefined} pointerEvents="none" data-inner-door-label="">
+            {width}cm
+          </text>
+        );
+      })}
 
       {wallFrames.map((f) => (
         <FrameSymbol
