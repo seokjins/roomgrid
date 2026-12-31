@@ -2,7 +2,7 @@ import { furnitureName, isPartition, isStructure, isWallMounted, takesFloor } fr
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
-import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap } from './geometry';
+import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { innerSwing, swingHitsRoom } from './innerWalls';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
@@ -26,6 +26,33 @@ const withSubject = (name: string) => `${name}${(name.charCodeAt(name.length - 1
 
 /** 펼치거나 세워 두면 방을 가르는 것: 걸어 들어갈 자리가 끊기는지까지 검사 */
 const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type) || isStructure(f.type);
+
+/** 중문 앞에서 비어 있는지 보는 깊이와, 드나드는 데 필요한 폭 (cm) */
+const DOOR_FRONT = 40;
+const DOOR_CLEAR = 50;
+
+/** 유리 중문 앞에 놓여 드나들 폭을 남기지 않는 가구들. 지나갈 수 있으면 빈 배열. 의자는 쉽게 옮기므로 뺌 */
+function doorBlockers(door: Pick<Opening, 'wall' | 'offset' | 'width'>, room: Room, furniture: Furniture[]): Furniture[] {
+  const { origin, dir, normal } = wallFrame(door.wall, room);
+  const [start, end] = [door.offset, door.offset + door.width];
+  const spans: { f: Furniture; a: number; b: number }[] = [];
+  for (const f of furniture) {
+    if (f.type === 'chair' || surfaceUnder(f, furniture)) continue;
+    for (const r of footprintParts(f)) {
+      const along = [r.x, r.x + r.w].map((x) => (x - origin.x) * dir.x).map((v, i) => v + ([r.y, r.y + r.h][i] - origin.y) * dir.y);
+      const deep = [r.x, r.x + r.w].map((x, i) => (x - origin.x) * normal.x + ([r.y, r.y + r.h][i] - origin.y) * normal.y);
+      const [a, b] = [Math.max(start, Math.min(...along)), Math.min(end, Math.max(...along))];
+      if (a < b && Math.min(...deep) < DOOR_FRONT) spans.push({ f, a, b });
+    }
+  }
+  spans.sort((p, q) => p.a - q.a);
+  let at = start;
+  for (const { a, b } of spans) {
+    if (a - at >= DOOR_CLEAR) return [];
+    at = Math.max(at, b);
+  }
+  return end - at >= DOOR_CLEAR ? [] : [...new Set(spans.map((s) => s.f))];
+}
 
 /**
  * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션·내부 벽의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
@@ -99,6 +126,11 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
 
   // 베란다에 둔 것은 방의 통로와 상관없음
   const indoor = roomItems(furniture, room);
+  // 유리 중문 앞을 가구가 다 가려 베란다로 나갈 수 없을 때
+  const blockers = annex ? doorBlockers(annex, room, indoor) : [];
+  if (blockers.length) {
+    conflicts.push({ id: 'passage:veranda', type: 'passage', ids: blockers.map((f) => f.id), message: `${blockers.length > 1 ? '가구들이' : withSubject(label(blockers[0]))} 베란다 중문 앞 통로를 막음` });
+  }
   for (const f of indoor) {
     if (!splitsRoom(f) || conflicts.some((c) => c.type === 'door' && c.ids.includes(f.id))) continue;
     if (blocksWalkway(f, room, openings, indoor)) {

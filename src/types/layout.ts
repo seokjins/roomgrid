@@ -122,6 +122,8 @@ export interface BeyondDoor {
   depth: number;
   /** 베란다 바깥벽에 난 창들. 자리(offset)는 방 벽을 따라 잰 값 그대로 */
   outer: WindowOpening[];
+  /** 폭을 직접 정한 중문의 유리 문짝 수. 없으면 창문과 같은 규칙 */
+  panes?: number;
 }
 
 /** 경첩 방향: 방 안에서 문을 바라볼 때 왼쪽/오른쪽 */
@@ -158,6 +160,9 @@ export interface Room {
   wallHeight: number;
 }
 
+/** 중문 자리: 벽 시작점(N/S 벽은 서쪽, E/W 벽은 북쪽) 쪽이 left */
+export type VerandaDoorAlign = 'left' | 'center' | 'right';
+
 export type VerandaFloor = 'lightGray' | 'beige' | 'terrazzo' | 'deck' | 'grass' | 'slate';
 
 /** 외벽 바깥에 붙는 베란다. 방마다 하나 */
@@ -170,6 +175,10 @@ export interface Veranda {
   depth: number;
   /** 바닥재 (lib/verandaFloors). 이전 저장본에는 없음 → 라이트 그레이 타일 */
   floorMaterial?: VerandaFloor;
+  /** 유리 중문의 가로 길이 (cm, 80~벽 길이의 정수). 없으면 창문을 품는 기본 폭 */
+  doorWidth?: number;
+  /** 유리 중문의 자리. 없으면 가운데 (둘 다 없는 이전 저장본은 창문 자리에 맞춤) */
+  doorAlign?: VerandaDoorAlign;
 }
 
 export type EntrywayTile = 'gray' | 'white' | 'beige' | 'charcoal';

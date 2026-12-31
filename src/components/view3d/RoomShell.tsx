@@ -244,9 +244,9 @@ const STEP = 0.011;
  * 벽 바깥쪽에 붙어 있어 방에서 보면 REVEAL 만큼 매입된 개구부가 된다.
  * 크기를 늘려도 늘어나 보이지 않게 실제 치수로 다시 계산:
  * 폭에 따라 창짝 수(2/3/4짝), 키가 큰 창(1.5m 초과)은 가로 살 추가.
- * slide = 베란다로 나가는 유리 중문: 한 겹의 큰 유리 창짝에 가로 살 없이
+ * slide = 베란다로 나가는 유리 중문: 한 겹의 큰 유리 창짝에 가로 살 없이. panes = 창짝 수를 정한 중문
  */
-function windowMembers(h: Hole, slide = false) {
+function windowMembers(h: Hole, slide = false, panes?: number) {
   const a0 = M(h.u0);
   const a1 = M(h.u1);
   const b0 = M(h.v0);
@@ -266,7 +266,7 @@ function windowMembers(h: Hole, slide = false) {
   const iw = ww - 0.1;
   const ih = wh - 0.1;
   const p = 0.045;
-  const n = ww < 1.5 ? 2 : ww < 2.4 ? 3 : 4;
+  const n = panes ?? (ww < 1.5 ? 2 : ww < 2.4 ? 3 : 4);
   const sw = iw / n + 0.02;
   const first = a0 + 0.05 + sw / 2;
   const last = a1 - 0.05 - sw / 2;
@@ -336,8 +336,8 @@ function SkyPane({ hole }: { hole: Hole }) {
 }
 
 /** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·이중 유리·창틀 홈·잠금장치·손잡이·얇은 창턱·벽지가 꺾여 들어간 옆면 */
-export function WindowUnit({ hole, wall, trim, slide = false }: { hole: Hole; /** 벽 마감 재질: 개구부 옆면까지 꺾여 들어감 */ wall: MeshStandardMaterial; /** 루버·몰딩이 잘린 자리를 덮는 슬림 테두리 */ trim: boolean; /** 베란다로 나가는 유리 중문 */ slide?: boolean }) {
-  const m = useMemo(() => windowMembers(hole, slide), [hole, slide]);
+export function WindowUnit({ hole, wall, trim, slide = false, panes }: { hole: Hole; /** 벽 마감 재질: 개구부 옆면까지 꺾여 들어감 */ wall: MeshStandardMaterial; /** 루버·몰딩이 잘린 자리를 덮는 슬림 테두리 */ trim: boolean; /** 베란다로 나가는 유리 중문 */ slide?: boolean; panes?: number }) {
+  const m = useMemo(() => windowMembers(hole, slide, panes), [hole, slide, panes]);
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
   const soft = inside && !fx;
@@ -445,8 +445,8 @@ function Casing({ a0, a1, b0, b1, floor = 0, lap = 0.002 }: { a0: number; a1: nu
 }
 
 /** 창틀의 햇빛 그림자 전용 복제본: 창이 있는 벽이 잘려 숨겨져도 바닥에 창살 그림자가 생긴다 */
-export function WindowShadowProxy({ hole, slide = false }: { hole: Hole; slide?: boolean }) {
-  const m = useMemo(() => windowMembers(hole, slide), [hole, slide]);
+export function WindowShadowProxy({ hole, slide = false, panes }: { hole: Hole; slide?: boolean; panes?: number }) {
+  const m = useMemo(() => windowMembers(hole, slide, panes), [hole, slide, panes]);
   return (
     <>
       {[...m.frame, ...m.sashes].map((s, i) => (
@@ -457,6 +457,9 @@ export function WindowShadowProxy({ hole, slide = false }: { hole: Hole; slide?:
     </>
   );
 }
+
+/** 베란다 쪽 벽이 잘려 보일 때 남기는 밑동 높이 (m) */
+const STUB_H = 0.45;
 
 /** 문틀 라이닝 두께 · 문짝 두께 · 문턱 높이 (m) */
 const JAMB = 0.02;
@@ -776,7 +779,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           <Merged>
             <WallShadow panels={solid} />
             {windows.map(({ op, hole }) => (
-              <WindowShadowProxy key={op.id} hole={hole} slide={!!op.veranda} />
+              <WindowShadowProxy key={op.id} hole={hole} slide={!!op.veranda} panes={op.veranda?.panes} />
             ))}
             {doors.map(({ op }) => (
               <DoorShadowProxy key={op.id} door={op} flip={t.flip} length={t.length} drop={dropOf(op)} />
@@ -801,7 +804,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
         <group position={[...t.position]} rotation={[0, t.rotationY, 0]}>
           <DecorLayer>
             <Merged>
-              <WindowUnit hole={slide.hole} wall={finish.material} trim={false} slide />
+              <WindowUnit hole={slide.hole} wall={finish.material} trim={false} slide panes={slide.op.veranda?.panes} />
             </Merged>
           </DecorLayer>
         </group>
@@ -849,6 +852,25 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           })}
         </DecorLayer>
       </WallSide>
+
+      {/* 폭을 정한 중문의 양옆 벽: 방 안이 보이게 벽이 잘린 동안에도 막힌 자리임을 알 수 있게 밑동만 남김 */}
+      {slide?.op.veranda?.panes && (
+        <group visible={!inside}>
+          <WallSide position={t.position} rotationY={t.rotationY} invert>
+            <DecorLayer>
+              <Merged>
+                {panels
+                  .filter((p) => p.v0 < 0.01 && p.v1 >= H - 0.01)
+                  .map((p, i) => (
+                    <group key={i} position={[M((p.u0 + p.u1) / 2), 0, -T / 2]}>
+                      <RBox args={[M(p.u1 - p.u0), STUB_H, T - 0.004]} radius={0.002} position={[0, STUB_H / 2, 0]} material={wallBody} castShadow={false} />
+                    </group>
+                  ))}
+              </Merged>
+            </DecorLayer>
+          </WallSide>
+        </group>
+      )}
 
       {/* 벽이 잘려 안 보일 때: 문·창 자리를 반투명 가이드로 (4컷 캡처 중에는 숨김) */}
       {showGuides && items.length > 0 && (

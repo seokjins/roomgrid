@@ -1,7 +1,7 @@
 import { furnitureName, takesFloor } from '../data/furnitureCatalog';
-import type { Furniture, Rect, Room, Wall } from '../types/layout';
+import type { Furniture, Opening, Rect, Room, Wall } from '../types/layout';
 import { footprintParts, surfaceUnder } from './footprints';
-import { roomItems } from './veranda';
+import { beyond, roomItems } from './veranda';
 
 /**
  * 최소 통로 폭 (순수 함수).
@@ -61,12 +61,17 @@ const SIDES: Side[] = [
   { wall: 'N', edge: (r) => r.y, facing: (o) => o.y + o.h, sign: -1, span: (r) => [r.x, r.x + r.w], wallPos: () => 0 },
 ];
 
-export function minPassage(room: Room, all: Furniture[]): Passage | null {
+/** openings 를 주면 벽 앞의 통로 가운데 베란다 유리 중문 앞인 것은 이름을 중문으로 알려 줌 (폭 계산은 같음) */
+export function minPassage(room: Room, all: Furniture[], openings: Opening[] = []): Passage | null {
   // 베란다는 드나드는 통로가 아니라 물건을 두는 자리라 방 안만 잼
   const furniture = roomItems(all, room);
   const obstacles: Obstacle[] = furniture
     .filter((f) => f.type !== 'chair' && takesFloor(f.type) && !surfaceUnder(f, furniture))
     .flatMap((f) => footprintParts(f).map((rect) => ({ rect, label: furnitureName(f) })));
+
+  const door = beyond(openings);
+  /** 벽을 따라 from 부터 len 만큼이 반 넘게 유리 중문 앞인지 */
+  const atDoor = (wall: Wall, from: number, len: number) => door?.wall === wall && Math.min(from + len, door.offset + door.width) - Math.max(from, door.offset) > len / 2;
 
   let best: Passage | null = null;
 
@@ -78,9 +83,10 @@ export function minPassage(room: Room, all: Furniture[]): Passage | null {
       let runTarget: string | null = null;
       let runGap = 0;
       let runLen = 0;
+      let runStart = s0;
       const flush = () => {
         if (runTarget !== null && runLen >= MIN_RUN && runGap >= MIN_GAP && (!best || runGap < best.width)) {
-          best = { width: Math.round(runGap), from: ob.label, to: runTarget, level: levelOf(runGap) };
+          best = { width: Math.round(runGap), from: ob.label, to: runTarget === WALL_LABEL[side.wall] && atDoor(side.wall, runStart, runLen) ? '베란다 중문' : runTarget, level: levelOf(runGap) };
         }
       };
 
@@ -107,6 +113,7 @@ export function minPassage(room: Room, all: Furniture[]): Passage | null {
           runTarget = target;
           runGap = gap;
           runLen = len;
+          runStart = s;
         }
       }
       flush();

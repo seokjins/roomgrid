@@ -82,8 +82,9 @@ export function DiagnosticsBar() {
   const select = useLayoutStore((s) => s.select);
   const showToast = useCloudStore((s) => s.showToast);
   const room = useLayoutStore((s) => s.room);
-  const passage = useMemo(() => minPassage(room, furniture), [room, furniture]);
-  const windowless = useLayoutStore((s) => !selectRoomOpenings(s).some((o) => o.kind === 'window'));
+  const openings = useLayoutStore(selectRoomOpenings);
+  const passage = useMemo(() => minPassage(room, furniture, openings), [room, furniture, openings]);
+  const windowless = !openings.some((o) => o.kind === 'window');
   const [detail, setDetail] = useState(false);
   const ok = conflicts.length === 0;
 

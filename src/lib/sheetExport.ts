@@ -33,7 +33,7 @@ function buildInfo(): SheetInfo {
   const date = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
 
   const conflicts = getConflicts(room, openings, furniture, wallFrames);
-  const passage = minPassage(room, furniture);
+  const passage = minPassage(room, furniture, openings);
   const coaching = getCoaching(room, openings, furniture, facing);
   // 창마다 스타일이 다르면 모두 적음 (커튼이 없는 창은 빼고)
   const treatments = [...new Set(openings.map((o) => (o.kind === 'window' ? treatmentOf(o) : 'none')))].filter((t) => t !== 'none');

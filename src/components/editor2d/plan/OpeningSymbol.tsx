@@ -1,10 +1,10 @@
 import { memo, type PointerEvent } from 'react';
 import { DOORWAY_DEPTH } from '../../../lib/diagnostics';
-import { doorArcPath, doorSwing, doorSwingPath, doorwayRect, openingSegment, wallFrame } from '../../../lib/geometry';
-import { isFloorWindow } from '../../../lib/openings';
+import { clamp, doorArcPath, doorSwing, doorSwingPath, doorwayRect, openingSegment, wallFrame } from '../../../lib/geometry';
+import { isFloorWindow, wallLength } from '../../../lib/openings';
 import { WALL_T } from '../../../lib/planLayout';
 import type { Opening, Point, Room } from '../../../types/layout';
-import { ACCENT, DANGER, INK, PLAN_ID } from './planStyle';
+import { ACCENT, DANGER, INK, PLAN_ID, textEm } from './planStyle';
 
 /** 손가락·펜으로 잡기 쉬운 최소 터치 영역 (화면 px) */
 const MIN_TOUCH_PX = 44;
@@ -26,6 +26,18 @@ interface Props {
 /** 두 모서리로 만든 사각형 */
 function box(p: Point, q: Point) {
   return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x), height: Math.abs(p.y - q.y) };
+}
+
+const doorLabel = (width: number) => `중문 ${Math.round(width)}cm`;
+
+/** 베란다 쪽에 적는 중문 길이. 바닥 무늬 위에서도 읽히게 흰 테두리를 두름 */
+function DoorLabel({ at, width, upright, unit, color }: { at: Point; width: number; upright: boolean; unit: number; color: string }) {
+  const font = 10 * unit;
+  return (
+    <text x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={700} fill={color} stroke="#ffffff" strokeWidth={2.6 * unit} strokeLinejoin="round" paintOrder="stroke" transform={upright ? `rotate(-90 ${at.x} ${at.y})` : undefined} pointerEvents="none" data-veranda-door-label="">
+      {doorLabel(width)}
+    </text>
+  );
 }
 
 export const OpeningSymbol = memo(function OpeningSymbol({ op, room, blocked, selected, dragging, unit, onPointerDown }: Props) {
@@ -76,14 +88,22 @@ export const OpeningSymbol = memo(function OpeningSymbol({ op, room, blocked, se
     const mid = T / 2;
     const floor = isFloorWindow(op);
     // 통창은 두 짝 미서기(가운데서 겹치는 두 유리), 일반 창은 한 줄 이중 유리
-    const panes: [number, number, number][] = floor
+    // 길이를 정한 베란다 중문은 3D 와 같은 짝 수로 두 레일에 번갈아
+    const count = op.veranda?.panes;
+    const leaf = count ? (w - FRAME * 2) / count : 0;
+    const panes: [number, number, number][] = count
+      ? Array.from({ length: count }, (_, i) => [FRAME + leaf * i - (i ? 3 : 0), FRAME + leaf * (i + 1) + (i < count - 1 ? 3 : 0), mid + (i % 2 ? 2.4 : -2.4)])
+      : floor
       ? [
           [FRAME, w / 2 + 3, mid - 2.4],
           [w / 2 - 3, w - FRAME, mid + 2.4],
         ]
       : [[FRAME, w - FRAME, mid]];
+    // 좁은 중문의 글자가 벽 끝을 넘지 않게
+    const label = (textEm(doorLabel(w)) * 10 * unit) / 2 + 2 * unit;
+    const labelAt = clamp(op.offset + w / 2, label, Math.max(label, wallLength(op.wall, room) - label));
     return (
-      <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`창문 ${w}cm`}>
+      <g onPointerDown={(e) => onPointerDown(e, op)} aria-label={`${op.veranda ? '베란다 중문' : '창문'} ${w}cm`}>
         {cut}
         <rect {...rect(0, w, 0, T)} fill={selected ? '#eef2ff' : '#f0f9ff'} />
         <line {...line(0, w, 0)} stroke={ink} strokeWidth={thin * 1.2} />
@@ -98,6 +118,7 @@ export const OpeningSymbol = memo(function OpeningSymbol({ op, room, blocked, se
         ].map(([a, b]) => (
           <rect key={a} {...rect(a, b, 2.5, T - 2.5)} fill={ink} />
         ))}
+        {op.veranda && <DoorLabel at={at(labelAt - op.offset, T + 9 * unit)} width={w} upright={dir.x === 0} unit={unit} color={selected ? ACCENT : '#0369a1'} />}
         {hit}
       </g>
     );

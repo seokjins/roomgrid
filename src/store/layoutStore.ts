@@ -15,7 +15,7 @@ import { MAX_FURNITURE, sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, frameOpeningOverlaps, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
 import { findUnitSpot, moveOnWall, rehang, turnToNextWall, wallSpot } from '../lib/wallUnits';
-import { canAttach, carryItems, fromZone, inVeranda, newVeranda, roomItems, roomOpenings, sanitizeVeranda, clampDepth, seatOut, seatsOut, toZone, VERANDA_ID, verandaSpot, zoneAt, zoneOf } from '../lib/veranda';
+import { beyond, canAttach, fitDoor, sameVeranda, carryItems, fromZone, inVeranda, newVeranda, roomItems, roomOpenings, sanitizeVeranda, clampDepth, seatOut, seatsOut, toZone, VERANDA_ID, verandaSpot, zoneAt, zoneOf } from '../lib/veranda';
 import { ENTRYWAY_ID, newEntryway, sanitizeEntryway } from '../lib/entryway';
 import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf, widthRange } from '../lib/openings';
 import { findOpeningSpot } from '../lib/openingSpot';
@@ -139,8 +139,8 @@ export interface LayoutState {
   updateEntryway: (patch: Partial<Omit<Entryway, 'id'>>) => void;
   removeEntryway: () => void;
   /** 베란다의 벽·깊이 변경. 안의 가구도 따라 옮기고, 자리가 모자라 방으로 들여놓은 개수를 돌려줌. 붙일 수 없는 벽이면 null */
-  updateVeranda: (patch: Partial<Pick<Veranda, 'wall' | 'depth'>>, start?: MoveStart) => number | null;
-  /** 깊이 슬라이더를 놓음: start 부터 바뀐 것이 있으면 되돌리기 기록 한 번. 끄는 동안은 updateVeranda 에 start 를 주어 기록 없이 바꿈 */
+  updateVeranda: (patch: Partial<Pick<Veranda, 'wall' | 'depth' | 'doorWidth' | 'doorAlign'>>, start?: MoveStart) => number | null;
+  /** 깊이·중문 길이 슬라이더를 놓음: start 부터 바뀐 것이 있으면 되돌리기 기록 한 번. 끄는 동안은 updateVeranda 에 start 를 주어 기록 없이 바꿈 */
   commitVeranda: (start: MoveStart) => void;
   /** 베란다 바닥재 변경 */
   setVerandaFloor: (floor: VerandaFloor) => void;
@@ -176,6 +176,7 @@ let resizeBase: {
   furniture: Furniture[];
   wallFrames: WallFrame[];
   veranda: Veranda | null;
+  lastVeranda: Veranda | null;
   lastOpenings: Opening[];
   lastFurniture: Furniture[];
   lastFrames: WallFrame[];
@@ -355,7 +356,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
-    const zone = zoneAt(target, cx, cy, s.room, s.veranda);
+    const zone = zoneAt(target, cx, cy, s.room, s.veranda, beyond(roomOpenings(s)));
     const pos = isWallMounted(target.type)
       ? moveOnWall(target, cx, cy, s.room)
       : zone
@@ -552,11 +553,11 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = start ? { ...now, ...start.entry } : now;
     const cur = s.veranda;
     if (!cur || !now.veranda) return null;
-    const veranda = { ...cur, ...patch, ...(patch.depth !== undefined && { depth: clampDepth(patch.depth) }) };
-    if (start && veranda.depth === now.veranda.depth) return 0;
-    if (!start && veranda.wall === cur.wall && veranda.depth === cur.depth) return 0;
+    const veranda = fitDoor({ ...cur, ...patch, ...(patch.depth !== undefined && { depth: clampDepth(patch.depth) }) }, s.room);
+    if (sameVeranda(veranda, now.veranda)) return 0;
     if (!canAttach(veranda.wall, s.openings)) return null;
-    const carried = carryItems(s.furniture, s.room, cur, veranda, indoorSpot({ ...s, veranda }));
+    // 중문만 바뀌면 베란다 안의 가구는 그대로
+    const carried = veranda.wall === cur.wall && veranda.depth === cur.depth ? { furniture: s.furniture, moved: 0 } : carryItems(s.furniture, s.room, cur, veranda, indoorSpot({ ...s, veranda }));
     set({ veranda, ...clearDoor({ ...s, furniture: carried.furniture }, veranda), dirty: true, ...(!start && recordHistory(s, null)) });
     return carried.moved;
   },
@@ -564,7 +565,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   commitVeranda: ({ entry, dirty }) => {
     const s = get();
     if (!s.veranda || !entry.veranda) return;
-    if (s.veranda.depth === entry.veranda.depth) {
+    if (sameVeranda(s.veranda, entry.veranda)) {
       if (s.veranda !== entry.veranda) set({ veranda: entry.veranda, furniture: entry.furniture, wallFrames: entry.wallFrames, dirty });
       return;
     }
@@ -733,20 +734,23 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const { room, openings, furniture, wallFrames, veranda } = s;
     const next = normalizeRoom({ ...room, ...patch });
     if (next.width === room.width && next.depth === room.depth && next.wallHeight === room.wallHeight) return;
-    if (!resizeBase || resizeBase.veranda !== veranda || resizeBase.lastOpenings !== openings || resizeBase.lastFurniture !== furniture || resizeBase.lastFrames !== wallFrames) {
-      resizeBase = { room, openings, furniture, wallFrames, veranda, lastOpenings: openings, lastFurniture: furniture, lastFrames: wallFrames };
+    if (!resizeBase || resizeBase.lastVeranda !== veranda || resizeBase.lastOpenings !== openings || resizeBase.lastFurniture !== furniture || resizeBase.lastFrames !== wallFrames) {
+      resizeBase = { room, openings, furniture, wallFrames, veranda, lastVeranda: veranda, lastOpenings: openings, lastFurniture: furniture, lastFrames: wallFrames };
     }
-    const fitted = fitLayout(resizeBase.room, next, resizeBase.openings, resizeBase.furniture, resizeBase.wallFrames, false, veranda);
+    // 벽이 중문보다 짧아지면 중문도 줄임. 이어서 다시 넓히면 원래 폭으로
+    const shrunk = resizeBase.veranda && fitDoor(resizeBase.veranda, next);
+    const fitted = fitLayout(resizeBase.room, next, resizeBase.openings, resizeBase.furniture, resizeBase.wallFrames, false, shrunk);
     resizeBase.lastOpenings = fitted.openings;
     resizeBase.lastFurniture = fitted.furniture;
     resizeBase.lastFrames = fitted.wallFrames;
+    resizeBase.lastVeranda = shrunk;
     // 줄어든 벽에서 밀려난 문이 베란다 벽으로 옮겨 오면 베란다를 접고 안의 가구를 들여놓음
     if (veranda && !canAttach(veranda.wall, fitted.openings)) {
       const carried = carryItems(fitted.furniture, next, veranda, null, indoorSpot({ room: next, openings: fitted.openings, veranda: null }));
       set({ room: next, ...fitted, furniture: carried.furniture, veranda: null, selectedId: s.selectedId === VERANDA_ID ? null : s.selectedId, dirty: true, ...recordHistory(s, 'room') });
       return;
     }
-    set({ room: next, ...fitted, dirty: true, ...recordHistory(s, 'room') });
+    set({ room: next, ...fitted, veranda: shrunk, dirty: true, ...recordHistory(s, 'room') });
   },
 
   getSnapshot: () => {
@@ -757,7 +761,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   applySnapshot: (snapshot, meta) => {
     // 범위를 벗어난 저장본(수동 편집 등)도 안전하게: 방 크기를 보정하고 벽 밖 요소를 안쪽으로
     const room = normalizeRoom(snapshot.room);
-    const veranda = sanitizeVeranda(snapshot.veranda, snapshot.openings);
+    const veranda = sanitizeVeranda(snapshot.veranda, snapshot.openings, room);
     const fitted = fitLayout(snapshot.room, room, snapshot.openings, snapshot.furniture.map(sanitizeFurniture), sanitizeFrames(snapshot.wallFrames), true, veranda);
     lastRecord = { key: '', time: 0 };
     set({

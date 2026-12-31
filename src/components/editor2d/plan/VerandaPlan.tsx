@@ -24,10 +24,12 @@ export const VerandaPlan = memo(function VerandaPlan({ room, veranda, unit, sele
   const inner: [number, number][] = [[0, T], [0, end], [L, end], [L, T]];
   const band = `${path([...outer, ...[...inner].reverse()])} Z`;
   const label = `베란다 ${veranda.depth}cm`;
-  const mid = at(L / 2, (T + end) / 2);
   const ground = verandaFloor(veranda.floorMaterial);
   const upright = floor.height > floor.width;
   const font = 11 * unit;
+  // 중문 길이(OpeningSymbol)가 벽 바로 바깥에 적히므로 그 아래로. 두 줄이 들어가지 않으면 생략 (깊이는 옆 치수선에 있음)
+  const row = Math.max((T + end) / 2, T + 22 * unit);
+  const mid = at(L / 2, row);
   return (
     <g onPointerDown={onPointerDown} data-veranda={veranda.wall} style={{ cursor: 'pointer' }} aria-label={label}>
       <defs>
@@ -46,7 +48,7 @@ export const VerandaPlan = memo(function VerandaPlan({ room, veranda, unit, sele
       <path d={path(outer)} fill="none" stroke={INK} strokeWidth={Math.max(1.6, 1.4 * unit)} />
       <path d={path(inner)} fill="none" stroke={INK} strokeWidth={Math.max(2.2, 1.9 * unit)} />
       {selected && <rect x={floor.x + 2 * unit} y={floor.y + 2 * unit} width={floor.width - 4 * unit} height={floor.height - 4 * unit} fill={ACCENT} fillOpacity={0.06} stroke={ACCENT} strokeWidth={1.8 * unit} strokeDasharray={`${6 * unit} ${4 * unit}`} />}
-      {textEm(label) * font < Math.max(floor.width, floor.height) - 10 && (
+      {row + font * 0.6 < end && textEm(label) * font < Math.max(floor.width, floor.height) - 10 && (
         <text x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={600} fill={selected ? ACCENT : ground.plan.text} transform={upright ? `rotate(-90 ${mid.x} ${mid.y})` : undefined} pointerEvents="none">
           {label}
         </text>

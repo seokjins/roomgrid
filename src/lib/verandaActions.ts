@@ -11,8 +11,8 @@ export function addVerandaOrExplain() {
   else if (result === 'no-wall') toast('네 벽에 모두 문이 있어 베란다를 붙일 벽이 없어요. 문을 옮기거나 지운 뒤 다시 눌러 주세요');
 }
 
-/** 베란다의 벽·깊이를 바꿈. 자리가 모자라 방으로 들어온 가구가 있으면 알림 */
-export function changeVeranda(patch: Partial<Pick<Veranda, 'wall' | 'depth'>>) {
+/** 베란다의 벽·깊이·중문을 바꿈. 자리가 모자라 방으로 들어온 가구가 있으면 알림 */
+export function changeVeranda(patch: Partial<Pick<Veranda, 'wall' | 'depth' | 'doorWidth' | 'doorAlign'>>) {
   const moved = useLayoutStore.getState().updateVeranda(patch);
   if (moved === null) toast('문이 있는 벽에는 베란다를 붙일 수 없어요. 문을 다른 벽으로 옮긴 뒤 골라 주세요');
   else tellMoved(moved);
@@ -22,22 +22,22 @@ const tellMoved = (moved: number) => {
   if (moved > 0) toast(`베란다에 들어가지 않는 가구 ${moved}개를 방 안으로 옮겼어요`);
 };
 
-/** 깊이 슬라이더를 끄는 동안의 상태 */
-export interface DepthDrag {
+/** 깊이·중문 길이 슬라이더를 끄는 동안의 상태 */
+export interface VerandaDrag {
   start: MoveStart;
   moved: number;
 }
 
-export const beginDepth = (): DepthDrag => ({ start: useLayoutStore.getState().beginMove(), moved: 0 });
+export const beginVerandaDrag = (): VerandaDrag => ({ start: useLayoutStore.getState().beginMove(), moved: 0 });
 
 /** 끄는 동안: 되돌리기 기록 없이 화면에만 바로 반영 */
-export function dragDepth(drag: DepthDrag, depth: number) {
+export function dragVeranda(drag: VerandaDrag, patch: Partial<Pick<Veranda, 'depth' | 'doorWidth'>>) {
   const s = useLayoutStore.getState();
-  if (s.veranda?.depth !== depth) drag.moved = s.updateVeranda({ depth }, drag.start) ?? 0;
+  if (s.veranda && (Object.keys(patch) as (keyof typeof patch)[]).some((k) => s.veranda?.[k] !== patch[k])) drag.moved = s.updateVeranda(patch, drag.start) ?? 0;
 }
 
 /** 놓았을 때: 되돌리기 기록 한 번 */
-export function endDepth({ start, moved }: DepthDrag) {
+export function endVerandaDrag({ start, moved }: VerandaDrag) {
   useLayoutStore.getState().commitVeranda(start);
   tellMoved(moved);
 }

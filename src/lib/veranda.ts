@@ -1,5 +1,5 @@
 import { isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WindowOpening } from '../types/layout';
+import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDoorAlign, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, WALLS, isHorizontalWall, treatmentOf, wallLength } from './openings';
@@ -9,7 +9,7 @@ import { isVerandaFloor } from './verandaFloors';
 
 /**
  * 베란다: 외벽 하나의 바깥으로 이어 붙인 좁은 공간 (순수 함수, 단위 cm).
- *  - 저장하는 것은 붙은 벽과 깊이뿐이다. 그 벽의 창문은 저장본에 그대로 있고, 그릴 때만 베란다 바깥벽으로 옮겨 보인다.
+ *  - 저장하는 것은 붙은 벽과 깊이, 바닥재, 중문의 폭과 자리뿐이다. 그 벽의 창문은 저장본에 그대로 있고, 그릴 때만 베란다 바깥벽으로 옮겨 보인다.
  *    그래서 베란다를 지우면 벽과 창문이 저절로 원래 모습으로 돌아온다.
  *  - 방에서 보면 그 벽에는 유리 중문 하나가 난 것과 같다 → roomOpenings 가 바꿔 끼운 목록을 줌
  *  - 베란다 안의 가구는 도면 좌표가 방 바깥(0 보다 작거나 방 크기보다 큼)에 있고, 계산할 때는 베란다를 작은 방으로 본다.
@@ -29,6 +29,31 @@ export const VERANDA_GAP = 17;
 const DOOR_WIDTH = 180;
 const DOOR_HEIGHT = 210;
 
+/** 직접 정하는 중문 폭: 빠른 선택 · 최소 폭. 최대는 벽 길이 */
+export const DOOR_WIDTHS = [120, 160, 200, 240];
+export const MIN_DOOR_WIDTH = 80;
+const DOOR_ALIGNS: VerandaDoorAlign[] = ['left', 'center', 'right'];
+
+/** 벽 양 끝에서 띄우는 거리. 벽을 거의 채우면 남는 만큼만, 꽉 채우면 0 */
+const doorEdge = (width: number, L: number) => Math.min(EDGE_MARGIN, (L - width) / 2);
+/** 왼쪽·오른쪽으로 옮길 자리가 있는지 */
+export const canSlideDoor = (width: number, L: number) => L - width > EDGE_MARGIN * 2;
+const doorOffset = (align: VerandaDoorAlign, width: number, L: number) => (align === 'left' ? doorEdge(width, L) : align === 'right' ? L - width - doorEdge(width, L) : (L - width) / 2);
+/** 넓은 중문은 세 짝, 한 짝이 1.2m 를 넘으면 네 짝 */
+const doorPanes = (width: number) => (width < 150 ? 2 : width <= 360 ? 3 : 4);
+
+/** 중문 폭을 벽 안으로 맞추고, 기본값과 같은 자리는 지움. 바뀐 것이 없으면 받은 그대로 */
+export function fitDoor(v: Veranda, room: Room): Veranda {
+  if (v.doorWidth === undefined) return v;
+  const doorWidth = clamp(Math.round(v.doorWidth), MIN_DOOR_WIDTH, wallLength(v.wall, room));
+  if (doorWidth === v.doorWidth && v.doorAlign !== 'center') return v;
+  const { doorAlign, ...rest } = v;
+  return { ...rest, doorWidth, ...(doorAlign && doorAlign !== 'center' && { doorAlign }) };
+}
+
+/** 사용자가 바꾸는 값이 모두 같은지 (바닥재 제외) */
+export const sameVeranda = (a: Veranda, b: Veranda) => a.wall === b.wall && a.depth === b.depth && a.doorWidth === b.doorWidth && a.doorAlign === b.doorAlign;
+
 /** 베란다를 붙일 수 있는 벽: 드나드는 문이 없는 벽 */
 export const canAttach = (wall: Wall, openings: Opening[]) => !openings.some((o) => o.kind === 'door' && o.wall === wall);
 
@@ -40,17 +65,20 @@ export function newVeranda(openings: Opening[]): Veranda | null {
 }
 
 /** 저장본의 베란다. 없거나 쓸 수 없는 값이면 null */
-export function sanitizeVeranda(v: unknown, openings: Opening[]): Veranda | null {
+export function sanitizeVeranda(v: unknown, openings: Opening[], room: Room): Veranda | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { wall, depth, floorMaterial } = v as Partial<Veranda>;
+  const { wall, depth, floorMaterial, doorWidth, doorAlign } = v as Partial<Veranda>;
   if (!WALLS.includes(wall as Wall) || !canAttach(wall as Wall, openings)) return null;
-  return {
+  const made: Veranda = {
     id: VERANDA_ID,
     wall: wall as Wall,
     depth: clampDepth(depth),
     // 기본 바닥재(라이트 그레이 타일)는 저장하지 않음
     ...(isVerandaFloor(floorMaterial) && floorMaterial !== 'lightGray' && { floorMaterial }),
+    ...(typeof doorWidth === 'number' && Number.isFinite(doorWidth) && { doorWidth }),
+    ...(DOOR_ALIGNS.includes(doorAlign as VerandaDoorAlign) && { doorAlign }),
   };
+  return fitDoor(made, room);
 }
 
 /** 창 없는 벽에 붙인 베란다의 바깥창 */
@@ -60,18 +88,18 @@ function plainWindow(wall: Wall, room: Room): WindowOpening {
   return { id: VERANDA_ID, kind: 'window', wall, offset: (L - width) / 2, width, sillHeight: 90, height: Math.min(130, room.wallHeight - HEAD_MARGIN - 90) };
 }
 
-/** 베란다 벽에 난 유리 중문: 창문들을 모두 품는 폭으로, 바닥부터 */
-function glassDoor({ wall, depth }: Veranda, room: Room, openings: Opening[]): WindowOpening {
+/** 베란다 벽에 난 유리 중문: 정한 폭과 자리로, 정하지 않았으면 창문들을 모두 품는 폭으로. 바닥부터 */
+function glassDoor({ wall, depth, doorWidth, doorAlign }: Veranda, room: Room, openings: Opening[]): WindowOpening {
   const L = wallLength(wall, room);
   const own = openings.filter((o): o is WindowOpening => o.kind === 'window' && o.wall === wall);
   const outer = own.length ? own : [plainWindow(wall, room)];
   const from = Math.min(...outer.map((o) => o.offset));
   const to = Math.max(...outer.map((o) => o.offset + o.width));
-  const width = Math.min(Math.max(DOOR_WIDTH, own.length ? to - from : 0), L - EDGE_MARGIN * 2);
-  const offset = clamp((from + to - width) / 2, EDGE_MARGIN, L - EDGE_MARGIN - width);
+  const width = doorWidth === undefined ? Math.min(Math.max(DOOR_WIDTH, own.length ? to - from : 0), L - EDGE_MARGIN * 2) : Math.min(doorWidth, L);
+  const offset = doorWidth === undefined && !doorAlign ? clamp((from + to - width) / 2, EDGE_MARGIN, L - EDGE_MARGIN - width) : doorOffset(doorAlign ?? 'center', width, L);
   const height = Math.min(Math.max(DOOR_HEIGHT, ...outer.map((o) => o.sillHeight + o.height)), room.wallHeight - HEAD_MARGIN);
   const main = mainWindow(own);
-  return { id: VERANDA_ID, kind: 'window', wall, offset, width, sillHeight: 0, height, treatment: main ? treatmentOf(main) : 'none', veranda: { depth, outer } };
+  return { id: VERANDA_ID, kind: 'window', wall, offset, width, sillHeight: 0, height, treatment: main ? treatmentOf(main) : 'none', veranda: { depth, outer, ...(doorWidth !== undefined && { panes: doorPanes(width) }) } };
 }
 
 interface Spaced {
@@ -81,16 +109,15 @@ interface Spaced {
 }
 
 /** 문·창문 배열마다 마지막으로 만든 목록. 베란다의 바닥재만 바뀌면 같은 목록을 그대로 돌려줘 3D 를 다시 만들지 않게 */
-const cache = new WeakMap<Opening[], { room: Room; wall: Wall; depth: number; made: Opening[] }>();
+const cache = new WeakMap<Opening[], { room: Room; veranda: Veranda; made: Opening[] }>();
 
 /** 방 안에서 본 문·창문. 베란다가 붙은 벽의 창문들은 유리 중문 하나로 바뀜. 베란다가 없으면 받은 배열 그대로 */
 export function roomOpenings({ room, openings, veranda }: Spaced): Opening[] {
   if (!veranda) return openings;
-  const { wall, depth } = veranda;
   const kept = cache.get(openings);
-  if (kept && kept.room === room && kept.wall === wall && kept.depth === depth) return kept.made;
-  const made = [...openings.filter((o) => o.wall !== wall), glassDoor(veranda, room, openings)];
-  cache.set(openings, { room, wall, depth, made });
+  if (kept && kept.room === room && sameVeranda(kept.veranda, veranda)) return kept.made;
+  const made = [...openings.filter((o) => o.wall !== veranda.wall), glassDoor(veranda, room, openings)];
+  cache.set(openings, { room, veranda, made });
   return made;
 }
 
@@ -147,12 +174,24 @@ const fits = (f: Pick<Furniture, 'w' | 'd' | 'rotation'>, room: Room) => {
   return fw <= room.width && fd <= room.depth;
 };
 
-/** 가구를 이 자리로 끌었을 때 놓일 구역: 벽을 반 넘게 지나면 베란다. 들어가지 않는 크기면 방에 남음 */
-export function zoneAt(f: Furniture, x: number, y: number, room: Room, veranda: Veranda | null): Zone | null {
+/**
+ * 가구를 이 자리로 끌었을 때 놓일 구역. 방과 베란다는 유리 중문으로만 드나들고, 중문 양옆의 벽은 뚫지 못해 있던 쪽에 남음.
+ * 손가락이 빨라 중문 구간을 건너뛰어도 지나온 길이 중문을 지났으면 드나든 것으로 봄. 들어가지 않는 크기면 방에 남음
+ */
+export function zoneAt(f: Furniture, x: number, y: number, room: Room, veranda: Veranda | null, door: Pick<Opening, 'offset' | 'width'> | null): Zone | null {
   if (!veranda || !canStandOut(f)) return null;
-  const { origin, normal } = wallFrame(veranda.wall, room);
-  const out = -((x - origin.x) * normal.x + (y - origin.y) * normal.y);
-  if (out < VERANDA_GAP / 2) return null;
+  const { origin, dir, normal } = wallFrame(veranda.wall, room);
+  const outOf = (px: number, py: number) => -((px - origin.x) * normal.x + (py - origin.y) * normal.y);
+  const alongOf = (px: number, py: number) => (px - origin.x) * dir.x + (py - origin.y) * dir.y;
+  const line = VERANDA_GAP / 2;
+  const [from, to] = [outOf(f.x, f.y), outOf(x, y)];
+  let outside = to >= line;
+  if (door && outside !== from >= line) {
+    const [a, b] = [alongOf(f.x, f.y), alongOf(x, y)];
+    const through = (at: number) => at >= door.offset && at <= door.offset + door.width;
+    if (!through(b) && !through(a + ((b - a) * (line - from)) / (to - from))) outside = !outside;
+  }
+  if (!outside) return null;
   const zone = verandaZone(room, veranda);
   return fits(f, zone.room) ? zone : null;
 }

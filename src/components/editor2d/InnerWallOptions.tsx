@@ -93,7 +93,7 @@ export function InnerWallOptions({ item, room, layout }: { item: Furniture; room
 }
 
 /** 두 줄로 나눠 쓰는 이름 (좁은 버튼) */
-const twoLines = (a: string, b: string) => (
+export const twoLines = (a: string, b: string) => (
   <>
     <span className="block whitespace-nowrap">{a}</span>
     {b && <span className="block whitespace-nowrap">{b}</span>}
