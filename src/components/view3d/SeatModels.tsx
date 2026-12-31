@@ -1,8 +1,8 @@
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute } from 'three';
+import { BoxGeometry, SphereGeometry, Vector3, type BufferGeometry } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
 import type { PieceProps } from './CatalogModels';
-import { boardMat, fabricMat, gapMat, woodMat } from './materials';
+import { boardMat, fabricMat, woodMat } from './materials';
 import { RBox } from './parts';
 import { Rod, Turned, discProfile, useGeometry } from './pieces';
 import { SoftBox } from './soft';
@@ -173,75 +173,75 @@ export function Armchair({ w, d, h, tint }: PieceProps) {
 
 /* ---------- 빈백 ---------- */
 
-const RINGS = 20;
-const SEG = 40;
-/** 천을 이어 붙인 조각 수 */
-const PANELS = 6;
+/** 구체를 나눈 수 (세로선 · 위아래). 삼각형 약 800개 */
+const SEG = 24;
+const RINGS = 18;
+/** 등받이 꼭대기의 앞뒤 자리 (-1 = 뒤 끝, 1 = 앞 끝) */
+const PEAK = -0.4;
+/** 배가 가장 부른 높이 (그 자리 윗면 높이에 대한 비율) */
+const BELLY = 0.3;
+
+const ease = (a: number, b: number, v: number) => {
+  const t = clampNum((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** 윗면 높이 (전체 높이에 대한 비율): 뒤는 봉긋한 등받이, 앞은 낮고 가운데가 눌린 앉는 자리 */
+const loungeTop = (x: number, z: number) => {
+  const back = ease(0.24, PEAK, z) * Math.exp(-(Math.abs(x / 0.92) ** 3));
+  const dent = 0.13 * Math.exp(-(((z - 0.2) / 0.36) ** 2) - (x / 0.52) ** 2);
+  return 0.5 + 0.5 * back - dent;
+};
 
 /**
- * 빈백 몸통: 바닥은 평평하고 아래쪽이 퍼지며, 위로 갈수록 뒤로 모여 봉긋해지고 앉는 앞면은 오목하게 눌림.
- * 모든 정점이 가로 w · 세로 d · 높이 h 안에 들어감
+ * 빈백 몸통: 구체의 정점을 옮겨 만든 물방울 라운지 형태. 아래는 바닥(y = 0)에 넓고 평평하게 붙음.
+ * 비율로만 계산해 규격이 달라도 모양이 같고, 모든 정점이 가로 w · 세로 d · 높이 h 안에 들어감
  */
 function beanbagGeometry(w: number, d: number, h: number): BufferGeometry {
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  const smooth = (a: number, b: number, v: number) => {
-    const t = clampNum((v - a) / (b - a), 0, 1);
-    return t * t * (3 - 2 * t);
-  };
+  const g = new SphereGeometry(1, SEG, RINGS);
+  const { position: p, normal: n, uv } = g.attributes;
   for (let j = 0; j <= RINGS; j++) {
-    const t = j / RINGS; // 0 = 바닥, 1 = 꼭대기
-    const y = t < 0.5 ? h * 0.42 * (t / 0.5) ** 1.35 : h * (0.42 + 0.58 * Math.sin(((t - 0.5) / 0.5) * (Math.PI / 2)));
-    const v = y / h;
-    // 배가 가장 부른 높이는 아래에서 1/4 쯤
-    const wide = v < 0.26 ? 0.84 + 0.16 * Math.sin((v / 0.26) * (Math.PI / 2)) : Math.sqrt(Math.max(0, 1 - ((v - 0.26) / 0.74) ** 2.1));
-    const back = -0.3 * smooth(0.26, 1, v);
+    const tilt = (j / RINGS) * Math.PI;
+    const upper = tilt <= Math.PI / 2;
+    // 아래 반구: 배에서 바닥으로 말려 들어가는 옆면 → 평평한 밑면
+    const under = clampNum((tilt / Math.PI - 0.5) / 0.22, 0, 1) * (Math.PI / 2);
+    const r = upper ? Math.sin(tilt) ** 0.9 : under < Math.PI / 2 ? 1 - 0.16 * (1 - Math.cos(under)) : 0.84 * Math.max(0, (1 - tilt / Math.PI) / 0.28);
+    const rise = upper ? BELLY + (1 - BELLY) * Math.cos(tilt) ** 0.7 : BELLY * (1 - Math.sin(under));
     for (let i = 0; i <= SEG; i++) {
+      const at = j * (SEG + 1) + i;
       const a = (i / SEG) * Math.PI * 2;
-      const [cx, cz] = [Math.cos(a), Math.sin(a)];
-      // 앞쪽(+z)의 앉는 자리: 허리 높이에서 가장 깊음
-      const seat = Math.max(0, cz) ** 1.3 * smooth(0.3, 0.62, v) * (1 - smooth(0.84, 1, v));
-      // 조각 이음새와, 꼭대기로 모이며 깊어지는 주름
-      const seam = 1 - (0.014 + 0.05 * smooth(0.55, 0.95, v)) * Math.max(0, Math.cos(a * PANELS + 0.4)) ** 6 * smooth(0.02, 0.2, v);
-      const sag = 1 + 0.012 * Math.sin(a * 3 + v * 5) * smooth(0, 0.3, v) - 0.012;
-      const r = wide * (1 - 0.44 * seat) * seam * sag;
-      const z = clampNum(back + r * (cz < 0 ? 1 + back * smooth(0.2, 0.6, v) : 1) * cz, -1, 1);
-      position.push((cx * r * w) / 2, y, (z * d) / 2);
-      uv.push((i / SEG) * Math.PI * ((w + d) / 2), y * 1.4);
-      if (!j || i === SEG) continue;
-      const q = j * (SEG + 1) + i;
-      const p = q - SEG - 1;
-      index.push(p, q, p + 1, p + 1, q, q + 1);
+      // 꼭지로 모이는 옅은 봉제 주름
+      const crease = upper ? 1 - 0.022 * (0.5 + 0.5 * Math.cos(a * 6)) * Math.sin(tilt * 2) : 1;
+      const x = Math.sin(a) * r * crease;
+      const z = Math.cos(a) * r * crease + (upper ? PEAK * (1 - r * r) : 0);
+      p.setXYZ(at, (x * w) / 2, Math.max(0, rise * loungeTop(x, z) * h), (z * d) / 2);
+      uv.setXY(at, (i / SEG) * Math.PI * ((w + d) / 2), (j / RINGS) * (h + d / 2));
     }
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
   g.computeVertexNormals();
-  // 한 바퀴 돌아 만나는 자리와 꼭대기의 음영이 이어지도록
-  const n = g.attributes.normal;
-  for (let j = 0; j <= RINGS; j++) {
-    const [p, q] = [j * (SEG + 1), j * (SEG + 1) + SEG];
-    const sum = [n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)];
-    const len = Math.hypot(...sum) || 1;
-    for (const i of [p, q]) n.setXYZ(i, sum[0] / len, sum[1] / len, sum[2] / len);
-  }
-  for (let i = 0; i <= SEG; i++) n.setXYZ(RINGS * (SEG + 1) + i, 0, 1, 0);
+  // 한 바퀴 돌아 만나는 세로선과 꼭지의 음영이 이어지도록
+  const blend = (ids: number[]) => {
+    const v = ids.reduce((sum, k) => sum.add(new Vector3(n.getX(k), n.getY(k), n.getZ(k))), new Vector3()).normalize();
+    for (const k of ids) n.setXYZ(k, v.x, v.y, v.z);
+  };
+  for (let j = 1; j < RINGS; j++) blend([j * (SEG + 1), j * (SEG + 1) + SEG]);
+  blend(Array.from({ length: SEG + 1 }, (_, i) => i));
+  g.computeBoundingSphere();
   return g;
 }
 
-/** 빈백: 천 몸통 + 꼭대기 손잡이 끈. 바닥에 닿는 곳에 옅은 그늘 */
+/** 빈백: 천 몸통 + 꼭지의 작은 천 고리 */
 export function Beanbag({ w, d, h, tint }: PieceProps) {
   const fabric = tint ?? FURNITURE_CATALOG.beanbag.color;
-  const body = h - 0.012;
+  const loop = 0.034;
+  const body = h - loop;
   const geometry = useGeometry(() => beanbagGeometry(w, d, body), [w, d, body]);
   return (
     <>
       <mesh geometry={geometry} material={fabricMat(fabric)} castShadow receiveShadow />
-      <Turned profile={discProfile(Math.min(w, d) * 0.4, 0.001, 0.012)} seg={28} material={gapMat()} />
-      <SoftBox args={[0.1, 0.026, 0.028]} radius={0.011} position={[0, h - 0.013, -d * 0.15]} material={fabricMat(toneColor(fabric, -0.2))} />
+      <mesh position={[0, body - 0.008, (PEAK * d) / 2]} scale={[1, 1, 1.7]} material={fabricMat(toneColor(fabric, -0.18))} castShadow receiveShadow>
+        <torusGeometry args={[0.034, 0.008, 6, 14, Math.PI]} />
+      </mesh>
     </>
   );
 }
