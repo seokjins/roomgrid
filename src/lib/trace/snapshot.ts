@@ -59,6 +59,9 @@ const LAMP_REACH = 60;
 
 const KINDS: Partial<Record<TraceTag, number>> = { pane: KIND.pane, fluted: KIND.fluted, mirror: KIND.mirror, cloth: KIND.cloth };
 
+/** 깊은 주름 안에서 빛이 여러 번 되튀며 천 색이 거듭 곱해져 진해지는 만큼 미리 옅게 해 둠 */
+const unfold = (c: Color) => new Color(c.r ** 0.75, c.g ** 0.75, c.b ** 0.75);
+
 function toSurface(m: MeshStandardMaterial): Surface {
   const tag = tagOf(m);
   const p = m as MeshPhysicalMaterial;
@@ -69,7 +72,7 @@ function toSurface(m: MeshStandardMaterial): Surface {
   const bulb = tag === 'bulb' && lit;
   return {
     kind: bulb ? KIND.bulb : (tag && KINDS[tag]) ?? KIND.solid,
-    color: tag === 'mirror' ? new Color(0.9, 0.915, 0.91) : m.color,
+    color: tag === 'mirror' ? new Color(0.9, 0.915, 0.91) : tag === 'drape' ? unfold(m.color) : m.color,
     roughness: m.roughness,
     metalness: m.metalness,
     emissive,

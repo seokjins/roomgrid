@@ -167,9 +167,13 @@ export function plainCloth(g: BufferGeometry) {
   return g;
 }
 
+/** 창을 등진 진한 천이 검게 뭉개지지 않도록, 어두운 색일수록 조금 밝힘 */
+const DYE_LIFT = 0.8;
+
 /** 암막 천의 색을 바꿈. 재질의 값만 고치므로 형상·셰이더·텍스처는 그대로 */
 function dye(material: MeshPhysicalMaterial, color: string) {
-  material.color.set(color);
+  const c = material.color.set(color);
+  c.setRGB(c.r ** DYE_LIFT, c.g ** DYE_LIFT, c.b ** DYE_LIFT);
   material.sheenColor.set(toneColor(color, 0.35));
 }
 
