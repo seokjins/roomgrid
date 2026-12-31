@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isBathroom, isBuilt, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
 import { fitDoor } from './innerDoor';
@@ -29,7 +29,7 @@ export const SIZE_LABEL: Record<SizeKey, { name: string; short: string }> = {
 };
 
 /** 치수창에 보여 줄 칸: 원형 가구는 지름 하나, 러그는 두께를 바꾸지 않음 */
-export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) || isStructure(type) ? ['w', 'd'] : SIZE_KEYS);
+export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) || isBuilt(type) ? ['w', 'd'] : SIZE_KEYS);
 
 const WALL_LABEL: Record<SizeKey, { name: string; short: string }> = { w: { name: '길이', short: 'L' }, d: { name: '두께', short: 'T' }, h: SIZE_LABEL.h };
 
@@ -76,6 +76,7 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   wallAC: { w: { min: 60, max: 120 }, d: { min: 15, max: 35 }, h: { min: 20, max: 40 } },
   shoeRack: { w: { min: 40, max: 180 }, d: { min: 25, max: 45 }, h: { min: 60, max: 210 } },
   innerWall: { w: { min: 60, max: 600 }, d: { min: 8, max: 20 }, h: { min: HALF_WALL_H, max: 300 } },
+  bathroom: { w: { min: 110, max: 250 }, d: { min: 110, max: 250 }, h: { min: 220, max: 300 } },
 };
 
 export interface SizePreset {
@@ -264,6 +265,12 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'large', label: '대형', w: 100, d: 35, h: 105 },
   ],
   innerWall: [100, 150, 200, 250].map((w) => ({ id: `l${w}`, label: `${w}cm`, w, d: 10 })),
+  bathroom: [
+    { id: 'small', label: '소형 원룸', w: 140, d: 180 },
+    { id: 'standard', label: '표준 원룸', w: 150, d: 180 },
+    { id: 'officetel', label: '오피스텔 기본', w: 160, d: 200 },
+    { id: 'roomy', label: '여유형', w: 180, d: 220 },
+  ],
 };
 
 /** 옷장 문짝 수: 75cm 미만 1문(여닫이), 125cm 미만 2문, 그 이상 3문(슬라이딩) */
@@ -361,7 +368,7 @@ export function sizeRange(type: FurnitureType, key: SizeKey, rotation: Furniture
   const base = SIZE_LIMITS[type][key];
   const sideways = rotation % 180 !== 0;
   const roomMax =
-    key === 'h' ? room.wallHeight - (isStructure(type) ? 0 : CEILING_GAP) : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
+    key === 'h' ? room.wallHeight - (isBuilt(type) ? 0 : CEILING_GAP) : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
   return { min: base.min, max: Math.max(base.min, Math.min(base.max, roomMax)), byRoom: roomMax < base.max };
 }
 
@@ -376,8 +383,9 @@ export const innerWallHeight = (h: number, room: Pick<Room, 'wallHeight'>): numb
 export function clampSize(type: FurnitureType, key: SizeKey, value: number, rotation: Furniture['rotation'], room: Room): number {
   const { min, max } = sizeRange(type, key, rotation, room);
   if (!Number.isFinite(value)) return clamp(defaultSize(type)[key], min, max);
-  // 내부 벽은 세 가지 높이만: 완전 가벽은 천장고를 바꾸면 함께 따라감
+  // 내부 벽은 세 가지 높이만: 완전 가벽은 천장고를 바꾸면 함께 따라감. 화장실 벽은 언제나 방 벽과 같은 높이
   if (key === 'h' && isStructure(type)) return innerWallHeight(value, room);
+  if (key === 'h' && isBathroom(type)) return room.wallHeight;
   return clamp(Math.round(value), min, max);
 }
 

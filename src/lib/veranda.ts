@@ -1,4 +1,4 @@
-import { isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import { isBuilt, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDoorAlign, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
@@ -167,8 +167,8 @@ export const fromZone = <T extends Point>(p: T, zone: Zone): T => ({ ...p, x: p.
 /** 이 가구가 놓인 구역. 방 안에 있으면 null */
 export const zoneOf = (f: Point, room: Room, veranda: Veranda | null): Zone | null => (veranda && inVeranda(f, room) ? verandaZone(room, veranda) : null);
 
-/** 벽에 붙는 것과 내부 벽은 방에만 둠 */
-export const canStandOut = (f: Pick<Furniture, 'type'>) => !isStructure(f.type) && !isWallMounted(f.type);
+/** 벽에 붙는 것과 내부 벽·화장실은 방에만 둠 */
+export const canStandOut = (f: Pick<Furniture, 'type'>) => !isBuilt(f.type) && !isWallMounted(f.type);
 
 const fits = (f: Pick<Furniture, 'w' | 'd' | 'rotation'>, room: Room) => {
   const { fw, fd } = footprintSize(f);

@@ -1,9 +1,11 @@
 import { memo, type PointerEvent } from 'react';
 import { FURNITURE_CATALOG, furnitureName, isStructure } from '../../data/furnitureCatalog';
+import type { BathPlan } from '../../lib/bathroom';
 import { planFill } from '../../lib/colors';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
 import type { Furniture, Rect } from '../../types/layout';
+import { BathroomSymbol } from './plan/BathroomSymbol';
 import { FurnitureSymbol, labelArea } from './plan/FurnitureSymbol';
 import { ACCENT, DANGER, textEm } from './plan/planStyle';
 
@@ -14,8 +16,10 @@ interface Props {
   /** 환경 코칭 대상 (눈부심·외풍) */
   coached?: boolean;
   dragging: boolean;
-  /** 내부 벽의 방문이 도는 자리를 가구가 막고 있는지 */
+  /** 내부 벽의 방문이나 화장실 문이 도는 자리(안으로 열리는 화장실은 문 앞)를 가구가 막고 있는지 */
   doorBlocked?: boolean;
+  /** 화장실의 벽·문·기구 자리 (type 이 bathroom 일 때만) */
+  bath?: BathPlan;
   /** 글자를 놓을 자리 (방 방향, 가구 중심 기준). null 이면 글자를 숨기고, 없으면 가구 종류별 기본 자리 */
   labelSpot?: Rect | null;
   /** 화면 1px 이 몇 cm 인지 (글자·선 굵기를 화면 기준으로 유지) */
@@ -44,12 +48,13 @@ interface LabelLine {
 /**
  * 가로 w × 세로 h (cm) 안에 이름과 W×D 를 넣는 방법을 고름:
  * 두 줄 → 한 줄(이름 + 치수) → 이름만(축소) → 이름을 띄어쓰기에서 두 줄로 → 더 작은 이름 → 말줄임 → 표시 안 함
+ * least: 자리만 되면 쓸 가장 작은 글자 (화면 px)
  */
-export function fitLabel(name: string, size: string, areaW: number, h: number, unit: number): LabelLine[] {
+export function fitLabel(name: string, size: string, areaW: number, h: number, unit: number, least = 11): LabelLine[] {
   const w = areaW * 0.95; // 글자 폭은 추정값이라 조금 여유를 둠
   const min = MIN_NAME_PX * unit;
   const minSub = MIN_SIZE_PX * unit;
-  const want = Math.min(Math.max(Math.min(w, h) / 4, 11 * unit), 15 * unit);
+  const want = Math.min(Math.max(Math.min(w, h) / 4, least * unit), 15 * unit);
 
   const two = Math.min(want, w / textEm(name), h / 2.05);
   const sub = Math.min(two * 0.84, w / textEm(size));
@@ -99,6 +104,7 @@ export const FurnitureItem = memo(function FurnitureItem({
   coached = false,
   dragging,
   doorBlocked = false,
+  bath,
   labelSpot,
   unit,
   onPointerDown,
@@ -116,9 +122,10 @@ export const FurnitureItem = memo(function FurnitureItem({
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
   const name = item.type === 'diningTable' || isStructure(item.type) ? furnitureName(item) : meta.planLabel ?? meta.label;
-  const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit);
+  const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit, bath && 13);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
+  const pen = { fill, stroke, strokeWidth: (selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8), thin: Math.max(0.75 * unit, 0.6) };
   const grab = { w: Math.max(fw, MIN_GRAB_PX * unit), h: Math.max(fd, MIN_GRAB_PX * unit) };
 
   return (
@@ -131,19 +138,11 @@ export const FurnitureItem = memo(function FurnitureItem({
     >
       {isThin(item) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
       <g transform={`rotate(${item.rotation})`}>
-        <FurnitureSymbol
-          type={item.type}
-          w={item.w}
-          d={item.d}
-          h={item.h}
-          plantStyle={item.plantStyle}
-          door={item.door}
-          doorBlocked={doorBlocked}
-          fill={fill}
-          stroke={stroke}
-          strokeWidth={(selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8)}
-          thin={Math.max(0.75 * unit, 0.6)}
-        />
+        {bath ? (
+          <BathroomSymbol item={item} plan={bath} {...pen} blocked={doorBlocked} selected={selected} />
+        ) : (
+          <FurnitureSymbol type={item.type} w={item.w} d={item.d} h={item.h} plantStyle={item.plantStyle} door={item.door} doorBlocked={doorBlocked} {...pen} />
+        )}
       </g>
       {coached && !conflict && (
         <rect

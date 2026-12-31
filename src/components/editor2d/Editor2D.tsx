@@ -3,9 +3,11 @@ import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
-import { isFloorDecor, isStructure, isWallMounted } from '../../data/furnitureCatalog';
+import { isBathroom, isBuilt, isFloorDecor, isWallMounted } from '../../data/furnitureCatalog';
 import { floorShownColor } from '../../data/interiorCatalog';
+import { bathPlan } from '../../lib/bathroom';
 import { planFloorTint } from '../../lib/colors';
+import { BATH_DOORWAY } from '../../lib/diagnostics';
 import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
@@ -20,6 +22,7 @@ import { ENTRYWAY_ID, entrywayPlace } from '../../lib/entryway';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WallFrame } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
+import { bathLabelSpot } from './plan/BathroomSymbol';
 import { FrameSymbol } from './plan/FrameSymbol';
 import { MoveGuides } from './plan/MoveGuides';
 import { OpeningSymbol } from './plan/OpeningSymbol';
@@ -144,7 +147,7 @@ export function Editor2D() {
   const nudgeFurniture = useLayoutStore((s) => s.nudgeFurniture);
   const facing = useLayoutStore((s) => s.facing);
   const floor = useLayoutStore((s) => planFloorTint(floorShownColor(s.interior)));
-  const { conflictIds, blockedDoors } = useConflicts();
+  const { conflicts, conflictIds, blockedDoors } = useConflicts();
   const coaching = useCoaching();
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
 
@@ -178,7 +181,7 @@ export function Editor2D() {
   }, []);
   const layout = useMemo(() => planLayout(room, openings, size, veranda), [room, openings, size, veranda]);
   const { unit, viewBox } = layout;
-  const walls = useMemo(() => furniture.filter((f) => isStructure(f.type)), [furniture]);
+  const walls = useMemo(() => furniture.filter((f) => isBuilt(f.type)), [furniture]);
 
   // 방향키: 선택한 가구를 10cm 눈금씩 (Shift 는 1cm)
   useEffect(() => {
@@ -377,8 +380,10 @@ export function Editor2D() {
 
   const movingZone = movingItem && zoneOf(movingItem, room, veranda);
 
-  // 러그는 다른 가구 아래, 상판에 올린 미니 화분은 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
-  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isWallMounted(f.type) ? 3 : surfaceUnder(f, furniture) ? 2 : 1);
+  // 러그는 다른 가구 아래, 화장실은 그 위, 상판에 올린 미니 화분은 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
+  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isBathroom(f.type) ? 0.5 : isWallMounted(f.type) ? 3 : surfaceUnder(f, furniture) ? 2 : 1);
+  /** 안으로 열리는 화장실 문 앞의 드나드는 자리가 막혔는지 */
+  const bathBlocked = conflicts.some((c) => c.id.startsWith(BATH_DOORWAY));
   const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
 
   // 가구 안에 글자를 쓸 수 없는 것의 글자 자리: 러그는 가려지지 않는 구석, 파티션·벽에 기댄 거울은 몸체 옆 (이들끼리는 먼저 놓인 글자도 피함)
@@ -387,6 +392,7 @@ export function Editor2D() {
   const taken: Rect[] = [...swings, ...doorLabels.map((l) => l.box)];
   const labelSpots = new Map<string, Rect | null>();
   for (const f of furniture) {
+    if (isBathroom(f.type)) labelSpots.set(f.id, bathLabelSpot(bathPlan(f, room, seen), 58 * unit, 30 * unit));
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
     if (!isThin(f)) continue;
     const zone = zoneOf(f, room, veranda);
@@ -455,7 +461,8 @@ export function Editor2D() {
           conflict={conflictIds.has(f.id)}
           coached={coachIds.has(f.id)}
           dragging={f.id === draggingId}
-          doorBlocked={blockedDoors.has(f.id)}
+          doorBlocked={blockedDoors.has(f.id) || (isBathroom(f.type) && bathBlocked)}
+          bath={isBathroom(f.type) ? bathPlan(f, room, seen) : undefined}
           labelSpot={labelSpots.get(f.id)}
           unit={unit}
           onPointerDown={handleItemDown}

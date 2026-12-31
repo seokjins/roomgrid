@@ -1,7 +1,7 @@
-import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, inCategory, isRoundType } from '../../data/furnitureCatalog';
+import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, inCategory, isBathroom, isRoundType } from '../../data/furnitureCatalog';
 import { MAX_FURNITURE } from '../../lib/snapshot';
 import { VERANDA_DEPTH } from '../../lib/veranda';
-import { addEntrywayOrExplain, addVerandaOrExplain } from '../../lib/verandaActions';
+import { addBathroomOrExplain, addEntrywayOrExplain, addVerandaOrExplain } from '../../lib/verandaActions';
 import { FRAME_DEFAULT } from '../../lib/wallFrames';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -42,6 +42,7 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
   };
 
   const add = (type: FurnitureType) => {
+    if (isBathroom(type)) return addBathroomOrExplain();
     if (!addFurniture(type)) useCloudStore.getState().showToast('info', `가구는 방 하나에 ${MAX_FURNITURE}개까지 놓을 수 있어요`);
   };
 

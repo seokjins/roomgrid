@@ -1,3 +1,4 @@
+import { isBathroom } from '../data/furnitureCatalog';
 import { footprint, rectsOverlap } from './geometry';
 import type { Furniture, Rect, Room } from '../types/layout';
 
@@ -6,7 +7,7 @@ import type { Furniture, Rect, Room } from '../types/layout';
 /** 바닥이 그대로 보이게 자동 러그를 깔지 않는 침대류 */
 const BEDS: readonly Furniture['type'][] = ['bed', 'mattress', 'sofabed'];
 
-/** 책상 아래에 깔리는 러그 영역. 침대가 있는 방에는 깔지 않고, 다른 침대류 밑으로 들어가는 자리도 피함 */
+/** 책상 아래에 깔리는 러그 영역. 침대가 있는 방에는 깔지 않고, 다른 침대류나 화장실 밑으로 들어가는 자리도 피함 */
 export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
   const host = furniture.find((f) => f.type === 'desk');
   if (!host || furniture.some((f) => f.type === 'bed')) return null;
@@ -33,5 +34,5 @@ export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
   const y1 = Math.min(room.depth - 3, Math.max(...ys));
   if (x1 - x0 < 60 || y1 - y0 < 60) return null;
   const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  return furniture.some((f) => BEDS.includes(f.type) && rectsOverlap(footprint(f), rect)) ? null : rect;
+  return furniture.some((f) => (BEDS.includes(f.type) || isBathroom(f.type)) && rectsOverlap(footprint(f), rect)) ? null : rect;
 }

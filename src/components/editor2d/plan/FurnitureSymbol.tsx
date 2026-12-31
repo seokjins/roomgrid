@@ -248,7 +248,9 @@ function Bookshelf({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
 
 const SYMBOLS = { bed: Bed, desk: Desk, chair: Chair, wardrobe: Wardrobe, nightstand: Nightstand, bookshelf: Bookshelf, ...CATALOG_SYMBOLS };
 
+/** 화장실은 놓인 자리에 따라 벽과 안쪽이 달라져 따로 그림 (BathroomSymbol) */
 export function FurnitureSymbol({ type, ...rest }: SymbolProps & Pick<Furniture, 'type'>) {
+  if (type === 'bathroom') return null;
   const Symbol = SYMBOLS[type];
   return <Symbol {...rest} />;
 }

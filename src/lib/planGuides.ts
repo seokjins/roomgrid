@@ -1,5 +1,5 @@
 import type { Furniture, Point, Rect, Room } from '../types/layout';
-import { takesFloor } from '../data/furnitureCatalog';
+import { isBathroom, takesFloor } from '../data/furnitureCatalog';
 import { footprintParts } from './footprints';
 import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 
@@ -11,6 +11,8 @@ import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 const EPS = 0.05;
 /** 다른 가구·벽 정렬선에 끌려가는 최대 거리 (10cm 그리드 반 칸) */
 const ALIGN_SNAP = 5;
+/** 화장실 바깥벽에는 이만큼 가까우면 눈금보다 먼저 딱 붙음 */
+const WALL_SNAP = 8;
 
 /** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그와 머리 위의 벽걸이 에어컨은 제외) */
 const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && takesFloor(f.type));
@@ -44,13 +46,34 @@ function snapAxis(raw: number, len: number, roomLen: number, others: Rect[], axi
   return best;
 }
 
+/** 화장실 바깥벽 옆이면 그 벽에 딱 붙는 자리. 방 벽과 달리 넘어갈 수 있는 벽이라, 살짝 겹치게 끌어도 바깥으로 밀어냄 */
+function besideWall(raw: Rect, wall: Rect, room: Room): { axis: Axis; at: number } | null {
+  let best: { axis: Axis; at: number } | null = null;
+  let bestDist = WALL_SNAP;
+  for (const axis of ['x', 'y'] as Axis[]) {
+    const cross: Axis = axis === 'x' ? 'y' : 'x';
+    const shared = Math.min(startOf(raw, cross) + lenOf(raw, cross), startOf(wall, cross) + lenOf(wall, cross)) - Math.max(startOf(raw, cross), startOf(wall, cross));
+    if (shared <= EPS) continue;
+    const max = (axis === 'x' ? room.width : room.depth) - lenOf(raw, axis);
+    for (const at of [startOf(wall, axis) - lenOf(raw, axis), startOf(wall, axis) + lenOf(wall, axis)]) {
+      const d = Math.abs(at - startOf(raw, axis));
+      if (at < -EPS || at > max + EPS || d > bestDist) continue;
+      best = { axis, at };
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 /** 드래그 위치 보정: 벽·다른 가구 모서리·중심선에 맞추고, 없으면 10cm 그리드 */
 export function snapMove(item: Furniture, cx: number, cy: number, room: Room, furniture: Furniture[]): Point {
   const { fw, fd } = footprintSize(item);
   const others = neighbours(item, furniture).map(footprint);
+  const bath = furniture.find((f) => isBathroom(f.type) && f.id !== item.id);
+  const beside = bath ? besideWall({ x: cx - fw / 2, y: cy - fd / 2, w: fw, h: fd }, footprint(bath), room) : null;
   return {
-    x: snapAxis(cx - fw / 2, fw, room.width, others, 'x') + fw / 2,
-    y: snapAxis(cy - fd / 2, fd, room.depth, others, 'y') + fd / 2,
+    x: (beside?.axis === 'x' ? beside.at : snapAxis(cx - fw / 2, fw, room.width, others, 'x')) + fw / 2,
+    y: (beside?.axis === 'y' ? beside.at : snapAxis(cy - fd / 2, fd, room.depth, others, 'y')) + fd / 2,
   };
 }
 

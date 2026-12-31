@@ -74,7 +74,8 @@ export function CmStepper({ name, value, range, onChange }: { name: string; valu
       <div className="min-w-0 flex-1">
         <NumberStepper name={name} value={value} range={range} onChange={onChange} />
       </div>
-      <span className="shrink-0 text-[11px] font-semibold text-slate-500">cm</span>
+      {/* 태블릿의 좁은 가구 목록 칸에서는 단위를 빼고 숫자가 잘리지 않게 */}
+      <span className="shrink-0 text-[11px] font-semibold text-slate-500 sm:coarse:hidden">cm</span>
     </div>
   );
 }

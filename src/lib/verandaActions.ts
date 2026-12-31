@@ -51,6 +51,13 @@ export function removeVerandaOrExplain() {
   if (moved > 0) toast(`베란다에 있던 가구 ${moved}개를 방 안으로 옮겼어요. 되돌리기를 누르면 베란다와 함께 돌아와요`);
 }
 
+/** 방 모서리에 화장실을 놓음. 이미 있으면 그 화장실을 고름 */
+export function addBathroomOrExplain() {
+  const result = useLayoutStore.getState().addBathroom();
+  if (result === 'exists') toast('화장실은 방에 하나만 둘 수 있어요. 지금 있는 화장실을 골랐어요');
+  else if (result !== 'ok') toast(`방에 맞춰 ${result.w}×${result.d}cm로 줄여 놓았어요. 크기는 편집 패널에서 바꿀 수 있어요`);
+}
+
 /** 문 앞에 현관 구역을 만듦. 이미 있으면 그 현관을 고름 */
 export function addEntrywayOrExplain() {
   const result = useLayoutStore.getState().addEntryway();

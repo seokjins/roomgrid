@@ -1,5 +1,5 @@
 import type { DoorOpening, Entryway, EntrywayTile, Furniture, Opening, Point, Rect, Room, Wall } from '../types/layout';
-import { isStructure, isWallMounted } from '../data/furnitureCatalog';
+import { isBuilt, isWallMounted } from '../data/furnitureCatalog';
 import { footprint, rectsOverlap, wallFrame } from './geometry';
 import { WALL_PLAN_LABEL, wallLength } from './openings';
 
@@ -105,12 +105,12 @@ export function placeAt(wall: Wall, room: Room) {
 
 /** 이 가구가 내려앉는 깊이 (cm). 현관 안에 온전히 들어온 가구만 낮은 바닥에 놓이고, 걸친 가구는 방바닥에 얹힘 */
 export function entrywayDrop(f: Furniture, place: EntrywayPlace | null): number {
-  if (!place?.step || isWallMounted(f.type) || isStructure(f.type)) return 0;
+  if (!place?.step || isWallMounted(f.type) || isBuilt(f.type)) return 0;
   const r = footprint(f);
   const e = place.rect;
   const slack = 1;
   return r.x >= e.x - slack && r.y >= e.y - slack && r.x + r.w <= e.x + e.w + slack && r.y + r.h <= e.y + e.h + slack ? place.step : 0;
 }
 
-/** 내부 벽이 현관에 걸치면 낮은 바닥까지 내려오는 깊이 (cm) */
+/** 내부 벽이나 화장실이 현관에 걸치면 낮은 바닥까지 내려오는 깊이 (cm) */
 export const entrywaySkirt = (f: Furniture, place: EntrywayPlace | null): number => (place?.step && rectsOverlap(footprint(f), place.rect) ? place.step : 0);

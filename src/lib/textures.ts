@@ -606,6 +606,60 @@ function drawSoftSpot(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillRect(0, 0, w, h);
 }
 
+/* ---------- 욕실 타일 ---------- */
+
+/** 줄눈 (px): 이 거리 안은 줄눈, 바깥은 타일. 모서리는 살짝 둥글게 */
+const GROUT = { from: 0.55, to: 1.7, round: 3.2 };
+const ramp = (v: number, a: number, b: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** 타일 cols×rows 장이 놓인 한 장의 그림. 줄눈이 그림 가장자리에 걸쳐 있어 반복해도 이어짐 */
+function tileSheet(w: number, h: number, cols: number, rows: number, seed: number) {
+  const rand = rng(seed);
+  const tones = Array.from({ length: cols * rows }, () => rand() - 0.5);
+  const [tw, th] = [w / cols, h / rows];
+  const edge = new Float32Array(w * h);
+  const tone = new Float32Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      const [px, py] = [x + 0.5, y + 0.5];
+      const [fx, fy] = [px % tw, py % th];
+      edge[i] = Math.min(fx, tw - fx, fy, th - fy);
+      tone[i] = tones[Math.floor(py / th) * cols + Math.floor(px / tw)];
+    }
+  }
+  return { edge, tone };
+}
+
+/** 고른 색의 타일과 줄눈. spread = 장마다 다른 밝기, gloss = 타일의 거칠기 */
+function tileTexture(key: string, size: [number, number], tile: [number, number], grid: [number, number], look: { color: string; grout: number; spread: number; gloss: number; seed: number }) {
+  const [w, h] = size;
+  const sheet = () => tileSheet(w, h, ...grid, look.seed);
+  return makeSpec(
+    key,
+    size,
+    tile,
+    (ctx) => {
+      const { edge, tone } = sheet();
+      paintTone(ctx, w, h, look.color, (i) => look.grout + (1 + tone[i] * look.spread - look.grout) * ramp(edge[i], GROUT.from, GROUT.to));
+    },
+    () => {
+      const { edge, tone } = sheet();
+      return {
+        normal: normalCanvas(`${key}-n`, w, h, edge.map((e) => ramp(e, 0, GROUT.round)), 0.55, 0.55),
+        rough: grayCanvas(`${key}-r`, w, h, edge.map((e, i) => 0.92 + (look.gloss + tone[i] * 0.05 - 0.92) * ramp(e, GROUT.from, GROUT.to))),
+      };
+    },
+  );
+}
+
+/** 욕실 벽: 60×30cm 흰 유광 타일 */
+export const bathWallTexture = () => tileTexture('bath-wall', [SIZE, SIZE / 2], [1.2, 0.6], [2, 2], { color: '#f7f8f8', grout: 0.8, spread: 0.02, gloss: 0.3, seed: 41 });
+/** 욕실 바닥: 30×30cm 밝은 회색 무광 타일 */
+export const bathFloorTexture = () => tileTexture('bath-floor', [SIZE / 2, SIZE / 2], [0.6, 0.6], [2, 2], { color: '#d3d7da', grout: 0.82, spread: 0.035, gloss: 0.55, seed: 43 });
+
 /* ---------- 공개 API ---------- */
 
 export const veneerTexture = () => makeSpec('veneer', [SIZE, SIZE], [0.9, 0.9], drawVeneer, () => veneerRelief('veneer'));

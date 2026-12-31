@@ -1,16 +1,19 @@
-import { isFloorDecor, isStructure } from '../data/furnitureCatalog';
+import { isBathroom, isBuilt, isFloorDecor } from '../data/furnitureCatalog';
 import type { Furniture, Point, Rect, Room } from '../types/layout';
+import { bathFront, bathSwing } from './bathroom';
 import { footprintParts, placeRect } from './footprints';
 import { footprint, rectIntersectsSwing, rectsOverlap, type DoorSwing } from './geometry';
 import { doorSpan, swingLeaves, type DoorSpan } from './innerDoor';
 
-/** 방 안에 선 내부 벽: 방문이 도는 자리, 햇빛을 막는 자리 (순수 함수) */
+/** 방 안에 선 내부 벽과 화장실: 문이 도는 자리, 햇빛을 막는 자리 (순수 함수) */
 
 /** 문 앞뒤로 비워 두면 좋은 깊이 (cm) */
 const DOOR_FRONT = 60;
 
-/** 여닫이 방문의 문짝마다 도는 부채꼴 (방 좌표 cm). 바깥 현관문과 같은 모양이라 같은 함수로 검사하고 그림. 여닫이가 아니면 빈 배열 */
+/** 여닫이 방문과 밖으로 열리는 화장실 문이 도는 부채꼴 (방 좌표 cm). 바깥 현관문과 같은 모양이라 같은 함수로 검사하고 그림. 방 쪽으로 도는 문이 없으면 빈 배열 */
 export function innerSwings(wall: Furniture): DoorSwing[] {
+  const bath = isBathroom(wall.type) ? bathSwing(wall) : null;
+  if (bath) return [bath];
   const span = wall.door ? doorSpan(wall) : null;
   if (!span) return [];
   const out = span.door.side === 'back' ? -1 : 1;
@@ -54,8 +57,9 @@ export function innerDoorLabelSpot(wall: Furniture, furniture: Furniture[], room
   return { id: wall.id, width: span.door.width, box: spots.find(free) ?? spots[0], upright: wall.rotation % 180 !== 0 };
 }
 
-/** 드나들 수 있게 비워 둘 자리: 통로와 그 앞뒤, 여닫이면 문짝이 도는 자리까지 */
+/** 드나들 수 있게 비워 둘 자리: 통로와 그 앞뒤(화장실은 문 앞), 여닫이면 문짝이 도는 자리까지 */
 export function innerDoorway(wall: Furniture): Rect[] {
+  if (isBathroom(wall.type)) return [bathFront(wall), ...innerSwings(wall).map((s) => s.box)];
   const span = wall.door ? doorSpan(wall) : null;
   if (!span) return [];
   const front = placeRect({ x: span.from, y: -wall.d / 2 - DOOR_FRONT, w: span.door.width, h: wall.d + DOOR_FRONT * 2 }, wall);
@@ -112,9 +116,9 @@ const lightGap = (f: Furniture): DoorSpan | null => {
 /** 문 위 벽체(인방)의 바닥 자리 */
 const lintelRect = (f: Furniture, { from, door }: DoorSpan) => placeRect({ x: from, y: -f.d / 2, w: door.width, h: f.d }, f);
 
-/** 방 안의 내부 벽들. 없으면 늘 같은 빈 배열 */
+/** 방 안의 내부 벽과 화장실. 없으면 늘 같은 빈 배열 */
 export function wallBoxes(room: Room, furniture: Furniture[]): WallBox[] {
-  const walls = furniture.filter((f) => isStructure(f.type));
+  const walls = furniture.filter((f) => isBuilt(f.type));
   if (!walls.length) return NONE;
   const box = (r: Rect, from: number, to: number): WallBox => {
     const [x, z] = [(r.x - room.width / 2) / 100, (r.y - room.depth / 2) / 100];

@@ -1,5 +1,6 @@
-import { isWallMounted } from '../data/furnitureCatalog';
+import { isBathroom, isWallMounted } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, Veranda, WallFrame } from '../types/layout';
+import { fitBathroom } from './bathroom';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
@@ -114,7 +115,7 @@ export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: 
   );
   return {
     openings: fitted,
-    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : veranda && canStandOut(f) && inVeranda(f, from) ? fitOut(f, from, to, veranda) : fitFurniture(f, to))),
+    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : isBathroom(f.type) ? fitBathroom(f, from, to) : veranda && canStandOut(f) && inVeranda(f, from) ? fitOut(f, from, to, veranda) : fitFurniture(f, to))),
     wallFrames: fitFrames(frames, from, to, roomOpenings({ room: to, openings: fitted, veranda })),
   };
 }

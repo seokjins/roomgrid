@@ -1,5 +1,5 @@
 import type { AffiliateProduct, ShoppingType } from '../data/affiliateCatalog';
-import { furnitureName, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
+import { furnitureName, isFloorDecor, isBuilt, isPartition, isRoundType } from '../data/furnitureCatalog';
 import { COLOR_PRESETS, frameColor, furnitureTint } from '../lib/colors';
 import { isRoundRug } from '../lib/furnitureSize';
 import type { Furniture, WallFrame } from '../types/layout';
@@ -140,7 +140,7 @@ function fromFrame(f: WallFrame): Placed {
 /** 배치된 가구·액자를 묶고 상품을 연결. 크기가 다르면 따로, 모두 같으면 하나로. 상품이 있는 품목이 먼저, 그 안에서는 놓은 순서 */
 export function buildShoppingList(furniture: readonly Furniture[], frames: readonly WallFrame[], products: readonly AffiliateProduct[]): ShoppingItem[] {
   const groups = new Map<string, ShoppingItem>();
-  for (const base of [...furniture.filter((f) => !isStructure(f.type)).map(fromFurniture), ...frames.map(fromFrame)]) {
+  for (const base of [...furniture.filter((f) => !isBuilt(f.type)).map(fromFurniture), ...frames.map(fromFrame)]) {
     const found = groups.get(base.key);
     if (found) {
       found.count += 1;

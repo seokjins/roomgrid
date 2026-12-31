@@ -71,6 +71,7 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   flutedPartition: { type: 'flutedPartition', label: '모루유리 파티션', planLabel: '모루 파티션', category: 'appliance', w: 100, d: 10, h: 230, color: '#2f343b', accent: '#f1efea', fill: '#e2ecee' },
   // 공간·구조
   innerWall: { type: 'innerWall', label: '내부 벽(가벽)', planLabel: '내부 벽', category: 'structure', w: 150, d: 10, h: 240, color: '#f5f4f1', accent: '#c19a6b', fill: '#b4bfcd' },
+  bathroom: { type: 'bathroom', label: '화장실(욕실)', planLabel: '화장실', category: 'structure', w: 150, d: 180, h: 240, color: '#eceeef', accent: '#dfe3e6', fill: '#f1f5f8' },
 };
 
 export const CATEGORY_TABS: { id: CategoryId | 'all'; label: string }[] = [
@@ -117,17 +118,24 @@ export function furnitureName({ type, h }: Pick<Furniture, 'type' | 'h'>): strin
   if (type === 'washer') return h >= WASHER_TOWER_H ? '세탁·건조 타워' : '드럼 세탁기';
   if (type === 'diningTable') return h >= BAR_TABLE_H ? '바 테이블' : '식탁';
   if (type === 'innerWall') return h <= HALF_WALL_H ? '반가벽' : h <= SCREEN_WALL_H ? '파티션 벽' : '내부 벽';
+  if (type === 'bathroom') return '화장실';
   return FURNITURE_CATALOG[type].label;
 }
 
 /** 공간을 나누는 얇은 가벽 (바닥부터 천장 가까이까지) */
 export const isPartition = (type: FurnitureType) => type === 'slatPartition' || type === 'flutedPartition';
 
-/** 방의 구조(내부 벽): 사는 물건이 아니므로 쇼핑 목록에 넣지 않음 */
+/** 방 안에 세우는 내부 벽 */
 export const isStructure = (type: FurnitureType) => type === 'innerWall';
 
-/** 배치한 가구·액자 수 (내부 벽은 빼고) */
-export const countItems = (furniture: readonly Furniture[], frames: readonly WallFrame[] = []) => furniture.filter((f) => !isStructure(f.type)).length + frames.length;
+/** 방 안쪽 모서리에 두는 화장실 (방마다 하나) */
+export const isBathroom = (type: FurnitureType) => type === 'bathroom';
+
+/** 방의 구조(내부 벽·화장실): 사는 물건이 아니므로 가구 수와 쇼핑 목록에 넣지 않음 */
+export const isBuilt = (type: FurnitureType) => isStructure(type) || isBathroom(type);
+
+/** 배치한 가구·액자 수 (내부 벽과 화장실은 빼고) */
+export const countItems = (furniture: readonly Furniture[], frames: readonly WallFrame[] = []) => furniture.filter((f) => !isBuilt(f.type)).length + frames.length;
 
 /** 가로와 세로가 늘 같은 원형 가구: 치수는 지름 하나로 조절 */
 export const isRoundType = (type: FurnitureType) => type === 'cafeTable' || type === 'roundStool' || type === 'floorLamp' || type === 'plant';

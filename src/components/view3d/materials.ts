@@ -1,5 +1,7 @@
 import { Color, CustomBlending, DataTexture, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, SRGBColorSpace, Vector2, type Texture } from 'three';
 import {
+  bathFloorTexture,
+  bathWallTexture,
   beddingTexture,
   brushedTexture,
   createPbrMaps,
@@ -154,6 +156,21 @@ export const plasticMat = (color: string, roughness = 0.4) =>
 /** 도자기(머그·화분) */
 export const ceramicMat = (color: string) =>
   memo(`ceramic-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.32 }));
+
+/** 욕실 타일: 화장실이 있는 방에서만 만들어 벽마다 나눠 쓰고, 화장실이 사라지면 disposeBathTiles 로 내림 */
+export const bathWallMat = () => memo('bath-wall', () => new MeshStandardMaterial({ ...pbr('bath-wall', () => createPbrMaps(bathWallTexture())), roughness: 1 }));
+/** wet = 샤워 자리: 같은 타일을 조금 짙게 */
+export const bathFloorMat = (wet = false) =>
+  memo(wet ? 'bath-floor-wet' : 'bath-floor', () => new MeshStandardMaterial({ ...pbr('bath-floor', () => createPbrMaps(bathFloorTexture())), color: wet ? '#d9dee2' : '#ffffff', roughness: 1 }));
+
+/** 화장실을 지우면 타일 텍스처를 GPU 메모리에서 해제. 다시 놓으면 three.js 가 자동으로 다시 올림 */
+export function disposeBathTiles() {
+  for (const key of ['bath-wall', 'bath-floor', 'bath-floor-wet']) cache.get(key)?.dispose();
+  for (const key of ['bath-wall', 'bath-floor']) {
+    const maps = pbrCache.get(key);
+    if (maps) disposePbrMaps(maps);
+  }
+}
 
 const onePixel = (key: string, r: number, g: number, b: number) =>
   tex(key, () => {

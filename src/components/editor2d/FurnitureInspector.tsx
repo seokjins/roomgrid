@@ -1,4 +1,4 @@
-import { furnitureName, isStructure } from '../../data/furnitureCatalog';
+import { furnitureName, isBathroom, isStructure } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_PRESETS,
@@ -10,61 +10,20 @@ import {
   sizeLabel,
   sizeRange,
   type SizeKey,
-  type SizePreset,
 } from '../../lib/furnitureSize';
 import { furnitureTint, planFill } from '../../lib/colors';
 import { zoneOf } from '../../lib/veranda';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture } from '../../types/layout';
+import { BathroomInspector } from './BathroomInspector';
 import { ColorBar } from './ColorBar';
 import { InnerWallOptions } from './InnerWallOptions';
 import { NumberStepper } from './NumberStepper';
+import { PresetButton, RotateIcon } from './SizeParts';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
 type Variant = 'panel' | 'sheet' | 'body';
-
-const presetSize = (p: SizePreset) => `${p.w}×${p.d}${p.h ? `×${p.h}` : ''}`;
-
-function PresetButton({ preset, active, chip, onApply }: { preset: SizePreset; active: boolean; chip: boolean; onApply: () => void }) {
-  const tone = active
-    ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
-    : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50';
-  if (chip) {
-    return (
-      <button
-        type="button"
-        onClick={onApply}
-        aria-pressed={active}
-        className={`touch-target flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition coarse:items-center ${tone}`}
-      >
-        {preset.label}
-        <span className="text-[10px] font-medium tabular-nums">{presetSize(preset)}</span>
-      </button>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onApply}
-      aria-pressed={active}
-      className={`min-w-0 rounded-md border px-0.5 py-1 text-center leading-tight transition coarse:min-h-11 ${tone}`}
-    >
-      {/* 화분 종류는 "크기 + 식물 이름"이라 좁은 칸에서 두 줄로 */}
-      <span className={`block text-[11px] font-semibold ${preset.plantStyle ? 'break-keep' : 'truncate'}`}>{preset.label}</span>
-      <span className="block truncate text-[9.5px] tabular-nums">{presetSize(preset)}</span>
-    </button>
-  );
-}
-
-export function RotateIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-      <path d="M13 8a5 5 0 1 1-1.6-3.7" strokeLinecap="round" />
-      <path d="M11.8 1.6v3.2H8.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 /**
  * 회전 칸: [↻ 90°] 버튼 + 현재 각도(0°·90°·180°·270°).
@@ -140,6 +99,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const select = useLayoutStore((s) => s.select);
 
   if (!item) return null;
+  if (isBathroom(item.type)) return <BathroomInspector item={item} variant={variant} className={className} />;
 
   // 베란다에 놓인 가구의 크기는 베란다 안에서 정함
   const room = zoneOf(item, main, veranda)?.room ?? main;

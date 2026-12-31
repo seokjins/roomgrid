@@ -159,6 +159,9 @@ function useFadeMap(length = 1) {
 const WASH = 0.75;
 const COVE_WASH = 1.35;
 
+/** 간접등이 없는 보통 벽에 번지는 천장 조명의 빛 */
+const plainGlow = (color: string, cove: string, inside: boolean): Glow => ({ color: mixColor(color, cove, 0.5), opacity: inside ? 0.1 : 0.4, reach: WASH });
+
 /** 천장 조명이 벽 윗부분을 은은하게 물들이는 빛 (창·문 구멍은 건너뜀) */
 function WallWash({ panel, height, glow, lift }: { panel: Hole; height: number; glow: Glow; lift: number }) {
   const { color, opacity, reach } = glow;
@@ -187,7 +190,7 @@ function CrownMolding({ length, height }: { length: number; height: number }) {
 }
 
 /** 간접조명을 켜 두면 몰딩 아래에서 빛나는 간접등 띠. 전체뷰 전용 */
-function CrownStrip({ length, height, color, on }: { length: number; height: number; color: string; on: boolean }) {
+function CrownStrip({ length, height, color, on, ends = [false, false] }: { length: number; height: number; color: string; on: boolean; /** 모서리를 도는 끝은 띠를 끝까지 */ ends?: [boolean, boolean] }) {
   const mesh = useRef<Mesh<BufferGeometry, MeshBasicMaterial>>(null);
   useDaylight(
     ({ level }) => {
@@ -198,8 +201,8 @@ function CrownStrip({ length, height, color, on }: { length: number; height: num
     [color, on],
   );
   return (
-    <mesh ref={mesh} position={[length / 2, height - 0.053, 0.0135]}>
-      <boxGeometry args={[length - 0.04, 0.006, 0.01]} />
+    <mesh ref={mesh} position={[length / 2 + ((ends[0] ? 0 : 0.02) - (ends[1] ? 0 : 0.02)) / 2, height - 0.053, 0.0135]}>
+      <boxGeometry args={[length - (ends[0] ? 0 : 0.02) - (ends[1] ? 0 : 0.02), 0.006, 0.01]} />
       <meshBasicMaterial toneMapped={false} />
     </mesh>
   );
@@ -491,9 +494,9 @@ function doorParts(door: DoorOpening, flip: boolean, length: number, drop = 0) {
 /** 문짝 판의 테두리 단면: 비스듬히 올라왔다가 안쪽으로 다시 내려가는 베벨 */
 const LEAF_BEVEL = [[0, 0], [0.006, 0.006], [0.012, 0.006], [0.026, 0.0015], [0.03, 0]] as const;
 
-export function LeafPanel({ w, h, z, y, x }: { w: number; h: number; x: number; y: number; z: number }) {
+export function LeafPanel({ w, h, z, y, x, material = woodMat('#c49a6c', true) }: { w: number; h: number; x: number; y: number; z: number; material?: MeshStandardMaterial }) {
   const geometry = useGeometry(() => ring(-w / 2, w / 2, -h / 2, h / 2, LEAF_BEVEL), [w, h]);
-  return <mesh geometry={geometry} material={woodMat('#c49a6c', true)} position={[x, y, z]} />;
+  return <mesh geometry={geometry} material={material} position={[x, y, z]} />;
 }
 
 /** drop: 문 앞 현관이 방바닥보다 낮은 만큼 문도 아래로 길어짐 (m) */
@@ -763,7 +766,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
   const grooved = coveWalls(room, openings, coveOn).includes(wall);
   const glow: Glow = grooved && coveOn
     ? { color: cove, opacity: inside ? 0.62 : 0.5, reach: COVE_WASH }
-    : { color: mixColor(color, cove, 0.5), opacity: inside ? 0.1 : 0.4, reach: WASH };
+    : plainGlow(color, cove, inside);
   // 커튼박스가 있는 실내뷰에서는 커튼이 천장 홈 속까지 올라감
   const railTop = M(H) + (inside && grooved ? COVE_RISE - 0.035 : -0.022);
 
@@ -881,6 +884,30 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           </DecorLayer>
         </WallSide>
       )}
+    </>
+  );
+}
+
+/**
+ * 방 안에 선 벽이 바깥벽과 이어져 보이게 하는 빛과 그늘: 위아래의 옅은 그늘, 위쪽을 물들이는 천장 조명, 전체뷰의 간접등 띠.
+ * ends = 벽 끝이 모서리를 도는지 (왼쪽 · 오른쪽)
+ */
+export function WallGlow({ length, height, holes, lift, ends }: { length: number; height: number; holes: Hole[]; lift: number; ends: [boolean, boolean] }) {
+  const inside = useLook() === 'inside';
+  const { color, cove, coveOn } = useCeilingLight();
+  const panels = wallPanels(length, height, holes);
+  const glow = plainGlow(color, cove, inside);
+  // 띠는 벽에서 2cm 나와 있어, 모서리를 도는 끝은 그만큼 길게
+  const [a, b] = ends.map((e) => (e ? 1.85 : 0));
+  return (
+    <>
+      <WallShade panels={panels} height={height} lift={lift} lit={false} />
+      {panels.filter((p) => p.v1 >= height - 0.01).map((p) => (
+        <WallWash key={p.u0} panel={p} height={height} glow={glow} lift={lift} />
+      ))}
+      <group visible={!inside} position={[-M(a), 0, 0]}>
+        <CrownStrip length={M(length + a + b)} height={M(height)} color={cove} on={coveOn} ends={ends} />
+      </group>
     </>
   );
 }

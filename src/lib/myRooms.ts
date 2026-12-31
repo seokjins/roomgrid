@@ -499,7 +499,7 @@ export function keepCurrentWork(slot?: string): boolean {
   const s = useLayoutStore.getState();
   if (s.visiting && !s.dirty) return true;
   const snapshot = s.getSnapshot();
-  const fresh: LayoutSnapshot = { ...snapshot, room: DEFAULT_ROOM, openings: DEFAULT_OPENINGS, furniture: createMockFurniture(), wallFrames: [], interior: DEFAULT_INTERIOR, veranda: undefined, entryway: undefined };
+  const fresh: LayoutSnapshot = { ...snapshot, room: DEFAULT_ROOM, openings: DEFAULT_OPENINGS, furniture: createMockFurniture(), wallFrames: [], interior: DEFAULT_INTERIOR, veranda: undefined, entryway: undefined, bathroom: undefined };
   return contentKey(snapshot) === contentKey(fresh) || keepWork(snapshot, s.title, slot);
 }
 

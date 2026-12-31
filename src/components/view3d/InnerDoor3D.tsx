@@ -17,7 +17,7 @@ import { DoorSwingFloor, LEAF_T, LeafPanel } from './RoomShell';
 
 /** 문틀이 벽면을 덮는 폭 · 벽면에서 나온 두께 */
 const LAP = 0.009;
-const PROUD = 0.013;
+export const PROUD = 0.013;
 /** 여닫이가 열려 있는 각도 */
 const OPEN = (78 * Math.PI) / 180;
 const SLIM = '#33363a';
@@ -31,7 +31,7 @@ interface Props {
 }
 
 /** 통로 둘레를 감싸는 문틀. jamb = 통로 안쪽으로 들어온 두께 */
-function Frame({ span: { from, to, head }, d, lintel, jamb, material }: Props & { jamb: number; material: ReturnType<typeof paintMat> }) {
+export function Frame({ span: { from, to, head }, d, lintel, jamb, material }: Omit<Props, 'span'> & { span: Pick<DoorSpan, 'from' | 'to' | 'head'>; jamb: number; material: ReturnType<typeof paintMat> }) {
   const [a, b, h] = [M(from), M(to), M(head)];
   const depth = d + PROUD * 2;
   const top = lintel ? h + LAP : h;
@@ -48,7 +48,7 @@ function Frame({ span: { from, to, head }, d, lintel, jamb, material }: Props & 
 /** 문짝 없는 통로의 얇은 문틀: 루버·몰딩이 잘린 자리를 마감함 */
 export const OpenFrame = (props: Props) => <Frame {...props} jamb={0.012} material={paintMat('#efebe4', 0.45)} />;
 
-const SWING_JAMB = 0.02;
+export const SWING_JAMB = 0.02;
 
 /** 여닫이 방문: 문틀 + 원목 문짝 + 레버 손잡이. 넓으면 좌우 두 짝 */
 export function SwingDoor({ span, d, lintel }: Props) {

@@ -17,6 +17,8 @@ export const PLAN_ID = {
   verandaTile: 'plan-veranda-tile',
   verandaClip: 'plan-veranda-clip',
   entrywayTile: 'plan-entryway-tile',
+  bathTile: 'plan-bath-tile',
+  bathClip: 'plan-bath-clip',
 } as const;
 
 /** 글자 폭 추정 (em): 한글 1, 숫자·기호 약 0.6 */

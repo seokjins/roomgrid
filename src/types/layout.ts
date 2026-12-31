@@ -39,7 +39,8 @@ export type FurnitureType =
   | 'standAC'
   | 'wallAC'
   | 'shoeRack'
-  | 'innerWall';
+  | 'innerWall'
+  | 'bathroom';
 
 /** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
 export type PlantStyle = 'mini' | 'medium' | 'large';
@@ -68,6 +69,22 @@ export interface InnerDoor {
   glass?: 'clear';
 }
 
+/** 화장실 문의 자리: 도면에서 왼쪽(세운 벽면은 위쪽) · 가운데 · 오른쪽(아래쪽) */
+export type BathDoorAlign = 'left' | 'center' | 'right';
+
+/** 화장실 문. 기본값인 항목은 비워 둠 (lib/bathroom) */
+export interface BathDoor {
+  /** 문이 난 벽면 (도면 기준). S = 앞면(아래) · N = 뒷면(위) · W = 왼쪽 · E = 오른쪽 */
+  side: Wall;
+  align: BathDoorAlign;
+  /** 폭 (cm) */
+  width: number;
+  /** 방 쪽으로 열리는 외여닫이. 없으면 화장실 안쪽으로 열림 */
+  outward?: true;
+  /** 방에서 문을 바라볼 때 경첩이 오른쪽. 없으면 왼쪽 */
+  hinge?: 'right';
+}
+
 export type Rotation = 0 | 90 | 180 | 270;
 
 export interface Furniture {
@@ -93,6 +110,8 @@ export interface Furniture {
   finish?: WallFinish;
   /** 내부 벽의 방문·개구부 (type 이 innerWall 일 때만). 없으면 막힌 벽 */
   door?: InnerDoor;
+  /** 화장실 문 (type 이 bathroom 일 때만) */
+  bath?: BathDoor;
 }
 
 export type Wall = 'N' | 'E' | 'S' | 'W';
@@ -214,6 +233,22 @@ export interface Entryway {
   tile: EntrywayTile;
 }
 
+/**
+ * 방 안쪽 모서리에 두는 화장실. 방마다 하나.
+ * 편집하는 동안에는 가구 목록의 'bathroom' 하나로 다뤄 선택·이동·진단을 그대로 쓰고, 저장할 때만 이 모양으로 떼어 놓는다.
+ * 가구 목록에 넣어 저장하면 화장실을 모르는 이전 버전의 앱에서 방 전체가 열리지 않는다.
+ */
+export interface Bathroom {
+  id: 'bathroom';
+  /** 중심점 (cm) */
+  x: number;
+  y: number;
+  /** 바깥 치수: 도면의 가로 · 세로 (cm) */
+  w: number;
+  d: number;
+  door: BathDoor;
+}
+
 export interface Point {
   x: number;
   y: number;
@@ -273,6 +308,8 @@ export interface LayoutSnapshot {
   veranda?: Veranda;
   /** 현관 구역이 있을 때만 */
   entryway?: Entryway;
+  /** 화장실이 있을 때만 */
+  bathroom?: Bathroom;
 }
 
 /** 좌상단 기준 사각형 */

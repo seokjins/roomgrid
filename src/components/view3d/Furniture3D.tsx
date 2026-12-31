@@ -1,7 +1,7 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { isFloorDecor, isStructure } from '../../data/furnitureCatalog';
+import { isBathroom, isBuilt, isFloorDecor, isStructure } from '../../data/furnitureCatalog';
 import { forgetTap, rememberTap, PICK_SLOP_PX, repeatTapTarget, TAP_MAX_MS } from '../../lib/touchTap';
 import { curtainOver, type Sides } from '../../lib/treatments';
 import { entrywayDrop, entrywayPlace } from '../../lib/entryway';
@@ -11,6 +11,7 @@ import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { footprint } from '../../lib/geometry';
 import { reliefPush } from '../../lib/wallRelief';
+import { Bathroom3D } from './Bathroom3D';
 import { M, toWorld } from './coords';
 import { usePatternOf } from './wallPattern';
 import { FurnitureModel } from './FurnitureModels';
@@ -32,9 +33,9 @@ const NO_CURTAIN: Sides = [0, 0, 0, 0];
 const NO_PUSH = { x: 0, y: 0 };
 
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
-  // 루버·몰딩이 튀어나온 벽에 붙인 가구는 3D 에서만 그 두께만큼 앞에 섬 (도면 위치는 그대로). 내부 벽은 바깥벽에 맞닿아야 하므로 그대로
+  // 루버·몰딩이 튀어나온 벽에 붙인 가구는 3D 에서만 그 두께만큼 앞에 섬 (도면 위치는 그대로). 내부 벽과 화장실은 바깥벽에 맞닿아야 하므로 그대로
   const relief = reliefPush(footprint(item), room, usePatternOf());
-  const push = isStructure(item.type) || inVeranda(item, room) ? NO_PUSH : relief;
+  const push = isBuilt(item.type) || inVeranda(item, room) ? NO_PUSH : relief;
   const [x, z] = toWorld(item.x + push.x, item.y + push.y, room);
   // 2D 시계방향 회전 = 위에서 볼 때 시계방향 = Y축 음의 회전
   const rotY = (-item.rotation * Math.PI) / 180;
@@ -81,6 +82,8 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
           <Rug3D w={item.w} d={item.d} color={item.color} />
         ) : isStructure(item.type) ? (
           <InnerWall3D item={item} room={room} />
+        ) : isBathroom(item.type) ? (
+          <Bathroom3D item={item} room={room} />
         ) : (
           <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} curtain={curtain} />
         )}

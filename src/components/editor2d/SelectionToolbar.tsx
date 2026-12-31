@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { furnitureName } from '../../data/furnitureCatalog';
+import { furnitureName, isBathroom } from '../../data/furnitureCatalog';
+import { BATH_SIDE_NAME, bathDoorOf } from '../../lib/bathroom';
 import { frameColor, planFill } from '../../lib/colors';
 import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
@@ -139,14 +140,15 @@ export function SelectionToolbar() {
   }
 
   const fp = footprint(selected);
+  const bath = isBathroom(selected.type);
 
   return (
     <div className="flex h-9 items-center gap-3 whitespace-nowrap coarse:h-12">
       <div className="flex min-w-0 items-center gap-2">
         <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(selected) }} />
         <span className="shrink-0 text-sm font-semibold text-slate-800">{furnitureName(selected)}</span>
-        <span className="truncate text-xs tabular-nums text-slate-500" title="가로×세로×높이 · 회전 · 왼쪽 위 모서리 위치">
-          {selected.w}×{selected.d}×{selected.h}cm · {selected.rotation}° · ({Math.round(fp.x)}, {Math.round(fp.y)})
+        <span className="truncate text-xs tabular-nums text-slate-500" title={`가로×세로×높이 · ${bath ? '문이 난 벽면' : '회전'} · 왼쪽 위 모서리 위치`}>
+          {selected.w}×{selected.d}×{selected.h}cm · {bath ? `문 ${BATH_SIDE_NAME[bathDoorOf(selected).side]}` : `${selected.rotation}°`} · ({Math.round(fp.x)}, {Math.round(fp.y)})
         </span>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">

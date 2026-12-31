@@ -487,7 +487,7 @@ function InnerDoorway({ d, span, stroke, thin, blocked }: { d: number; span: Doo
   );
 }
 
-export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf'>, (p: SymbolProps) => JSX.Element> = {
+export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf' | 'bathroom'>, (p: SymbolProps) => JSX.Element> = {
   mattress: Mattress,
   sofabed: SofaBed,
   cornerDesk: CornerDesk,

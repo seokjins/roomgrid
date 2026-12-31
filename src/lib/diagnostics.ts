@@ -1,6 +1,7 @@
-import { furnitureName, isMovableSeat, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
+import { furnitureName, isBathroom, isBuilt, isMovableSeat, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import type { Furniture, Opening, Rect, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
+import { BATH_FRONT, alongWall, bathDoorOf, bathDoorRoom, bathFront, bathroomOf } from './bathroom';
 import { footprintParts, surfaceUnder } from './footprints';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { innerSwings, swingHitsRoom } from './innerWalls';
@@ -25,7 +26,7 @@ const label = furnitureName;
 const withSubject = (name: string) => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 > 0 ? '이' : '가'}`;
 
 /** 펼치거나 세워 두면 방을 가르는 것: 걸어 들어갈 자리가 끊기는지까지 검사 */
-const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type) || isStructure(f.type);
+const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.type) || isBuilt(f.type);
 
 /** 중문 앞에서 비어 있는지 보는 깊이와, 드나드는 데 필요한 폭 (cm) */
 const DOOR_FRONT = 40;
@@ -52,6 +53,35 @@ function doorBlockers(door: Pick<Opening, 'wall' | 'offset' | 'width'>, room: Ro
     at = Math.max(at, b);
   }
   return end - at >= DOOR_CLEAR ? [] : [...new Set(spans.map((s) => s.f))];
+}
+
+/** 화장실 문 앞의 드나드는 자리가 막혔다는 항목들의 id 첫머리 */
+export const BATH_DOORWAY = 'passage:bathroom';
+/** 화장실 문 앞에서 이만큼 안쪽까지 막히면 드나들 수 없고, 그 너머 BATH_FRONT 까지는 좁은 것으로 봄 (cm) */
+const BATH_BLOCK = 50;
+
+/** 안으로 열리는 화장실 문 앞의 드나드는 자리에 놓인 가구들. blocked = 몸이 지나갈 폭이 남지 않음 */
+function bathDoorway(bath: Furniture, furniture: Furniture[], hosts: (string | undefined)[], parts: Rect[][]): { items: Furniture[]; blocked: boolean } {
+  const front = bathFront(bath);
+  const near = bathFront(bath, BATH_BLOCK);
+  const flat = bathDoorOf(bath).side === 'N' || bathDoorOf(bath).side === 'S';
+  const [start, end] = flat ? [near.x, near.x + near.w] : [near.y, near.y + near.h];
+  const items: Furniture[] = [];
+  const spans: { f: Furniture; a: number; b: number }[] = [];
+  furniture.forEach((f, i) => {
+    if (f.id === bath.id || hosts[i]) return;
+    if (parts[i].some((r) => rectsOverlap(r, front))) items.push(f);
+    for (const r of parts[i]) if (rectsOverlap(r, near)) spans.push({ f, a: Math.max(start, flat ? r.x : r.y), b: Math.min(end, flat ? r.x + r.w : r.y + r.h) });
+  });
+  spans.sort((p, q) => p.a - q.a);
+  let [at, widest] = [start, 0];
+  for (const { a, b } of spans) {
+    widest = Math.max(widest, a - at);
+    at = Math.max(at, b);
+  }
+  widest = Math.max(widest, end - at);
+  const blocked = widest < DOOR_CLEAR;
+  return { items: blocked ? [...new Set(spans.map((s) => s.f))] : items, blocked };
 }
 
 /**
@@ -103,15 +133,29 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
     });
   }
 
-  // 내부 벽의 여닫이 방문도 현관문과 똑같이
+  // 내부 벽의 여닫이 방문과 밖으로 열리는 화장실 문도 현관문과 똑같이
   for (const wall of furniture) {
     const swings = innerSwings(wall);
     if (!swings.length) continue;
+    const bath = isBathroom(wall.type);
     furniture.forEach((f, i) => {
       if (f.id === wall.id || hosts[i] || inVeranda(f, room) || !parts[i].some((r) => swings.some((swing) => rectIntersectsSwing(r, swing)))) return;
-      conflicts.push({ id: `door:${wall.id}:${f.id}`, type: 'door', ids: [f.id], message: `${withSubject(label(f))} 방문 스윙 반경 침범` });
+      conflicts.push({ id: `door:${wall.id}:${f.id}`, type: 'door', ids: [f.id], message: `${withSubject(label(f))} ${bath ? '화장실 문 열림' : '방문 스윙'} 반경 침범` });
     });
-    if (swingHitsRoom(swings, room)) conflicts.push({ id: `door:${wall.id}:room`, type: 'door', ids: [wall.id], message: `${label(wall)}의 방문이 방 벽에 걸려 다 열리지 않음` });
+    if (swingHitsRoom(swings, room)) conflicts.push({ id: `door:${wall.id}:room`, type: 'door', ids: [wall.id], message: `${bath ? '화장실 문이' : `${label(wall)}의 방문이`} 방 벽에 걸려 다 열리지 않음` });
+  }
+
+  // 안으로 열리는 화장실 문은 문 바로 앞의 드나드는 자리를 봄
+  const bathroom = bathroomOf(furniture);
+  if (bathroom && !bathDoorOf(bathroom).outward) {
+    const { items, blocked } = bathDoorway(bathroom, furniture, hosts, parts);
+    const gap = bathDoorRoom(bathroom, room);
+    if (gap < BATH_FRONT) {
+      conflicts.push({ id: `${BATH_DOORWAY}:room`, type: 'passage', ids: [bathroom.id], message: gap < BATH_BLOCK ? `화장실 문 앞이 방 벽에 막힘 (${Math.round(gap)}cm)` : `화장실 문 앞 출입 통로가 좁음 (${Math.round(gap)}cm)` });
+    } else if (items.length) {
+      const who = items.length > 1 ? '가구들이' : withSubject(label(items[0]));
+      conflicts.push({ id: BATH_DOORWAY, type: 'passage', ids: items.map((f) => f.id), message: `${who} 화장실 문 앞 출입 통로를 ${blocked ? '막음' : '좁힘'}` });
+    }
   }
 
   // 베란다보다 큰 가구
@@ -151,6 +195,11 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
   frames.forEach((f, i) => {
     for (const o of frameOpeningOverlaps(f, openings)) {
       conflicts.push({ id: `frame:${f.id}:${o.id}`, type: 'frame', ids: [f.id], message: `액자가 ${OPENING_LABEL[o.kind]}과 겹침` });
+    }
+    // 화장실이 붙은 자리의 액자는 타일 벽 뒤로 가려짐
+    const covered = bathroom && alongWall(bathroom, f.wall, room);
+    if (covered && f.offset < covered.to && f.offset + f.width > covered.from) {
+      conflicts.push({ id: `frame:${f.id}:${bathroom.id}`, type: 'frame', ids: [f.id], message: '액자가 화장실에 가려짐' });
     }
     for (const g of frames.slice(i + 1)) {
       if (framesOverlap(f, g)) conflicts.push({ id: `frame:${f.id}:${g.id}`, type: 'frame', ids: [f.id, g.id], message: '액자끼리 겹침' });

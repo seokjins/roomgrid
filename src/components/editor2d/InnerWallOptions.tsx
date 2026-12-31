@@ -112,7 +112,8 @@ const DOOR_TYPES: { id: InnerDoorType | 'none'; label: ReactNode; hint: string }
 const SPOT_ORDER: InnerDoorSpot[] = ['left', 'center', 'right'];
 const SPOT_LABEL = ['왼쪽', '가운데', '오른쪽'];
 
-const ACTION =
+/** 상태를 뒤집는 작은 버튼 */
+export const ACTION =
   'min-h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-1 py-1 text-[11px] font-semibold leading-tight text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 active:bg-indigo-100 coarse:min-h-11';
 
 /** 너비: 빠른 선택 + 5cm 슬라이더 + 1cm 숫자 입력 */

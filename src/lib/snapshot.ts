@@ -59,7 +59,7 @@ const WALL_FINISHES: WallFinish[] = ['white', 'wood'];
 
 /** 이전 저장본에 없는 색·화분 종류는 비워 두고(기본값으로 그려짐), 잘못된 값은 버림 */
 export function sanitizeFurniture(f: Furniture): Furniture {
-  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, ...rest } = f;
+  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, bath: _bath, ...rest } = f;
   const color = normalizeColor(rawColor);
   const plantStyle = f.type === 'plant' && PLANT_STYLES.includes(rawStyle as PlantStyle) ? rawStyle : undefined;
   const finish = f.type === 'innerWall' && WALL_FINISHES.includes(rawFinish as WallFinish) ? rawFinish : undefined;
