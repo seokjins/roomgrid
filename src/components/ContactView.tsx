@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useBackLayer } from '../hooks/useBackLayer';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { CATEGORIES, listInquiries, PAGE, sentInquiries, storedPasskey, storePasskey, type Category, type InquiryRow, type Problem } from '../lib/inquiry';
+import { listReports, type ReportCounts } from '../lib/reportAdmin';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { AdminLogin } from './board/AdminLogin';
 import { Badges, Choice, day, PLAIN, PRIMARY, PROBLEMS, Spinner, type Notify } from './board/parts';
 import { PostDetail } from './board/PostDetail';
+import { ReportList } from './board/ReportList';
 import { WriteForm } from './board/WriteForm';
 
 type Screen = { name: 'list' } | { name: 'write' } | { name: 'post'; row: InquiryRow };
@@ -17,7 +19,7 @@ interface Props {
   privacy: ReactNode;
 }
 
-/** 문의하기. 일반 이용자는 자기가 보낸 문의만, 관리자는 모든 문의를 봄. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
+/** 문의하기. 일반 이용자는 자기가 보낸 문의만, 관리자는 모든 문의와 신고를 봄. 앱 안의 창(ContactPanel)과 /contact 페이지(src/contact.tsx)가 함께 씀 */
 export function ContactView({ isMember, notify, privacy }: Props) {
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [category, setCategory] = useState<Category | null>(null);
@@ -27,6 +29,9 @@ export function ContactView({ isMember, notify, privacy }: Props) {
   const [busy, setBusy] = useState(false);
   const [passkey, setPasskey] = useState(storedPasskey);
   const [asking, setAsking] = useState(false);
+  /** 관리자 모드에서 신고 목록을 보는 중 */
+  const [reports, setReports] = useState(false);
+  const [counts, setCounts] = useState<ReportCounts>({});
   const online = useNetworkStatus();
   const root = useRef<HTMLDivElement>(null);
   const listTop = useRef(0);
@@ -37,6 +42,8 @@ export function ContactView({ isMember, notify, privacy }: Props) {
   const leaveAdmin = useCallback(() => {
     storePasskey(null);
     setPasskey(null);
+    setReports(false);
+    setCounts({});
   }, []);
 
   const load = useCallback(
@@ -70,6 +77,14 @@ export function ContactView({ isMember, notify, privacy }: Props) {
     void latest.current(null);
     return () => void turn.current++;
   }, [category, passkey, isMember, online]);
+
+  // 신고는 따로 알림이 없으므로, 관리자 모드를 켜면 기다리는 신고 수를 탭에 보여 줌. 실패하면 신고 탭에서 다시 받음
+  useEffect(() => {
+    if (!passkey) return;
+    let live = true;
+    void listReports(passkey, '접수').then((r) => live && r.ok && setCounts(r.data.counts));
+    return () => void (live = false);
+  }, [passkey]);
 
   // 화면을 옮기면 맨 위부터, 목록으로 돌아오면 보던 자리로
   const scroller = () => root.current?.closest('[role=dialog], [data-scroll]');
@@ -106,6 +121,28 @@ export function ContactView({ isMember, notify, privacy }: Props) {
           >
             로그아웃
           </button>
+        </div>
+      )}
+
+      {passkey && screen.name === 'list' && (
+        <div role="group" aria-label="관리자 목록" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          {[false, true].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={reports === on}
+              onClick={() => setReports(on)}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition ${reports === on ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              {on ? '신고' : '문의'}
+              {on && !!counts['접수'] && (
+                <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold leading-5 text-white">
+                  {counts['접수']}
+                  <span className="sr-only">건 처리 전</span>
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       )}
 
@@ -146,7 +183,20 @@ export function ContactView({ isMember, notify, privacy }: Props) {
         />
       )}
 
-      {screen.name === 'list' && (
+      {screen.name === 'list' && passkey && reports && (
+        <ReportList
+          passkey={passkey}
+          notify={notify}
+          counts={counts}
+          onCounts={setCounts}
+          onDenied={() => {
+            leaveAdmin();
+            notify('error', PROBLEMS.denied);
+          }}
+        />
+      )}
+
+      {screen.name === 'list' && !(passkey && reports) && (
         <>
           <div className="flex items-center justify-between gap-3">
             <p className="break-keep text-sm leading-snug text-slate-600">궁금한 점이나 불편한 점을 보내 주세요. 보낸 문의는 나와 운영자만 볼 수 있어요.</p>

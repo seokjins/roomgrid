@@ -56,7 +56,7 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<Res
 }
 
 /** 틀린 비밀번호처럼 결과 안에 담겨 오는 거절을 풀어 줌 */
-async function callChecked<T>(name: string, args: Record<string, unknown>): Promise<Result<T>> {
+export async function callChecked<T>(name: string, args: Record<string, unknown>): Promise<Result<T>> {
   const r = await call<{ ok: boolean; error?: Problem } & T>(name, args);
   if (!r.ok || r.data.ok) return r;
   return { ok: false, error: r.data.error ?? 'failed' };

@@ -1,7 +1,7 @@
 -- RoomGrid: 공유된 방 신고하기. 여러 번 실행해도 결과가 같다.
 -- shared_layouts.sql, inquiry_board.sql, share_limits.sql 다음에 실행한다. share_limits.sql 을 다시 실행했다면 이 파일도 다시 실행할 것.
 --
--- 앱은 report_room() 으로만 신고를 남기고, 표는 직접 읽거나 쓰지 못한다. 신고는 Supabase 대시보드의 Table Editor 에서 본다.
+-- 앱은 report_room() 으로만 신고를 남기고, 표는 직접 읽거나 쓰지 못한다. 신고는 [문의하기]의 관리자 모드에서 본다 (20261231000000_report_admin.sql).
 -- 게스트도 신고할 수 있고, 한 곳(IP)에서 10분에 5번, 하루 20번까지. IP 는 신고에 적지 않고 횟수를 세는 기록에만 하루 남는다.
 
 begin;
