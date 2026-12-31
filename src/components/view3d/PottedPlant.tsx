@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import { BufferGeometry, Euler, Float32BufferAttribute, Quaternion, QuadraticBezierCurve3, TubeGeometry, Vector3 } from 'three';
+import { Euler, Quaternion } from 'three';
 import { toneColor } from '../../lib/colors';
 import { rng } from '../../lib/textures';
 import type { PlantStyle } from '../../types/layout';
+import { useSharedGeometry } from './geometryPool';
+import { leafGeometry, midribGeometry, pebbles, soilGeometry, type LeafShape } from './leaf';
 import { ceramicMat, leafMat, paintMat, woodMat } from './materials';
 import type { V3 } from './parts';
-import { Rod, Turned, useGeometry } from './pieces';
+import { Ball, Rod, Turned, cordGeometry } from './pieces';
 
 /**
  * 크기를 조절하는 화분. 전체를 늘이지 않고 포트·받침·줄기 길이·잎 크기와 개수를 지름과 높이에서 다시 계산한다.
@@ -18,62 +20,13 @@ const GREENS: Record<PlantStyle, string[]> = {
   large: ['#4f8449', '#5d9253', '#437540'],
 };
 const STEM = '#6b8a4a';
-
-interface LeafShape {
-  /** 잎 폭의 분포: 0 = 잎자루, 1 = 끝 */
-  outline: (t: number) => number;
-  /** 가운데 잎맥을 따라 접힌 정도 */
-  fold: number;
-  /** 끝으로 갈수록 아래로 처지는 각도 (rad) */
-  droop: number;
-  /** 가장자리가 갈라진 깊이 (몬스테라) */
-  split?: number;
-  rows: number;
-}
+const RIB: Record<PlantStyle, string> = { mini: '#93b67c', medium: '#6f9a63', large: '#86a86c' };
 
 const LEAF: Record<PlantStyle, LeafShape> = {
   mini: { outline: (t) => Math.sin(Math.PI * t ** 0.85) ** 0.55, fold: 0.14, droop: 0.45, rows: 8 },
   medium: { outline: (t) => Math.sin(Math.PI * t ** 0.62) ** 0.75, fold: 0.14, droop: 0.7, split: 0.5, rows: 30 },
   large: { outline: (t) => Math.sin(Math.PI * t ** 0.82) ** 0.62, fold: 0.3, droop: 1, rows: 14 },
 };
-
-/** 잎 한 장: 원점에서 +z 로 뻗으며 끝이 아래로 휨 */
-function leafGeometry(len: number, width: number, { outline, fold, droop, split = 0, rows }: LeafShape): BufferGeometry {
-  const cols = 6;
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  let y = 0;
-  let z = 0;
-  for (let j = 0; j <= rows; j++) {
-    const t = j / rows;
-    const pitch = -droop * t ** 1.4;
-    if (j) {
-      y += (Math.sin(pitch) * len) / rows;
-      z += (Math.cos(pitch) * len) / rows;
-    }
-    // 잎 가장자리에서 잎맥 쪽으로 파고드는 갈래 (밑동과 끝은 그대로)
-    const cut = split * Math.max(0, Math.cos(t * Math.PI * 2 * 6)) ** 3 * Math.min(1, Math.max(0, (t - 0.18) * 6)) * Math.min(1, Math.max(0, (0.93 - t) * 8));
-    const half = (width / 2) * outline(t);
-    for (let i = 0; i <= cols; i++) {
-      const s = (i / cols) * 2 - 1;
-      const x = s * half * (1 - cut * Math.abs(s));
-      const up = Math.abs(x) * fold;
-      position.push(x, y + up * Math.cos(pitch), z - up * Math.sin(pitch));
-      uv.push(x, t * len);
-      if (!j || !i) continue;
-      const q = j * (cols + 1) + i;
-      const p = q - cols - 1;
-      index.push(p - 1, q - 1, p, p, q - 1, q);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
 
 interface Leaf {
   pos: V3;
@@ -170,15 +123,13 @@ function grow(style: PlantStyle, r: number, y0: number, y1: number, potR: number
   return { leaves, len, width: len * 0.4 };
 }
 
-/** 흙에서 잎자루까지 바깥으로 휘는 줄기 */
+/** 흙에서 잎자루까지 바깥으로 휘는 줄기: 처음에는 곧게 오르다가 끝에서 바깥으로 기움 */
 function Stem({ from, to, r }: { from: V3; to: V3; r: number }) {
-  const geo = useGeometry(() => {
-    const a = new Vector3(...from);
-    const b = new Vector3(...to);
-    // 처음에는 곧게 오르다가 끝에서 바깥으로 기움
-    const mid = new Vector3(a.x + (b.x - a.x) * 0.3, a.y + (b.y - a.y) * 0.62, a.z + (b.z - a.z) * 0.3);
-    return new TubeGeometry(new QuadraticBezierCurve3(a, mid, b), 7, r, 6);
-  }, [...from, ...to, r]);
+  const geo = useSharedGeometry(`stem|${[...from, ...to].map((v) => v.toFixed(4)).join()}|${r}`, () => {
+    const mid = [from[0] + (to[0] - from[0]) * 0.3, from[1] + (to[1] - from[1]) * 0.62, from[2] + (to[2] - from[2]) * 0.3];
+    const at = (t: number, k: number) => from[k] * (1 - t) ** 2 + mid[k] * 2 * t * (1 - t) + to[k] * t * t;
+    return cordGeometry(Array.from({ length: 8 }, (_, i): V3 => [at(i / 7, 0), at(i / 7, 1), at(i / 7, 2)]), r, false, 5);
+  });
   return <mesh geometry={geo} material={leafMat(STEM)} castShadow />;
 }
 
@@ -197,11 +148,14 @@ export function PottedPlant({ w, h, pot, plantStyle }: { w: number; h: number; p
   const { radius: R, height: H, stand, base } = potSize(plantStyle, r, h);
   const soil = base + H - Math.min(0.02, H * 0.12);
   const growth = useMemo(() => grow(plantStyle, r, soil, h, R), [plantStyle, r, soil, h, R]);
-  const blade = useGeometry(() => leafGeometry(growth.len, growth.width, LEAF[plantStyle]), [growth, plantStyle]);
+  const size = `${plantStyle}|${growth.len}|${growth.width}`;
+  const blade = useSharedGeometry(`leaf|${size}`, () => leafGeometry(growth.len, growth.width, LEAF[plantStyle]));
+  const rib = useSharedGeometry(`rib|${size}`, () => midribGeometry(growth.len, LEAF[plantStyle]));
+  const earth = useSharedGeometry(`soil|${R}`, () => soilGeometry(R - Math.max(0.004, R * 0.07) * 0.6));
   const clay = ceramicMat(pot);
   const lip = Math.max(0.004, R * 0.07);
   const greens = GREENS[plantStyle];
-  const wood = woodMat('#a9794c');
+  const wood = woodMat('#a9794c', true);
 
   return (
     <>
@@ -212,7 +166,7 @@ export function PottedPlant({ w, h, pot, plantStyle }: { w: number; h: number; p
             const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
             const x = Math.cos(a) * (R + 0.012);
             const z = Math.sin(a) * (R + 0.012);
-            return <Rod key={i} from={[x * 1.06, 0, z * 1.06]} to={[x, stand + H * 0.42, z]} r={0.01} r2={0.0125} seg={14} material={wood} />;
+            return <Rod key={i} from={[x * 1.06, 0, z * 1.06]} to={[x, stand + H * 0.42, z]} r={0.0095} r2={0.0135} seg={16} material={wood} />;
           })}
           {[Math.PI / 4, -Math.PI / 4].map((a) => (
             <Rod key={a} from={[Math.cos(a) * (R + 0.012), stand - 0.012, Math.sin(a) * (R + 0.012)]} to={[-Math.cos(a) * (R + 0.012), stand - 0.012, -Math.sin(a) * (R + 0.012)]} r={0.011} material={wood} />
@@ -220,20 +174,21 @@ export function PottedPlant({ w, h, pot, plantStyle }: { w: number; h: number; p
         </>
       ) : (
         // 물받침
-        <Turned profile={[[0, 0], [R * 0.84, 0], [R * 0.99, 0.013], [R * 0.96, 0.016], [R * 0.82, 0.007], [0, 0.007]]} material={ceramicMat(toneColor(pot, -0.14))} />
+        <Turned profile={[[0, 0], [R * 0.84, 0], [R * 0.99, 0.013], [R * 0.96, 0.016], [R * 0.82, 0.007], [0, 0.007]]} material={ceramicMat(toneColor(pot, -0.12))} />
       )}
       {/* 포트: 아래가 좁고 입구가 도톰하게 말린 도자기 */}
       <group position={[0, base, 0]}>
         <Turned
-          seg={44}
           profile={[
             [0, 0],
-            [R * 0.7, 0],
-            [R * 0.735, 0.004],
-            [R * 0.76, H * 0.06],
-            [R * 0.95, H * 0.86],
-            [R * 0.955, H * 0.88],
-            [R, H * 0.9],
+            [R * 0.68, 0],
+            [R * 0.725, 0.004],
+            [R * 0.76, H * 0.07],
+            [R * 0.86, H * 0.42],
+            [R * 0.935, H * 0.8],
+            [R * 0.94, H * 0.83],
+            [R * 0.985, H * 0.845],
+            [R, H * 0.87],
             [R, H - 0.004],
             [R - 0.004, H],
             [R - lip, H],
@@ -243,13 +198,15 @@ export function PottedPlant({ w, h, pot, plantStyle }: { w: number; h: number; p
           material={clay}
         />
       </group>
-      <mesh position={[0, soil, 0]} rotation={[-Math.PI / 2, 0, 0]} material={paintMat('#3a2a1f', 1)} receiveShadow>
-        <circleGeometry args={[R - lip * 0.6, 32]} />
-      </mesh>
+      {/* 울퉁불퉁한 흙 + 드문드문 놓인 마사토 */}
+      <mesh geometry={earth} position={[0, soil - 0.002, 0]} material={paintMat('#3b2b20', 1)} receiveShadow />
+      {pebbles(R - lip, 9).map(([x, z, k], i) => (
+        <Ball key={i} r={k} seg={6} position={[x, soil + k * 0.35, z]} material={paintMat(i % 2 ? '#c4b8a4' : '#8b7a66', 0.9)} castShadow={false} />
+      ))}
       {plantStyle === 'mini' && (
         // 잎 사이로 반대편이 비쳐 보이지 않게 안쪽을 채우는 짙은 덤불
         <mesh position={[0, soil + (h - soil) * 0.47, 0]} scale={[Math.min(r, ((h - soil) / 2) * 1.5) * 0.6, (h - soil) * 0.34, Math.min(r, ((h - soil) / 2) * 1.5) * 0.6]} material={leafMat('#41693a')} castShadow>
-          <sphereGeometry args={[1, 18, 12]} />
+          <sphereGeometry args={[1, 16, 10]} />
         </mesh>
       )}
       {growth.leaves.map((l, i) => {
@@ -258,7 +215,11 @@ export function PottedPlant({ w, h, pot, plantStyle }: { w: number; h: number; p
         return (
           <group key={i}>
             {l.root && <Stem from={l.root} to={l.pos} r={plantStyle === 'large' ? 0.0065 : 0.0042} />}
-            <mesh geometry={blade} position={l.pos} quaternion={quat} scale={l.size} material={leafMat(greens[l.tone])} castShadow receiveShadow />
+            <group position={l.pos} quaternion={quat} scale={l.size}>
+              <mesh geometry={blade} material={leafMat(greens[l.tone])} castShadow receiveShadow />
+              {/* 옅은 잎맥 */}
+              <mesh geometry={rib} material={leafMat(RIB[plantStyle])} />
+            </group>
           </group>
         );
       })}

@@ -1,11 +1,15 @@
-import { BoxGeometry, SphereGeometry, Vector3, type BufferGeometry } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Vector3, type Material } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
 import type { PieceProps } from './CatalogModels';
-import { boardMat, fabricMat, woodMat } from './materials';
-import { RBox } from './parts';
-import { Rod, Turned, discProfile, useGeometry } from './pieces';
-import { SoftBox } from './soft';
+import { useSharedGeometry } from './geometryPool';
+import { Apron, CORNERS, Glide, TaperLegs } from './joinery';
+import { boardMat, boucleMat, fabricMat, woodMat } from './materials';
+import { RBox, type V3 } from './parts';
+import { Ball, Hoop, Rod, Turned, WIDE, cordGeometry, discProfile } from './pieces';
+import { SoftBox, softBoxGeometry } from './soft';
+import { Cushion, WrapShell } from './upholstery';
 
 /**
  * 스툴·식탁 의자·1인 소파·빈백 (좌표 기준은 FurnitureModels 와 같음: 중심 바닥 원점).
@@ -13,101 +17,102 @@ import { SoftBox } from './soft';
  */
 
 const clampNum = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const CORNERS: [number, number][] = [
-  [-1, -1],
-  [1, -1],
-  [1, 1],
-  [-1, 1],
-];
 
 /* ---------- 스툴 ---------- */
 
-/** 원형 스툴: 도톰한 둥근 방석 + 살짝 벌어진 다리 넷 + 십자 보강재 */
+/** 원형 스툴: 도톰한 둥근 부클레 방석 + 살짝 벌어진 원목 다리 넷 + 십자 보강재 */
 export function RoundStool({ w, h, tint }: PieceProps) {
   const { color, accent } = FURNITURE_CATALOG.roundStool;
-  const wood = woodMat(accent);
+  const fabric = tint ?? color;
+  const wood = woodMat(accent, true);
   const r = w / 2;
-  const pad = 0.075;
+  const pad = 0.08;
   const under = h - pad;
   const top = (r - 0.055) * Math.SQRT1_2;
-  const foot = (r - 0.012) * Math.SQRT1_2;
+  const foot = (r - 0.014) * Math.SQRT1_2;
   const brace = under * 0.36;
   const at = foot + (top - foot) * (brace / under);
   return (
     <>
       {/* 옆이 둥글게 부푼 방석: 아래는 살짝 오므라들고 윗면은 가운데가 볼록함 */}
       <Turned
+        seg={WIDE}
         profile={[
           [0, under],
-          [r - 0.03, under],
-          [r - 0.012, under + 0.008],
-          [r - 0.002, under + 0.024],
+          [r - 0.032, under],
+          [r - 0.014, under + 0.007],
+          [r - 0.003, under + 0.022],
           [r, under + 0.036],
-          [r - 0.004, under + 0.05],
-          [r - 0.017, under + 0.062],
-          [r - 0.04, under + 0.069],
-          [r * 0.45, under + 0.074],
+          [r - 0.004, under + 0.051],
+          [r - 0.016, under + 0.064],
+          [r - 0.036, under + 0.0725],
+          [r * 0.5, under + 0.0785],
           [0, h],
         ]}
-        material={fabricMat(tint ?? color)}
+        material={boucleMat(fabric)}
       />
-      <Turned profile={discProfile(r - 0.022, under - 0.018, under + 0.002)} seg={28} material={wood} />
+      {/* 방석과 받침 사이의 파이핑 */}
+      <Hoop r={r - 0.016} tube={0.004} seg={WIDE} position={[0, under + 0.004, 0]} rotation={[Math.PI / 2, 0, 0]} material={fabricMat(toneColor(fabric, -0.14))} castShadow={false} />
+      <Turned profile={discProfile(r - 0.024, under - 0.02, under + 0.002)} material={woodMat(accent)} />
       {CORNERS.map(([x, z]) => (
-        <Rod key={`${x}${z}`} from={[x * foot, 0, z * foot]} to={[x * top, under - 0.012, z * top]} r={0.011} r2={0.016} material={wood} />
+        <group key={`${x}${z}`}>
+          <Rod from={[x * foot, 0.004, z * foot]} to={[x * top, under - 0.012, z * top]} r={0.0105} r2={0.017} seg={16} material={wood} />
+          <Glide x={x * foot} z={z * foot} r={0.0105} />
+        </group>
       ))}
       {[1, -1].map((s) => (
-        <Rod key={s} from={[-at, brace, -at * s]} to={[at, brace, at * s]} r={0.008} seg={10} material={wood} />
+        <Rod key={s} from={[-at, brace, -at * s]} to={[at, brace, at * s]} r={0.008} seg={12} material={wood} />
       ))}
     </>
   );
 }
 
-/** 사각 스툴: 도톰한 방석 + 네 귀의 곧은 다리 + 바닥 가까이 두른 프레임 */
+/** 사각 스툴: 파이핑을 두른 도톰한 부클레 방석 + 네 귀의 둥근 다리 + 바닥 가까이 두른 발걸이 */
 export function SquareStool({ w, d, h, tint }: PieceProps) {
   const { color, accent } = FURNITURE_CATALOG.squareStool;
-  const wood = woodMat(accent);
-  const pad = 0.085;
-  const under = h - pad + 0.008;
-  const leg = 0.026;
-  const [x, z] = [w / 2 - leg / 2 - 0.008, d / 2 - leg / 2 - 0.008];
+  const fabric = tint ?? color;
+  const wood = woodMat(accent, true);
+  const pad = 0.08;
+  const puff = 0.01;
+  const under = h - pad - puff;
+  const leg = 0.028;
+  const [x, z] = [w / 2 - leg / 2 - 0.01, d / 2 - leg / 2 - 0.01];
   return (
     <>
-      <SoftBox args={[w, pad - 0.008, d]} radius={0.03} puff={0.008} wrinkle={0.001} position={[0, h - 0.008 - (pad - 0.008) / 2, 0]} material={fabricMat(tint ?? color)} />
-      <RBox args={[w - 0.03, 0.03, d - 0.03]} radius={0.004} position={[0, under - 0.018, 0]} material={wood} />
+      <Cushion args={[w, pad, d]} radius={0.034} puff={puff} plump={0.006} wrinkle={0.001} position={[0, under + pad / 2, 0]} material={boucleMat(fabric)} welt={fabricMat(toneColor(fabric, -0.14))} />
+      <Apron x={x} z={z} y={under + 0.004} h={0.036} t={0.02} material={woodMat(accent)} />
       {CORNERS.map(([sx, sz]) => (
-        <RBox key={`${sx}${sz}`} args={[leg, under - 0.006, leg]} radius={0.004} position={[sx * x, (under - 0.006) / 2, sz * z]} material={wood} />
-      ))}
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <RBox args={[x * 2, 0.018, 0.016]} radius={0.003} position={[0, 0.085, s * z]} material={wood} />
-          <RBox args={[0.016, 0.018, z * 2]} radius={0.003} position={[s * x, 0.085, 0]} material={wood} />
+        <group key={`${sx}${sz}`}>
+          <RBox args={[leg, under - 0.002, leg]} radius={0.008} position={[sx * x, under / 2 + 0.003, sz * z]} material={wood} />
+          <Glide x={sx * x} z={sz * z} r={0.0125} />
         </group>
       ))}
+      <Apron x={x} z={z} y={0.096} h={0.02} t={0.016} material={woodMat(accent)} />
     </>
   );
 }
 
 /* ---------- 식탁 의자 ---------- */
 
-/** 등을 감싸도록 가운데가 뒤로 휜 나무 등판 */
-function BackRail({ w, h, y, z, bend, material }: { w: number; h: number; y: number; z: number; bend: number; material: ReturnType<typeof boardMat> }) {
-  const geometry = useGeometry(() => {
-    const g = new BoxGeometry(w, h, 0.018, 14, 1, 1);
-    const { position: p, uv } = g.attributes;
-    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + bend * (1 - (p.getX(i) / (w / 2)) ** 2));
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getY(i));
-    g.computeVertexNormals();
-    return g;
-  }, [w, h, bend]);
-  return <mesh geometry={geometry} position={[0, y, z]} rotation={[LEAN, 0, 0]} material={material} castShadow receiveShadow />;
-}
-/** 등받이가 뒤로 기운 각도 */
+/** 등받이가 뒤로 기운 각도 (7.4°) */
 const LEAN = 0.13;
 
-/** 등받이 의자: 나무 골조 + 얇은 패브릭 방석. 고른 색은 나무 골조에 */
+/** 등을 감싸도록 가운데가 뒤로 휜 둥근 나무 등판. crown = 윗변 가운데가 솟은 높이 */
+function BackRail({ w, h, y, z, bend, crown = 0, material }: { w: number; h: number; y: number; z: number; bend: number; crown?: number; material: Material }) {
+  const geometry = useSharedGeometry(`rail|${w}|${h}|${bend}|${crown}`, () =>
+    softBoxGeometry(w, h, 0.022, { radius: 0.0095, cell: 0.036 }, (px, py, pz) => {
+      const arc = 1 - (px / (w / 2)) ** 2;
+      return [px, py + (py > 0 ? crown * (arc - 1) : 0), pz + bend * arc];
+    }),
+  );
+  return <mesh geometry={geometry} position={[0, y, z]} rotation={[LEAN, 0, 0]} material={material} castShadow receiveShadow />;
+}
+
+/** 등받이 의자: 둥글게 깎은 나무 골조 + 도톰한 패브릭 방석. 고른 색은 나무 골조에 */
 export function DiningChair({ w, d, h, tint }: PieceProps) {
   const { color, accent } = FURNITURE_CATALOG.diningChair;
-  const wood = boardMat(tint ?? color);
+  const wood = boardMat(tint ?? color, true);
+  const across = boardMat(tint ?? color);
   const seatY = clampNum(h * 0.56, 0.42, 0.48);
   const board = seatY - 0.03;
   const [x, front] = [w / 2 - 0.03, -d / 2 + 0.035];
@@ -119,67 +124,77 @@ export function DiningChair({ w, d, h, tint }: PieceProps) {
   const zAt = (y: number) => seatZ + (y - seatY) * Math.tan(LEAN);
   const railY = h - railH / 2;
   const lowY = seatY + (h - seatY) * 0.36;
+  const seatD = seatZ - front + 0.05;
   return (
     <>
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Rod from={[s * x, 0, front - 0.012]} to={[s * (x - 0.006), board, front + 0.004]} r={0.011} r2={0.017} material={wood} />
+          <Rod from={[s * x, 0.004, front - 0.012]} to={[s * (x - 0.006), board, front + 0.004]} r={0.0115} r2={0.018} seg={16} material={wood} />
           {/* 뒷다리는 좌판 옆을 지나 등받이 기둥으로 이어짐 */}
-          <Rod from={[s * x, 0, topZ]} to={[s * (x - 0.004), seatY, seatZ]} r={0.012} r2={0.016} material={wood} />
-          <Rod from={[s * (x - 0.004), seatY - 0.01, seatZ]} to={[s * (x - 0.004), h - 0.012, zAt(h - 0.012)]} r={0.016} r2={0.011} material={wood} />
-          <Rod from={[s * (x - 0.003), seatY * 0.42, front - 0.004]} to={[s * (x - 0.003), seatY * 0.42, seatZ + (topZ - seatZ) * 0.58]} r={0.008} seg={8} material={wood} />
+          <Rod from={[s * x, 0.004, topZ]} to={[s * (x - 0.004), seatY, seatZ]} r={0.012} r2={0.0165} seg={16} material={wood} />
+          <Rod from={[s * (x - 0.004), seatY - 0.01, seatZ]} to={[s * (x - 0.004), h - 0.012, zAt(h - 0.012)]} r={0.0165} r2={0.011} seg={16} material={wood} />
+          <Ball r={0.0165} seg={14} position={[s * (x - 0.004), seatY - 0.004, seatZ]} material={wood} />
+          <Rod from={[s * (x - 0.003), seatY * 0.42, front - 0.004]} to={[s * (x - 0.003), seatY * 0.42, seatZ + (topZ - seatZ) * 0.58]} r={0.0085} seg={10} material={wood} />
+          <Glide x={s * x} z={front - 0.012} r={0.011} />
+          <Glide x={s * x} z={topZ} r={0.0115} />
         </group>
       ))}
-      <RBox args={[w - 0.05, 0.024, seatZ - front + 0.05]} radius={0.01} position={[0, board, (seatZ + front) / 2 - 0.006]} material={wood} />
-      <SoftBox args={[w - 0.064, 0.034, seatZ - front + 0.02]} radius={0.016} puff={0.007} position={[0, seatY - 0.006, (seatZ + front) / 2 - 0.01]} material={fabricMat(accent)} />
-      <BackRail w={w - 0.054} h={railH} y={railY} z={zAt(railY)} bend={bend} material={wood} />
-      <BackRail w={w - 0.066} h={0.034} y={lowY} z={zAt(lowY)} bend={bend * 0.8} material={wood} />
+      {/* 좌판 틀 + 도톰한 방석 */}
+      <RBox args={[w - 0.05, 0.028, seatD]} radius={0.01} position={[0, board, (seatZ + front) / 2 - 0.006]} material={across} />
+      <SoftBox args={[w - 0.062, 0.042, seatD - 0.026]} radius={0.02} puff={0.006} plump={0.004} position={[0, seatY - 0.006, (seatZ + front) / 2 - 0.009]} material={fabricMat(accent)} />
+      <BackRail w={w - 0.054} h={railH} y={railY} z={zAt(railY)} bend={bend} crown={0.012} material={across} />
+      <BackRail w={w - 0.066} h={0.036} y={lowY} z={zAt(lowY)} bend={bend * 0.8} material={across} />
     </>
   );
 }
 
 /* ---------- 1인용 소파 ---------- */
 
-/** 1인용 소파: 둥글게 감싼 팔걸이·등받이 + 도톰한 좌방석 + 기댄 등쿠션 */
+/** 1인용 소파: 팔걸이가 등받이로 이어지는 둥근 몸통 + 도톰한 좌방석 + 기댄 등쿠션 + 허리 쿠션 */
 export function Armchair({ w, d, h, tint }: PieceProps) {
   const { color, accent } = FURNITURE_CATALOG.armchair;
   const fabric = tint ?? color;
-  const cloth = fabricMat(fabric);
-  const wood = woodMat(accent);
-  const legH = 0.13;
-  const arm = Math.min(0.13, w * 0.165);
-  const back = Math.min(0.15, d * 0.19);
+  const cloth = boucleMat(fabric);
+  const welt = fabricMat(toneColor(fabric, -0.16));
+  const legH = 0.12;
+  const t = Math.min(0.14, w * 0.175);
   const seatY = clampNum(h * 0.54, 0.38, 0.46);
-  const armTop = Math.min(h - 0.1, seatY + 0.16);
-  const inner = w - arm * 2;
-  const seatD = d - back - 0.01;
-  const backH = h - seatY + 0.02;
-  const baseH = seatY - 0.13 - legH;
+  const armTop = Math.min(h - 0.1, seatY + 0.17);
+  const inner = w - t * 2;
+  const pad = 0.165;
+  const baseTop = seatY - pad + 0.012;
+  const seatD = d - t - 0.012;
+  const backT = 0.13;
+  const backH = h - seatY - 0.02;
+  const pillow = Math.min(0.42, inner * 0.8);
+  // 등쿠션은 뒤로 7° 기대고, 허리 쿠션은 그 앞에 기댐
+  const lean = 0.125;
+  const backZ = -d / 2 + t * 0.95 + backT / 2;
   return (
     <>
-      {CORNERS.map(([sx, sz]) => (
-        <Rod key={`${sx}${sz}`} from={[sx * (w / 2 - 0.045), 0, sz * (d / 2 - 0.045)]} to={[sx * (w / 2 - 0.075), legH + 0.02, sz * (d / 2 - 0.075)]} r={0.011} r2={0.02} material={wood} />
-      ))}
-      <SoftBox args={[w - arm * 0.7, baseH, d - 0.03]} radius={0.03} position={[0, legH + baseH / 2, 0]} material={cloth} />
-      <SoftBox args={[w - 0.03, h - legH - 0.03, back]} radius={0.068} puff={0.006} position={[0, legH + (h - legH - 0.03) / 2, -d / 2 + back / 2]} material={cloth} />
-      {[-1, 1].map((s) => (
-        <SoftBox key={s} args={[arm, armTop - legH, d - 0.02]} radius={0.055} puff={0.01} position={[s * (w / 2 - arm / 2), (armTop + legH) / 2, 0.008]} material={cloth} />
-      ))}
-      <SoftBox args={[inner - 0.006, 0.17, seatD]} radius={0.055} puff={0.02} wrinkle={0.003} seed={2.2} position={[0, seatY - 0.095, d / 2 - 0.004 - seatD / 2]} material={cloth} />
-      <SoftBox args={[inner - 0.012, 0.15, backH]} radius={0.062} puff={0.03} wrinkle={0.004} seed={5.1} position={[0, seatY + backH / 2 - 0.03, -d / 2 + back + 0.05]} rotation={[Math.PI / 2 - 0.15, 0, 0]} material={fabricMat(toneColor(fabric, 0.12))} />
+      <TaperLegs x={w / 2 - 0.1} z={d / 2 - 0.1} h={legH + 0.02} r={0.021} splay={0.022} color={accent} />
+      {/* 좌방석을 받치는 아랫단: 앞에서만 보이고, 옆과 뒤는 둥근 몸통 안쪽에 숨음 */}
+      <SoftBox args={[inner + 0.03, baseTop - legH, d - t * 1.5]} radius={0.03} position={[0, (legH + baseTop) / 2, t * 0.75 - 0.022]} material={cloth} />
+      <WrapShell size={{ w, d, y0: legH + 0.012, arm: armTop, top: h, t }} material={cloth} welt={welt} />
+      <Cushion args={[inner - 0.004, pad, seatD]} radius={0.055} puff={0.02} plump={0.012} wrinkle={0.002} seed={2.2} position={[0, seatY - pad / 2, d / 2 - 0.006 - seatD / 2]} material={cloth} welt={welt} />
+      <Cushion args={[inner - 0.03, backT, backH]} radius={0.052} puff={0.024} plump={0.01} wrinkle={0.002} seed={5.1} position={[0, seatY + backH / 2, backZ]} rotation={[Math.PI / 2 - lean, 0, 0]} material={cloth} welt={welt} />
+      <SoftBox args={[pillow, 0.15, pillow * 0.62]} radius={0.05} pillow wrinkle={0.005} cell={0.035} seed={8.2} position={[0.02, seatY + pillow * 0.3, backZ + backT / 2 + 0.075]} rotation={[Math.PI / 2 - 0.34, 0.06, 0]} material={fabricMat(toneColor(fabric, 0.5))} />
     </>
   );
 }
 
 /* ---------- 빈백 ---------- */
 
-/** 구체를 나눈 수 (세로선 · 위아래). 삼각형 약 800개 */
-const SEG = 24;
-const RINGS = 18;
+/** 둘레를 나눈 수: 박음질한 여섯 폭 × 폭마다 여섯 칸. 위아래는 앉는 자리의 굴곡이 꺾여 보이지 않게 30칸 (삼각형 약 2,200개) */
+const PANELS = 6;
+const CELLS = 6;
+const RINGS = 30;
 /** 등받이 꼭대기의 앞뒤 자리 (-1 = 뒤 끝, 1 = 앞 끝) */
-const PEAK = -0.4;
-/** 배가 가장 부른 높이 (그 자리 윗면 높이에 대한 비율) */
-const BELLY = 0.3;
+const PEAK = -0.42;
+/** 배가 가장 부른 높이 (그 자리 윗면 높이에 대한 비율). 낮을수록 바닥에 퍼져 눌린 무게감이 남 */
+const BELLY = 0.26;
+/** 바닥에 닿는 밑면의 크기 (배 둘레에 대한 비율) */
+const FOOT = 0.9;
 
 const ease = (a: number, b: number, v: number) => {
   const t = clampNum((v - a) / (b - a), 0, 1);
@@ -188,60 +203,92 @@ const ease = (a: number, b: number, v: number) => {
 
 /** 윗면 높이 (전체 높이에 대한 비율): 뒤는 봉긋한 등받이, 앞은 낮고 가운데가 눌린 앉는 자리 */
 const loungeTop = (x: number, z: number) => {
-  const back = ease(0.24, PEAK, z) * Math.exp(-(Math.abs(x / 0.92) ** 3));
-  const dent = 0.13 * Math.exp(-(((z - 0.2) / 0.36) ** 2) - (x / 0.52) ** 2);
-  return 0.5 + 0.5 * back - dent;
+  const back = ease(0.2, PEAK, z) * Math.exp(-((Math.abs(x) / 0.88) ** 3.4));
+  const dent = 0.185 * Math.exp(-(((z - 0.24) / 0.37) ** 2) - (x / 0.54) ** 2);
+  return 0.52 + 0.48 * back - dent;
 };
 
-/**
- * 빈백 몸통: 구체의 정점을 옮겨 만든 물방울 라운지 형태. 아래는 바닥(y = 0)에 넓고 평평하게 붙음.
- * 비율로만 계산해 규격이 달라도 모양이 같고, 모든 정점이 가로 w · 세로 d · 높이 h 안에 들어감
- */
+/** 몸통 겉면의 한 점. a = 둘레 방향(0 = 앞), j = 위(꼭지)에서 아래(밑면 가운데)까지. 규격이 달라도 모양이 같고, 가로 w · 세로 d · 높이 h 안에 들어감 */
+function beanbagPoint(w: number, d: number, h: number, a: number, j: number, seam: boolean): V3 {
+  const tilt = (j / RINGS) * Math.PI;
+  const upper = tilt <= Math.PI / 2;
+  // 아래 반구: 배에서 바닥으로 말려 들어가는 옆면 → 평평한 밑면
+  const under = clampNum((tilt / Math.PI - 0.5) / 0.22, 0, 1) * (Math.PI / 2);
+  const r = upper ? Math.sin(tilt) ** 0.9 : under < Math.PI / 2 ? 1 - (1 - FOOT) * (1 - Math.cos(under)) : FOOT * Math.max(0, (1 - tilt / Math.PI) / 0.28);
+  const rise = upper ? BELLY + (1 - BELLY) * Math.cos(tilt) ** 0.62 : BELLY * (1 - Math.sin(under));
+  // 폭 사이 이음선은 살짝 안으로 당겨지고, 폭 가운데는 통통하게 부풂
+  const pull = seam ? 1 - 0.034 * Math.sin(Math.min(tilt, Math.PI * 0.62) * 1.55) : 1;
+  const x = Math.sin(a) * r * pull;
+  const z = Math.cos(a) * r * pull + (upper ? PEAK * (1 - r * r) : 0);
+  return [(x * w) / 2, Math.max(0, rise * loungeTop(x, z) * h), (z * d) / 2];
+}
+
+/** 빈백 몸통: 물방울 라운지 형태. 아래는 바닥(y = 0)에 넓고 평평하게 붙음. 천 무늬는 폭마다 따로 재단한 것처럼 입힘 */
 function beanbagGeometry(w: number, d: number, h: number): BufferGeometry {
-  const g = new SphereGeometry(1, SEG, RINGS);
-  const { position: p, normal: n, uv } = g.attributes;
-  for (let j = 0; j <= RINGS; j++) {
-    const tilt = (j / RINGS) * Math.PI;
-    const upper = tilt <= Math.PI / 2;
-    // 아래 반구: 배에서 바닥으로 말려 들어가는 옆면 → 평평한 밑면
-    const under = clampNum((tilt / Math.PI - 0.5) / 0.22, 0, 1) * (Math.PI / 2);
-    const r = upper ? Math.sin(tilt) ** 0.9 : under < Math.PI / 2 ? 1 - 0.16 * (1 - Math.cos(under)) : 0.84 * Math.max(0, (1 - tilt / Math.PI) / 0.28);
-    const rise = upper ? BELLY + (1 - BELLY) * Math.cos(tilt) ** 0.7 : BELLY * (1 - Math.sin(under));
-    for (let i = 0; i <= SEG; i++) {
-      const at = j * (SEG + 1) + i;
-      const a = (i / SEG) * Math.PI * 2;
-      // 꼭지로 모이는 옅은 봉제 주름
-      const crease = upper ? 1 - 0.022 * (0.5 + 0.5 * Math.cos(a * 6)) * Math.sin(tilt * 2) : 1;
-      const x = Math.sin(a) * r * crease;
-      const z = Math.cos(a) * r * crease + (upper ? PEAK * (1 - r * r) : 0);
-      p.setXYZ(at, (x * w) / 2, Math.max(0, rise * loungeTop(x, z) * h), (z * d) / 2);
-      uv.setXY(at, (i / SEG) * Math.PI * ((w + d) / 2), (j / RINGS) * (h + d / 2));
+  const position: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const row = CELLS + 1;
+  const at = (panel: number, j: number, i: number) => (panel * (RINGS + 1) + j) * row + i;
+  for (let panel = 0; panel < PANELS; panel++) {
+    let down = 0;
+    let last: V3 | null = null;
+    for (let j = 0; j <= RINGS; j++) {
+      const pts = Array.from({ length: row }, (_, i) => beanbagPoint(w, d, h, ((panel + i / CELLS) / PANELS) * Math.PI * 2, j, i % CELLS === 0));
+      const middle = pts[CELLS / 2];
+      if (last) down += Math.hypot(middle[0] - last[0], middle[1] - last[1], middle[2] - last[2]);
+      last = middle;
+      let across = 0;
+      const reach = pts.map((p, i) => (across += i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : 0));
+      pts.forEach((p, i) => {
+        position.push(...p);
+        uv.push(reach[i] - across / 2 + panel * 0.37, down);
+        if (!i || !j) return;
+        const [q, b] = [at(panel, j, i), at(panel, j - 1, i)];
+        index.push(b - 1, q - 1, q, b - 1, q, b);
+      });
     }
   }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
   g.computeVertexNormals();
-  // 한 바퀴 돌아 만나는 세로선과 꼭지의 음영이 이어지도록
+  // 폭이 만나는 이음선과 꼭지의 음영이 이어지도록
+  const n = g.attributes.normal;
   const blend = (ids: number[]) => {
     const v = ids.reduce((sum, k) => sum.add(new Vector3(n.getX(k), n.getY(k), n.getZ(k))), new Vector3()).normalize();
     for (const k of ids) n.setXYZ(k, v.x, v.y, v.z);
   };
-  for (let j = 1; j < RINGS; j++) blend([j * (SEG + 1), j * (SEG + 1) + SEG]);
-  blend(Array.from({ length: SEG + 1 }, (_, i) => i));
-  g.computeBoundingSphere();
+  for (let panel = 0; panel < PANELS; panel++) for (let j = 1; j < RINGS; j++) blend([at(panel, j, CELLS), at((panel + 1) % PANELS, j, 0)]);
+  blend(Array.from({ length: PANELS * row }, (_, k) => at(Math.floor(k / row), 0, k % row)));
   return g;
 }
 
-/** 빈백: 천 몸통 + 꼭지의 작은 천 고리 */
+/** 폭 사이를 박음질한 파이핑: 꼭지에서 바닥에 닿기 직전까지 */
+function beanbagSeams(w: number, d: number, h: number): BufferGeometry {
+  const cords = Array.from({ length: PANELS }, (_, k) =>
+    cordGeometry([0.3, 0.7, ...Array.from({ length: Math.round(RINGS * 0.68) }, (_, j) => j + 1)].map((j) => beanbagPoint(w, d, h, (k / PANELS) * Math.PI * 2, j, true)), 0.0042, false, 4),
+  );
+  const g = mergeGeometries(cords);
+  cords.forEach((c) => c.dispose());
+  return g;
+}
+
+/** 빈백: 부클레 천 몸통 + 꼭지의 작은 천 고리 */
 export function Beanbag({ w, d, h, tint }: PieceProps) {
   const fabric = tint ?? FURNITURE_CATALOG.beanbag.color;
   const loop = 0.034;
   const body = h - loop;
-  const geometry = useGeometry(() => beanbagGeometry(w, d, body), [w, d, body]);
+  const geometry = useSharedGeometry(`beanbag|${w}|${d}|${body}`, () => beanbagGeometry(w, d, body));
+  const seams = useSharedGeometry(`beanbagseam|${w}|${d}|${body}`, () => beanbagSeams(w, d, body));
+  const at: V3 = [0, body, (PEAK * d) / 2];
   return (
     <>
-      <mesh geometry={geometry} material={fabricMat(fabric)} castShadow receiveShadow />
-      <mesh position={[0, body - 0.008, (PEAK * d) / 2]} scale={[1, 1, 1.7]} material={fabricMat(toneColor(fabric, -0.18))} castShadow receiveShadow>
-        <torusGeometry args={[0.034, 0.008, 6, 14, Math.PI]} />
-      </mesh>
+      <mesh geometry={geometry} material={boucleMat(fabric)} castShadow receiveShadow />
+      <mesh geometry={seams} material={fabricMat(toneColor(fabric, -0.18))} receiveShadow />
+      <Turned profile={[[0, -0.012], [0.03, -0.012], [0.027, -0.002], [0.016, 0.002], [0, 0.003]]} seg={18} position={at} material={fabricMat(toneColor(fabric, -0.18))} />
+      <Hoop r={0.0275} tube={0.006} arc={Math.PI} seg={14} position={at} material={fabricMat(toneColor(fabric, -0.18))} />
     </>
   );
 }

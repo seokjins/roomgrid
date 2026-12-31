@@ -2,12 +2,13 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { Vector3, type PerspectiveCamera } from 'three';
-import { filledPose, perspectivePose } from '../../lib/viewPoses';
+import { filledPose, perspectivePose, roomReach, type CameraPose } from '../../lib/viewPoses';
 import { useLayoutSource } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Room, Veranda } from '../../types/layout';
 import { focusBox } from './focusBox';
-import { releaseInside } from './insideCamera';
+import { rangeOverview, releaseInside } from './insideCamera';
+import { useLookStore } from './look';
 
 export type OverviewMode = 'persp' | 'top' | 'corner';
 
@@ -43,10 +44,18 @@ interface Props {
   memory: MutableRefObject<OverviewMemory | null>;
 }
 
+/** 방 밖의 받침 그늘까지 더한 여유 (m) */
+const AROUND = 1.6;
+
+/** 방 전체가 한눈에 들어온 거리(fit)에서 이만큼까지 더 물러날 수 있음. 작은 방은 예전과 같은 거리까지 */
+const farthest = (fit: number, least: number) => (fit * 1.6 > least ? fit * 1.6 : least);
+
 /** 위아래 버튼 줄이 덮는 높이 (px). 방은 그 사이에 들어옴 */
 const BARS = 52;
 
 const aspectOf = (size: { width: number; height: number }) => size.width / Math.max(1, size.height);
+/** 카메라에서 바라보는 점까지의 거리 (m) */
+const span = ({ position: p, target: t }: Pick<CameraPose, 'position' | 'target'>) => Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]);
 
 /** 상품으로 다가가고 돌아오는 시간 (ms) */
 const FOCUS_MS = 700;
@@ -63,15 +72,15 @@ export function ShowroomOrbit({ room }: { room: Room }) {
   const get = useThree((s) => s.get);
 
   useLayoutEffect(() => releaseInside(camera, aspectOf(get().size)), [camera, get]);
+  const pose = useMemo(() => perspectivePose(room, aspect), [room, aspect]);
   useEffect(() => {
-    const pose = perspectivePose(room, aspect);
     camera.position.set(...pose.position);
     camera.lookAt(...pose.target);
     controls?.target.set(...pose.target);
     controls?.update();
     fly.current = null;
     home.current = null;
-  }, [camera, controls, room, aspect]);
+  }, [camera, controls, pose]);
 
   const layout = useLayoutSource();
   const focus = useUiStore((s) => s.showroomFocus);
@@ -112,7 +121,9 @@ export function ShowroomOrbit({ room }: { room: Room }) {
     [layout, controls, camera],
   );
 
+  const reach = useMemo(() => roomReach(room) + AROUND, [room]);
   useFrame(() => {
+    rangeOverview(camera, reach);
     const f = fly.current;
     if (!f || !controls) return;
     const t = Math.min(1, (performance.now() - f.start) / FOCUS_MS);
@@ -129,7 +140,7 @@ export function ShowroomOrbit({ room }: { room: Room }) {
     home.current = null;
   };
 
-  return <OrbitControls makeDefault onStart={grab} enableDamping dampingFactor={0.1} minDistance={2} maxDistance={20} maxPolarAngle={Math.PI / 2.05} />;
+  return <OrbitControls makeDefault onStart={grab} enableDamping dampingFactor={0.1} minDistance={2} maxDistance={farthest(span(pose), 20)} maxPolarAngle={Math.PI / 2.05} />;
 }
 
 /**
@@ -151,6 +162,8 @@ export function OverviewControls({ mode, nonce, room, veranda, phone, memory }: 
     const { position: p, target: t } = OVERVIEWS[mode];
     return filledPose({ width, depth, wallHeight }, [p[0] - t[0], p[1] - t[1], p[2] - t[2]], across / clear, clear / tall, phone ? 0.96 : 0.92, veranda);
   }, [mode, width, depth, wallHeight, veranda, across, tall, phone]);
+  const reach = useMemo(() => roomReach({ width, depth, wallHeight }, veranda) + AROUND, [width, depth, wallHeight, veranda]);
+  useFrame(() => rangeOverview(camera, reach));
   const touched = useRef(false);
   const latest = useRef({ key, controls });
   latest.current = { key, controls };
@@ -184,12 +197,14 @@ export function OverviewControls({ mode, nonce, room, veranda, phone, memory }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, mode, camera, controls, width, depth, memory]);
 
+  // 4컷을 찍는 사이에 화면 크기가 바뀌면, 다 찍은 뒤에 맞춤
+  const shooting = useLookStore((s) => s.shot !== null);
   useEffect(() => {
-    if (!filled || !controls || touched.current) return;
+    if (!filled || !controls || touched.current || shooting) return;
     camera.position.set(...filled.position);
     controls.target.set(...filled.target);
     controls.update();
-  }, [filled, controls, camera]);
+  }, [filled, controls, camera, shooting]);
 
   return (
     <OrbitControls
@@ -198,7 +213,7 @@ export function OverviewControls({ mode, nonce, room, veranda, phone, memory }: 
       enableDamping
       dampingFactor={0.1}
       minDistance={2}
-      maxDistance={filled ? Math.max(16, 1.6 * new Vector3(...filled.position).distanceTo(new Vector3(...filled.target))) : 16}
+      maxDistance={farthest(filled ? span(filled) : roomReach(room, veranda) * 2.5, 16)}
       onStart={() => {
         touched.current = true;
       }}

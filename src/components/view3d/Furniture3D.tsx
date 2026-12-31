@@ -11,6 +11,7 @@ import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { Bathroom3D } from './Bathroom3D';
 import { M, toWorld } from './coords';
+import { FloorShade } from './FloorShade';
 import { usePatternOf } from './wallPattern';
 import { FurnitureModel } from './FurnitureModels';
 import { InnerWall3D } from './InnerWall3D';
@@ -75,6 +76,7 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   return (
     <group position={[x, M(pose.lift), z]} userData={{ item: item.id }}>
       <group rotation={[0, rotY, 0]} onPointerDown={handlePointerDown} onClick={handleClick}>
+        <FloorShade item={item} room={room} at={pose} />
         {/* 위치만 바뀌는 드래그 중에는 모델을 다시 만들지 않음 */}
         {isFloorDecor(item.type) ? (
           <Rug3D w={item.w} d={item.d} color={item.color} />

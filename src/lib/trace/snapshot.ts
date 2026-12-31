@@ -77,8 +77,8 @@ function toSurface(m: MeshStandardMaterial): Surface {
     metalness: m.metalness,
     emissive,
     glow: !lit ? 0 : tag === 'listed' || bulb ? GLOW.listed | GLOW.end : tag === 'shade' ? GLOW.end : 0,
-    // 거울의 무늬는 실시간 화면용 가짜 반사
-    map: tag === 'mirror' ? null : m.map,
+    // 거울의 무늬(가짜 반사)와 모루유리의 골 그림은 실시간 화면에서만 씀: 여기서는 실제로 반사하고 꺾음
+    map: tag === 'mirror' || tag === 'fluted' ? null : m.map,
     normalMap: m.normalMap,
     roughnessMap: m.roughnessMap,
     emissiveMap: lit ? m.emissiveMap : null,

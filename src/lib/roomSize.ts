@@ -9,11 +9,14 @@ import { canStandOut, fromZone, inVeranda, roomOpenings, seatOut, seatsOut, toZo
 import { fitFrames } from './wallFrames';
 import { refitOnWall } from './wallUnits';
 
-/** 방 크기 입력 범위 (cm) */
+/**
+ * 방 크기 입력 범위 (cm). 숫자를 직접 적으면 max 까지: 긴 복도형 오피스텔·1.5룸(10~15평)도 담김.
+ * slider = 슬라이더의 끝. 원룸 크기를 미세하게 고르는 감각이 무뎌지지 않게 max 보다 짧게 둠
+ */
 export const ROOM_LIMITS = {
-  width: { min: 200, max: 600, step: 10 },
-  depth: { min: 200, max: 600, step: 10 },
-  wallHeight: { min: 220, max: 300, step: 10 },
+  width: { min: 200, max: 1000, slider: 800, step: 10 },
+  depth: { min: 200, max: 1000, slider: 800, step: 10 },
+  wallHeight: { min: 220, max: 300, slider: 300, step: 10 },
 } as const;
 
 export type RoomDimension = keyof typeof ROOM_LIMITS;

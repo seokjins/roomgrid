@@ -75,12 +75,19 @@ export interface CeilingPlan {
   board: Board;
   /** 매입등 중심 */
   spots: [number, number][];
+  /** 매입등이 놓인 줄 수: 긴 변 방향 · 짧은 변 방향 */
+  rows: [number, number];
   /** 라인등: 가운데 위치 · 길이 · 가로 방향인지 */
   line: { x: number; z: number; length: number; alongX: boolean } | null;
   coves: Wall[];
 }
 
-/** 방 크기에 맞춘 천장 조명 배치: 작은 방 4구, 긴 변 4.2m 이상이거나 13㎡ 이상이면 6구 */
+/** 이보다 긴 변에는 등 사이가 2m 남짓이 되도록 줄을 더함 (m) */
+const LONG_SIDE = 6;
+const LIGHT_EVERY = 2.1;
+const rowsAlong = (side: number, least: number) => (side <= LONG_SIDE ? least : Math.max(least, Math.round(side / LIGHT_EVERY)));
+
+/** 방 크기에 맞춘 천장 조명 배치: 작은 방 4구, 긴 변 4.2m 이상이거나 13㎡ 이상이면 6구, 6m 가 넘는 방은 그 길이만큼 더 */
 export function ceilingPlan(room: Room, openings: Opening[], type: CeilingLightType, coveOn: boolean): CeilingPlan {
   const coves = coveWalls(room, openings, coveOn);
   const board = ceilingBoard(room, coves);
@@ -88,24 +95,37 @@ export function ceilingPlan(room: Room, openings: Opening[], type: CeilingLightT
   const [cx, cz] = [(board.x0 + board.x1) / 2, (board.z0 + board.z1) / 2];
   const alongX = bw >= bd;
   const long = Math.max(bw, bd);
+  const [longest, shortest] = [Math.max(M(room.width), M(room.depth)), Math.min(M(room.width), M(room.depth))];
   if (type === 'linear') {
-    return { board, spots: [], line: { x: cx, z: cz, length: clamp(long * 0.62, 1.2, 3.2), alongX }, coves };
+    return { board, spots: [], rows: [0, 0], line: { x: cx, z: cz, length: longest <= LONG_SIDE ? clamp(long * 0.62, 1.2, 3.2) : long * 0.52, alongX }, coves };
   }
-  const cols = Math.max(M(room.width), M(room.depth)) >= 4.2 || M(room.width) * M(room.depth) >= 13 ? 3 : 2;
+  const cols = rowsAlong(longest, longest >= 4.2 || M(room.width) * M(room.depth) >= 13 ? 3 : 2);
+  const across = rowsAlong(shortest, 2);
   const spots: [number, number][] = [];
   for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < 2; j++) {
+    for (let j = 0; j < across; j++) {
       // 등과 등 사이의 절반만큼 벽에서 띄워 빛이 고르게
       const a = ((i + 0.5) / cols - 0.5) * long;
-      const b = ((j + 0.5) / 2 - 0.5) * Math.min(bw, bd);
+      const b = ((j + 0.5) / across - 0.5) * Math.min(bw, bd);
       spots.push(alongX ? [cx + a, cz + b] : [cx + b, cz + a]);
     }
   }
-  return { board, spots, line: null, coves };
+  return { board, spots, rows: [cols, across], line: null, coves };
 }
 
-/** 셰이더를 다시 컴파일하지 않도록 광원은 늘 4개. 6구는 가운데 두 등의 빛을 양옆 네 자리에 나눠 담음 */
+/** 셰이더를 다시 컴파일하지 않도록 광원은 늘 4개. 등이 더 많으면 방을 넷으로 나눈 구역마다 그 안의 빛을 한자리에 모음 */
 export const LIGHT_SLOTS = 4;
+
+/** 한 변에 고르게 놓인 등 n줄 가운데 절반의 무게중심이 가운데에서 떨어진 거리 (변 길이 대비). 한가운데 줄은 양쪽에 반씩 */
+function halfCenter(n: number): number {
+  let [sum, weight] = [0, 0];
+  for (let i = 0; i < n / 2; i++) {
+    const share = i * 2 + 1 === n ? 0.5 : 1;
+    sum += (0.5 - (i + 0.5) / n) * share;
+    weight += share;
+  }
+  return sum / weight;
+}
 
 /** 천장 광원 4개의 자리 */
 export function lightSlots(plan: CeilingPlan): [number, number][] {
@@ -117,9 +137,9 @@ export function lightSlots(plan: CeilingPlan): [number, number][] {
     });
   }
   if (plan.spots.length <= LIGHT_SLOTS) return plan.spots;
-  const cols = plan.spots.length / 2;
-  const at = (i: number, j: number) => plan.spots[i * 2 + j];
-  // 양 끝 등에 가운데 등의 절반씩을 더한 무게중심
-  const lean = (a: [number, number], b: [number, number]): [number, number] => [a[0] + (b[0] - a[0]) / 3, a[1] + (b[1] - a[1]) / 3];
-  return [0, 1].flatMap((j) => [lean(at(0, j), at(1, j)), lean(at(cols - 1, j), at(cols - 2, j))]);
+  const { board: b, rows } = plan;
+  const [bw, bd] = [b.x1 - b.x0, b.z1 - b.z0];
+  const [cx, cz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+  const [a, c] = [halfCenter(rows[0]) * Math.max(bw, bd), halfCenter(rows[1]) * Math.min(bw, bd)];
+  return [-c, c].flatMap((v) => [-a, a].map((u): [number, number] => (bw >= bd ? [cx + u, cz + v] : [cx + v, cz + u])));
 }

@@ -6,11 +6,11 @@ import { isMobileGPU } from '../../lib/gpuProfile';
 import { insidePreset } from '../../lib/interiorView';
 import { nextFrames, registerLiveView, registerViewCapturer, type ShotRequest } from '../../lib/viewCapture';
 import { beyond } from '../../lib/veranda';
-import { perspectivePose, topPose, type CameraPose } from '../../lib/viewPoses';
+import { perspectivePose, roomReach, topPose, type CameraPose } from '../../lib/viewPoses';
 import { FOV } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
 import { broken, darkness, safeScale, suspicious } from './gpuCaps';
-import { aimInside, releaseInside } from './insideCamera';
+import { aimInside, rangeOverview, releaseInside } from './insideCamera';
 import { drawFrame, drawPlain, useLookStore } from './look';
 import { requestShadowUpdate } from './shadowUpdate';
 
@@ -29,10 +29,18 @@ interface Props {
   furniture: Furniture[];
 }
 
+/** 방에 붙은 베란다 */
+const annexOf = (openings: Opening[]) => {
+  const door = beyond(openings);
+  return door && { wall: door.wall, depth: door.veranda.depth };
+};
+
 /** 후처리(고화질)가 준비되기를 기다리는 최대 프레임 수. 넘으면 후처리 없이 찍음 */
 const EFFECT_FRAMES = 240;
 /** 마감재 그림을 기다리는 최대 시간 (ms) */
 const FINE_WAIT = 8000;
+/** 찍는 사이에 화면 크기가 바뀌어 시점이 흐트러졌을 때 다시 맞춰 보는 횟수 */
+const TRIES = 3;
 
 /**
  * Canvas 안에서 렌더러·씬·카메라·OrbitControls 에 접근해 4컷 시트와 실내 사진을 찍는다.
@@ -43,6 +51,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as OrbitLike | null;
+  const get = useThree((s) => s.get);
 
   // 최신 배치를 캡처 함수가 읽도록 ref 로 보관 (함수는 한 번만 등록)
   const layoutRef = useRef({ room, openings, furniture });
@@ -60,6 +69,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         up: cam.up.clone(),
         fov: cam.fov,
         near: cam.near,
+        far: cam.far,
         aspect: cam.aspect,
         view: cam.view && { ...cam.view },
         target: controls?.target.clone() ?? null,
@@ -85,6 +95,8 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         cam.fov = pose.fov;
         cam.aspect = aspect;
         cam.position.set(...pose.position);
+        // 8~10m 방은 카메라가 그만큼 물러서므로, 먼 벽이 잘리지 않게 그리는 거리도 맞춤
+        rangeOverview(cam, roomReach(layoutRef.current.room, annexOf(layoutRef.current.openings)) + 1.6);
         if (controls) {
           controls.target.set(...pose.target);
           controls.update();
@@ -106,8 +118,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       try {
         for (const shot of shots) {
           const { room: r, openings: o, furniture: f } = layoutRef.current;
-          const door = beyond(o);
-          const annex = door && { wall: door.wall, depth: door.veranda.depth };
+          const annex = annexOf(o);
           const aspect = shot.width / shot.height;
           const inside = shot.kind === 'corner' || shot.kind === 'photo';
           // 코너 컷과 사진은 천장까지 닫힌 실내뷰 모습으로 (선택 테두리·충돌 표시 없이), 나머지는 위가 트인 모형으로
@@ -127,11 +138,16 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
           }
           // 출력 해상도로 드로잉 버퍼만 바꿈 (CSS 크기는 그대로 → 레이아웃 변화 없음)
           const scale = safeScale(gl, shot.width, shot.height);
-          resize(Math.round(shot.width * scale), Math.round(shot.height * scale), 1);
-          aim();
-
-          // 벽 가시성(useFrame)·그림자가 새 시점 기준으로 갱신되도록 1~2 프레임 대기 후 직접 렌더
-          await nextFrames(2);
+          const [w, h] = [Math.round(shot.width * scale), Math.round(shot.height * scale)];
+          for (let i = 0; i < TRIES; i++) {
+            resize(w, h, 1);
+            aim();
+            const at = cam.position.clone();
+            // 벽 가시성(useFrame)·그림자가 새 시점 기준으로 갱신되도록 1~2 프레임 대기 후 직접 렌더
+            await nextFrames(2);
+            // 화면 전환 직후라 그사이 캔버스나 카메라가 되돌아갔으면 처음부터 다시 (흐리게 찍히거나 엉뚱한 벽이 서 있지 않게)
+            if (gl.domElement.width === w && gl.domElement.height === h && cam.position.distanceTo(at) < 0.001) break;
+          }
           aim();
           if (inside && plain) drawPlain(gl, scene, cam);
           else draw();
@@ -167,11 +183,15 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
         }
       } finally {
         useLookStore.setState({ shot: null, marks: true, plain: false });
-        resize(saved.size.x, saved.size.y, saved.pixelRatio);
+        // 찍는 동안 화면 크기가 바뀌었으면 지금 크기로
+        const { width, height } = get().size;
+        const resized = width !== saved.size.x || height !== saved.size.y;
+        resize(width, height, saved.pixelRatio);
         cam.up.copy(saved.up);
         cam.fov = saved.fov;
         cam.near = saved.near;
-        cam.aspect = saved.aspect;
+        cam.far = saved.far;
+        cam.aspect = resized ? width / height : saved.aspect;
         cam.view = saved.view;
         cam.rotation.order = saved.order;
         cam.position.copy(saved.position);
@@ -196,7 +216,7 @@ export function CaptureBridge({ room, openings, furniture }: Props) {
       registerViewCapturer(null);
       registerLiveView(null);
     };
-  }, [gl, scene, camera, controls]);
+  }, [gl, scene, camera, controls, get]);
 
   return null;
 }

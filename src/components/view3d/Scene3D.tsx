@@ -78,6 +78,8 @@ function GroundShadows({ furniture, room, veranda, high }: { furniture: Furnitur
   void furniture;
   const ao = useLookStore((s) => s.ao);
   const all = spaceRect(room, veranda);
+  // 넓은 방에서도 그늘이 뭉개지지 않게 1m 에 150칸 안팎 (그래픽 메모리를 지키려고 상한을 둠)
+  const cells = Math.ceil((M(Math.max(all.w, all.h)) * 150) / 128) * 128;
   return (
     <ContactShadows
       floorY={FLOOR_Y}
@@ -85,9 +87,9 @@ function GroundShadows({ furniture, room, veranda, high }: { furniture: Furnitur
       width={M(all.w)}
       depth={M(all.h)}
       center={[M(all.x + all.w / 2 - room.width / 2), M(all.y + all.h / 2 - room.depth / 2)]}
-      resolution={high ? 1024 : 512}
-      around={{ reach: 1.1, blur: 0.3, opacity: ao ? 0.62 : 0.8 }}
-      contact={{ reach: 0.12, blur: 0.05, opacity: ao ? 0.82 : 0.95 }}
+      resolution={high ? Math.min(1536, Math.max(1024, cells)) : Math.min(768, Math.max(512, cells / 2))}
+      around={{ reach: 1.1, blur: 0.3, opacity: ao ? 0.56 : 0.72 }}
+      contact={{ reach: 0.12, blur: 0.05, opacity: ao ? 0.8 : 0.92 }}
     />
   );
 }

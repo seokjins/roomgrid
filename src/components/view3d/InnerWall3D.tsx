@@ -12,10 +12,10 @@ import type { Furniture, Room } from '../../types/layout';
 import { M } from './coords';
 import { OpenFrame, SlideDoor, SlideGlass, SwingDoor } from './InnerDoor3D';
 import { useLook } from './look';
-import { boardMat, gapMat, paintMat } from './materials';
+import { SHELL_COLOR, boardMat, gapMat, paintMat, shellMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, type V3 } from './parts';
-import { Baseboard, Panel, SHELL_COLOR, useBaseFinish, useTintMat, wallPanels } from './RoomShell';
+import { Baseboard, Panel, useBaseFinish, useTintMat, wallPanels } from './RoomShell';
 import { useMeterPlane } from './soft';
 import type { Hole } from './wallMarks';
 import { Louvers, Wainscot } from './WallRelief';
@@ -91,7 +91,7 @@ function PaperedWall({ w, d, h, full, span }: BodyProps) {
   const { material, color, louver } = finish;
   const pattern = finish.pattern as WallPattern;
   const skirting = useTintMat(skirtingColor(color), 0.5);
-  const body = paintMat(SHELL_COLOR, 0.95);
+  const body = shellMat();
   const top = full ? h : h - CAP;
   const relief = M(wallLift(pattern));
   const open = bare(span, relief > 0);
@@ -114,8 +114,9 @@ function PaperedWall({ w, d, h, full, span }: BodyProps) {
   return (
     <>
       <Merged>
+        {/* 벽지보다 2mm 안쪽. 통로 위 조각은 양옆 조각 속까지 이어, 위에서 볼 때 이음매가 벌어져 보이지 않게 */}
         {boxes.map((b) => (
-          <RBox key={`${b.x}${b.y0}`} args={[b.w - 0.004, b.y1 - b.y0, d - 0.004]} radius={0.001} position={[b.x, (b.y0 + b.y1) / 2, 0]} material={body} />
+          <RBox key={`${b.x}${b.y0}`} args={[b.w + (b.y0 > 0 ? 0.008 : -0.004), b.y1 - b.y0, d - 0.004]} radius={0.001} position={[b.x, (b.y0 + b.y1) / 2, 0]} material={body} />
         ))}
         {faces.map(([key, position, turn, len]) => (
           <group key={key} position={position} rotation={[0, turn, 0]}>

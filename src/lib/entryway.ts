@@ -47,7 +47,7 @@ export function sanitizeEntryway(v: unknown): Entryway | null {
   return {
     id: ENTRYWAY_ID,
     ...(typeof door === 'string' && { door }),
-    width: within(width, 80, 600, FIRST.width),
+    width: within(width, 80, 1000, FIRST.width),
     depth: within(depth, 60, 400, FIRST.depth),
     step: within(step, 0, 12, FIRST.step),
     tile: ENTRYWAY_TILES.some((t) => t.id === tile) ? (tile as EntrywayTile) : FIRST.tile,

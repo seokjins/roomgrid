@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Vector3, type Group, type Material } from 'three';
+import { useSharedGeometry } from './geometryPool';
 import { requestShadowUpdate } from './shadowUpdate';
 import { roundedBoxGeometry } from './soft';
 
@@ -31,8 +32,7 @@ interface RBoxProps {
 /** 모서리가 둥근 상자 (반지름은 가장 짧은 변에 맞춰 자동 제한) */
 export function RBox({ args: [w, h, d], radius = 0.02, material, position, rotation, castShadow = true, receiveShadow = true }: RBoxProps) {
   const r = Math.max(0.0008, Math.min(radius, Math.min(w, h, d) / 2 - 0.0005));
-  const geo = useMemo(() => roundedBoxGeometry(w, h, d, r), [w, h, d, r]);
-  useEffect(() => () => geo.dispose(), [geo]);
+  const geo = useSharedGeometry(`box|${w}|${h}|${d}|${r}`, () => roundedBoxGeometry(w, h, d, r));
   return <mesh geometry={geo} material={material} position={position} rotation={rotation} castShadow={castShadow} receiveShadow={receiveShadow} />;
 }
 

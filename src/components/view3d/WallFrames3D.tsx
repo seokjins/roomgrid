@@ -2,12 +2,12 @@ import { useEffect, useMemo } from 'react';
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, MeshStandardMaterial, Shape, Vector2 } from 'three';
 import { drawArtwork } from '../../lib/artwork';
 import { frameColor } from '../../lib/colors';
-import { canvasTexture, createTexture, softSpotTexture } from '../../lib/textures';
+import { canvasTexture } from '../../lib/textures';
 import { wallLift } from '../../lib/wallRelief';
 import type { ArtStyle, Room, WallFrame } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
 import { useLookStore } from './look';
-import { artGlassMat, boardMat, paintMat, paperMaps } from './materials';
+import { artGlassMat, boardMat, paintMat, paperMaps, shadeMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide } from './parts';
 import { useGeometry } from './pieces';
@@ -48,13 +48,7 @@ function WallShadow({ w, h }: { w: number; h: number }) {
     g.setIndex([0, 1, 2].flatMap((j) => [0, 1, 2].flatMap((i) => [j * 4 + i, j * 4 + i + 1, j * 4 + i + 5, j * 4 + i, j * 4 + i + 5, j * 4 + i + 4])));
     return g;
   }, [w, h]);
-  const alphaMap = useMemo(() => createTexture(softSpotTexture(), 1, 1, 0, false), []);
-  useEffect(() => () => alphaMap.dispose(), [alphaMap]);
-  return (
-    <mesh geometry={geometry} position={[0, -0.014, 0.002]} renderOrder={1}>
-      <meshBasicMaterial color="#17130f" alphaMap={alphaMap} transparent opacity={0.34} depthWrite={false} />
-    </mesh>
-  );
+  return <mesh geometry={geometry} material={shadeMat(0.34)} position={[0, -0.014, 0.002]} renderOrder={1} />;
 }
 
 /** 네 귀를 45° 로 맞댄 몰딩. 위·아래와 좌·우를 따로 만들어 나뭇결이 변의 길이 방향을 따라감 */

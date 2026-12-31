@@ -52,7 +52,7 @@ export function SlatPartition({ w, d, h, tint }: Props) {
 const FLUTE = 0.017;
 const RIDGE = 0.0042;
 
-/** 앞뒤 면이 반원기둥처럼 볼록한 골로 이어진 유리판. 골마다 빛이 다르게 맺히도록 법선을 식으로 구함 */
+/** 앞뒤 면이 반원기둥처럼 볼록한 골로 이어진 유리판. 골마다 빛이 다르게 맺히도록 법선을 식으로 구함. UV 가로는 골 한 칸이 1 (materials 의 fluteMap) */
 export function flutedPane(w: number, h: number): BufferGeometry {
   const flutes = Math.max(2, Math.round(w / FLUTE));
   const seg = 6;
@@ -74,7 +74,7 @@ export function flutedPane(w: number, h: number): BufferGeometry {
         for (const y of [0, h]) {
           position.push(x, y, z);
           normal.push(nx, 0, nz);
-          uv.push(x, y);
+          uv.push(f + t, y);
         }
       }
       for (let i = 0; i < seg; i++) {
@@ -92,7 +92,10 @@ export function flutedPane(w: number, h: number): BufferGeometry {
   return g;
 }
 
-/** 모루유리 가벽: 하부 솔리드 월 + 슬림 프레임 + 세로 물결 유리. 색을 고르면 프레임 색이 바뀜 */
+/** 유리를 앞뒤에서 눌러 잡는 가는 몰딩의 폭 · 두께 (m) */
+const BEAD = 0.008;
+
+/** 모루유리 가벽: 하부 솔리드 월 + 슬림 프레임 + 유리 둘레 몰딩 + 세로 물결 유리. 색을 고르면 프레임 색이 바뀜 */
 export function FlutedPartition({ w, d, h, tint }: Props) {
   const color = tint ?? FURNITURE_CATALOG.flutedPartition.color;
   const frame = boardMat(color);
@@ -107,6 +110,7 @@ export function FlutedPartition({ w, d, h, tint }: Props) {
   const glassB = base + bar;
   const glassH = h - bar - glassB;
   const pane = useGeometry(() => flutedPane(paneW, glassH), [paneW, glassH]);
+  const centers = Array.from({ length: panes }, (_, i) => -w / 2 + bar + paneW / 2 + i * (paneW + bar));
   return (
     <>
       {/* 하부 가벽 + 걸레받이 + 상판 선반턱 */}
@@ -117,8 +121,20 @@ export function FlutedPartition({ w, d, h, tint }: Props) {
       {Array.from({ length: panes + 1 }, (_, i) => (
         <Post key={i} x={-w / 2 + bar / 2 + i * (paneW + bar)} y={glassB + glassH / 2} length={glassH} w={bar} d={depth} radius={0.003} material={frame} turn={i} />
       ))}
-      {Array.from({ length: panes }, (_, i) => (
-        <mesh key={`g${i}`} geometry={pane} position={[-w / 2 + bar + paneW / 2 + i * (paneW + bar), glassB, 0]} material={flutedGlassMat()} renderOrder={2} receiveShadow />
+      {centers.map((x) =>
+        [-1, 1].map((face) => (
+          <group key={`${x}:${face}`} position={[x, glassB, face * (0.002 + RIDGE + BEAD / 2)]}>
+            {[-1, 1].map((s) => (
+              <Post key={`v${s}`} x={(s * (paneW - BEAD)) / 2} y={glassH / 2} length={glassH} w={BEAD} d={BEAD} radius={0.002} material={frame} />
+            ))}
+            {[BEAD / 2, glassH - BEAD / 2].map((y) => (
+              <RBox key={`h${y}`} args={[paneW - BEAD * 2, BEAD, BEAD]} radius={0.002} position={[0, y, 0]} material={frame} />
+            ))}
+          </group>
+        )),
+      )}
+      {centers.map((x) => (
+        <mesh key={`g${x}`} geometry={pane} position={[x, glassB, 0]} material={flutedGlassMat()} renderOrder={2} receiveShadow />
       ))}
     </>
   );

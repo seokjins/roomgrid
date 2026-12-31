@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, PlaneGeometry, Sphere, Vector3, type Material } from 'three';
+import { useSharedGeometry } from './geometryPool';
 import type { V3 } from './parts';
 
 /** 이보다 작은 모서리는 화면에서 1픽셀 안팎이라 곡면 대신 평면 한 번으로 깎음 (m) */
@@ -17,11 +18,11 @@ export function roundedBoxGeometry(w: number, h: number, d: number, r: number): 
   const normal: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  // 앞뒤 면은 (가로, 세로), 옆·위아래 면은 (길이, 깊이) 방향으로 무늬가 흐름
+  // 선 면 넷은 모두 (가로, 세로), 위아래 면은 (가로, 깊이). 앞면과 옆면의 나뭇결이 같은 방향으로 이어짐
   const vertex = (p: number[], n: number[], axis: number) => {
     position.push(p[0], p[1], p[2]);
     normal.push(n[0], n[1], n[2]);
-    uv.push(axis === 0 ? p[1] + core[1] : p[0] + core[0], axis === 2 ? p[1] + core[1] : 1 - (p[2] + core[2]));
+    uv.push(axis === 0 ? p[2] + core[2] : p[0] + core[0], axis === 1 ? 1 - (p[2] + core[2]) : p[1] + core[1]);
   };
 
   if (r < CHAMFER_BELOW) {
@@ -125,8 +126,12 @@ interface SoftShape extends Swell {
   radius: number;
   /** 아래로 늘어진 천자락이 물결치는 폭 (m) */
   drape?: number;
+  /** 옆면 가운데가 바깥으로 도톰하게 부푸는 폭 (m). 전체 크기는 그대로 두고 그만큼 안에서 시작함 */
+  plump?: number;
   /** 베개: 가장자리로 갈수록 얇아지고 네 귀가 뾰족하게 */
   pillow?: boolean;
+  /** 위에서 덮어 밑면이 보일 일이 없는 천: 밑면을 만들지 않음 */
+  open?: boolean;
   /** 정점 간격 (m). 주름이 큰 천은 촘촘하게 */
   cell?: number;
   /** 아래에 깔린 천: 그 주름을 그대로 타고 덮임. w·h·d = 아래 천의 크기, dz = 아래 천 중심까지의 거리, lift = 윗면이 그보다 높은 만큼 (m) */
@@ -153,17 +158,18 @@ const billows = (x: number, z: number, s: number) => {
 const swell = (x: number, z: number, hw: number, hd: number, { puff = 0, wrinkle = 0, billow = 0, seed = 0 }: Swell) =>
   puff * Math.max(0, 1 - (x / hw) ** 2) * Math.max(0, 1 - (z / hd) ** 2) + wrinkle * crease(x, z, seed) + billow * (billows(x, z, seed) - 0.5);
 
-export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape): BufferGeometry {
-  const { radius, wrinkle = 0, drape = 0, pillow = false, seed = 0, cell = 0.05, over } = shape;
+/** warp = 다 만든 정점을 마지막으로 옮기는 식 (휜 등받이처럼). 음영은 옮긴 뒤에 구함 */
+export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape, warp?: (x: number, y: number, z: number) => [number, number, number]): BufferGeometry {
+  const { radius, wrinkle = 0, drape = 0, plump = 0, pillow = false, open = false, seed = 0, cell = 0.05, over } = shape;
   const most = cell < 0.05 ? 64 : 36;
   const seg = (len: number) => Math.max(8, Math.min(most, Math.round(len / cell)));
   const nx = seg(w);
   const ny = Math.max(6, Math.min(12, Math.round(h / 0.025)));
   const nz = seg(d);
   const g = new BoxGeometry(2, 2, 2, nx, ny, nz);
-  const hw = w / 2;
+  const hw = w / 2 - plump;
   const hh = h / 2;
-  const hd = d / 2;
+  const hd = d / 2 - plump;
   const r = Math.max(0.001, Math.min(radius, hw, hh, hd));
   const pos = g.attributes.position;
   const uv = g.attributes.uv;
@@ -221,9 +227,12 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
       const hang = over ? Math.max(0, hh - y - over.lift) / over.h : (1 - y / hh) / 2;
       const [s, along] = over ? [over.seed ?? 0, z + over.dz] : [seed, z];
       const wave = drape * hang * (0.6 + 0.4 * Math.sin(s + (x + along) * 7)) * (0.3 + 0.7 * Math.sin((x * oz + along * ox) * 26 + s));
-      x += ox * wave;
-      z += oz * wave;
+      // 도톰한 방석: 옆면은 한가운데가, 모서리 쪽은 덜 부풂
+      const belly = plump * (1 - (by / hh) ** 2) * (1 - 0.75 * Math.min(1, Math.abs(ox) > Math.abs(oz) ? uz * uz : ux * ux));
+      x += ox * (wave + belly);
+      z += oz * (wave + belly);
     }
+    if (warp) [x, y, z] = warp(x, y, z);
     pos.setXYZ(i, x, y, z);
   }
 
@@ -243,6 +252,13 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
     const len = Math.hypot(x, y, z) || 1;
     for (const i of ids) n.setXYZ(i, x / len, y / len, z / len);
   });
+  // 음영은 밑면까지 있는 채로 구한 뒤 밑면만 떼어 냄 (면 순서: ±x, +y, -y, ±z)
+  if (open && g.index) {
+    const { start, count } = g.groups[3];
+    const all = g.index.array;
+    g.setIndex([...all.slice(0, start), ...all.slice(start + count)]);
+  }
+  g.clearGroups();
   g.computeBoundingSphere();
   return g;
 }
@@ -255,13 +271,8 @@ interface SoftBoxProps extends SoftShape {
 }
 
 /** 둥근 모서리 + 볼륨·구김이 있는 상자 */
-export function SoftBox({ args: [w, h, d], material, position, rotation, radius, puff, wrinkle, billow, drape, pillow, seed, cell, over }: SoftBoxProps) {
-  const under = over && JSON.stringify(over);
-  const geo = useMemo(
-    () => softBoxGeometry(w, h, d, { radius, puff, wrinkle, billow, drape, pillow, seed, cell, over: under ? (JSON.parse(under) as SoftShape['over']) : undefined }),
-    [w, h, d, radius, puff, wrinkle, billow, drape, pillow, seed, cell, under],
-  );
-  useEffect(() => () => geo.dispose(), [geo]);
+export function SoftBox({ args: [w, h, d], material, position, rotation, ...shape }: SoftBoxProps) {
+  const geo = useSharedGeometry(`soft|${w}|${h}|${d}|${JSON.stringify(shape)}`, () => softBoxGeometry(w, h, d, shape));
   return <mesh geometry={geo} material={material} position={position} rotation={rotation} castShadow receiveShadow />;
 }
 

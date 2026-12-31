@@ -8,8 +8,8 @@ import { VERANDA_GAP, beyond } from './veranda';
  * 그림자 맵의 칸 수는 정해져 있으므로, 담는 범위를 꼭 필요한 만큼으로 줄일수록 그림자 한 칸이 작아져 또렷해진다.
  */
 
-/** 해에서 방 중심까지의 거리 */
-export const SUN_DISTANCE = 10;
+/** 해에서 방 중심까지의 가장 짧은 거리 (m) */
+const SUN_NEAREST = 10;
 /** 범위 둘레에 남기는 그림자 맵 칸 수 (경계를 부드럽게 읽을 때 밖으로 나가지 않게) */
 const BORDER = 6;
 /** 범위의 크기를 이 단위로 올림 (m). 해가 움직이는 동안 칸 크기가 매 프레임 바뀌지 않게 */
@@ -46,6 +46,9 @@ function corners(room: Room, openings: Opening[], grow: number): V[] {
   }
   return [-w, w].flatMap((x) => [0, h].flatMap((y) => [-d, d].map((z): V => [x, y, z])));
 }
+
+/** 해에서 방 중심까지의 거리. 8~10m 방은 가까운 모서리가 해 뒤로 넘어가 그림자가 끊기지 않게 그만큼 더 물러남 */
+export const sunDistance = (room: Room, openings: Opening[], wall: number) => Math.max(SUN_NEAREST, Math.max(...corners(room, openings, wall).map((p) => Math.hypot(...p))) + 1);
 
 /** 해가 드는 창마다 벽 두께만큼의 구멍 여덟 모서리 */
 function holes(sun: SunState, room: Room, openings: Opening[], wall: number): V[] {
@@ -90,5 +93,6 @@ export function sunFrame(sun: SunState, room: Room, openings: Opening[], inside:
   const [b, t] = fit(up);
   const front = range(shape, back)[1];
   const rear = range(box, back)[0];
-  return { left: l, right: r, bottom: b, top: t, near: Math.max(0.1, SUN_DISTANCE - front - 0.12), far: SUN_DISTANCE - rear + 0.05 };
+  const away = sunDistance(room, openings, wall);
+  return { left: l, right: r, bottom: b, top: t, near: Math.max(0.1, away - front - 0.12), far: away - rear + 0.05 };
 }

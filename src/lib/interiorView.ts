@@ -167,8 +167,9 @@ function nearestFree(a: Walkable, x: number, z: number) {
 
 /** 두 자리 사이를 곧게 지나갈 때 키 큰 가구를 뚫는지 */
 export function pathBlocked(a: Walkable, from: { x: number; z: number }, to: { x: number; z: number }): boolean {
-  for (let i = 1; i < 20; i++) {
-    const t = i / 20;
+  const steps = Math.max(20, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.15));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
     if (a.blocks.some((r) => inBlock(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, r))) return true;
   }
   return false;

@@ -153,8 +153,9 @@ export function Entryway3D({ place, room, selected, onSelect, showGuides }: { pl
       <mesh geometry={floor} material={material} position={[center[0], -step, center[1]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow onClick={onClick} />
       <DecorLayer>
         <Merged>
-          {sills.map((b, i) => (
-            <RBox key={`sill${i}${flat}`} {...b} radius={0.003} material={wood} />
+          {sills.map(({ args: [sw, sh, sd], position }, i) => (
+            // 나뭇결이 턱의 긴 쪽을 따라 흐르게
+            <RBox key={`sill${i}${flat}`} args={sd > sw ? [sd, sh, sw] : [sw, sh, sd]} rotation={sd > sw ? [0, Math.PI / 2, 0] : undefined} position={position} radius={0.003} material={wood} />
           ))}
           {skirts.map((b, i) => (
             <RBox key={`skirt${i}${flat}`} {...b} radius={0.001} material={skirt} castShadow={false} />

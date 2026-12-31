@@ -3,106 +3,74 @@ import { toneColor } from '../../lib/colors';
 import { shoeRackDoors, sinkDoors, sinkLayout } from '../../lib/furnitureSize';
 import type { PieceProps } from './CatalogModels';
 import { M } from './coords';
-import { boardMat, ceramicMat, chromeMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat, steelMat, tvScreenMat, woodMat } from './materials';
+import { Apron, BarPull, CORNERS, Fronts, Glide, Plinth, REVEAL, TaperLegs, gripSide } from './joinery';
+import { boardMat, ceramicMat, chromeMat, drumMat, gapMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, tvScreenMat, woodMat } from './materials';
 import { RBox } from './parts';
-import { Mug, Rod, Slab, Turned, discProfile } from './pieces';
+import { Ball, BowlInset, CutTop, Cyl, Dot, Flat, Mug, Rod, Slab, Turned, Vase, WIDE, discProfile, roundedRect } from './pieces';
 
 /**
  * 주방·가전·현관 가구의 상세 모델 (좌표 기준은 CatalogModels 와 같음: 중심 바닥 원점, 앞 = +z).
  * 이미 쓰는 재질만 나눠 쓰고 부재는 Merged 가 재질별로 합쳐 그리므로, 하나 더 놓아도 그리기 호출은 몇 번만 늘어난다.
  */
 
-const CORNERS: [number, number][] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-
-/** 틈을 두고 나란히 붙는 문짝 */
-function Doors({ n, w, h, y, z, color }: { n: number; w: number; h: number; y: number; z: number; color: string }) {
-  const dw = w / n;
-  return (
-    <>
-      <mesh position={[0, y, z - 0.0095]} material={gapMat()}>
-        <planeGeometry args={[w - 0.006, h - 0.004]} />
-      </mesh>
-      {Array.from({ length: n }, (_, i) => (
-        <RBox key={i} args={[dw - 0.006, h - 0.006, 0.018]} radius={0.003} position={[-w / 2 + dw * (i + 0.5), y, z]} material={boardMat(color, true)} />
-      ))}
-    </>
-  );
-}
-
-/** 하부장 + 상판(싱크볼 자리는 실제로 뚫림) + 스테인리스 볼 + 수전 + 인덕션 */
+/** 하부장 + 상판(싱크볼 자리는 실제로 뚫림) + 스테인리스 볼 + ㄱ자 수전 + 인덕션 */
 export function Sink({ w, d, h, tint }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.sink.color;
   const { cook, bowl, burners, faucet } = sinkLayout(w * 100, d * 100);
-  const [topT, kick] = [0.03, 0.1];
-  const stone = paintMat(FURNITURE_CATALOG.sink.accent, 0.38);
+  const [topT, kick, deep] = [0.03, 0.1, 0.18];
   const steel = metalMat('#cfd3d7');
   const bodyH = h - topT - kick;
-  const [x0, x1, z0, z1] = [M(bowl.x), M(bowl.x + bowl.w), M(bowl.y), M(bowl.y + bowl.h)];
-  const [bw, bd, deep] = [x1 - x0, z1 - z0, 0.18];
-  const [bx, bz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-  const top = (ax: number, bx2: number, az: number, bz2: number) => (
-    <RBox key={`${ax}${az}`} args={[bx2 - ax, topT, bz2 - az]} radius={0.003} position={[(ax + bx2) / 2, h - topT / 2, (az + bz2) / 2]} material={stone} />
-  );
+  const groove = 0.024;
+  const doorH = bodyH - groove - REVEAL;
+  const [bw, bd] = [M(bowl.w), M(bowl.h)];
+  const [bx, bz] = [M(bowl.x + bowl.w / 2), M(bowl.y + bowl.h / 2)];
   const [fx, fz] = [M(faucet.x), M(faucet.y)];
+  const spout = h + 0.27;
 
   return (
     <>
-      <RBox args={[w - 0.01, kick, d - 0.1]} radius={0.003} position={[0, kick / 2, -0.04]} material={plasticMat('#33383f', 0.7)} />
+      <Plinth w={w} d={d} h={kick} inset={0.08} material={plasticMat('#33383f', 0.7)} />
       {/* 옆판·밑판·뒤판: 볼이 들어가는 속은 비워 둠 */}
       {[-1, 1].map((s) => (
-        <RBox key={s} args={[0.018, bodyH, d - 0.03]} radius={0.003} position={[s * (w / 2 - 0.009), kick + bodyH / 2, -0.012]} material={boardMat(color, true)} />
+        <RBox key={s} args={[0.018, bodyH, d - 0.03]} radius={0.003} position={[s * (w / 2 - 0.009), kick + bodyH / 2, -0.013]} material={boardMat(color, true)} />
       ))}
-      <RBox args={[w - 0.03, 0.018, d - 0.04]} radius={0.003} position={[0, kick + 0.009, -0.012]} material={boardMat(color)} />
+      <RBox args={[w - 0.03, 0.018, d - 0.04]} radius={0.003} position={[0, kick + 0.009, -0.013]} material={boardMat(color)} />
       <RBox args={[w - 0.03, bodyH, 0.01]} radius={0.003} position={[0, kick + bodyH / 2, -d / 2 + 0.012]} material={boardMat(color)} castShadow={false} />
-      <Doors n={sinkDoors(w * 100)} w={w - 0.004} h={bodyH - 0.024} y={kick + (bodyH - 0.024) / 2} z={d / 2 - 0.016} color={color} />
       {/* 손잡이 대신 문 위쪽의 손끼움 홈 */}
-      <mesh position={[0, kick + bodyH - 0.012, d / 2 - 0.022]} material={gapMat()}>
-        <planeGeometry args={[w - 0.01, 0.026]} />
-      </mesh>
+      <Fronts overlay w={w - 0.004} h={doorH} cols={sinkDoors(w * 100)} y={kick + REVEAL + doorH / 2} z={d / 2 - 0.007} material={boardMat(color, true)} />
+      <Flat w={w - 0.012} h={groove + 0.01} position={[0, kick + bodyH - groove / 2, d / 2 - 0.022]} material={gapMat()} />
 
-      {top(-w / 2, x0, -d / 2, d / 2)}
-      {top(x1, w / 2, -d / 2, d / 2)}
-      {top(x0, x1, -d / 2, z0)}
-      {top(x0, x1, z1, d / 2)}
+      <CutTop
+        id={`sink${w}x${d}`}
+        points={() => roundedRect(w, d, 0.006, 2)}
+        hole={() => roundedRect(bw, bd, 0.04, 4).map(([x, z]) => [x + bx, z + bz])}
+        t={topT}
+        position={[0, h - topT / 2, 0]}
+        material={paintMat(FURNITURE_CATALOG.sink.accent, 0.34)}
+      />
+      <BowlInset w={bw} d={bd} deep={deep} r={0.04} position={[bx, h, bz]} material={steel} />
+      <Turned profile={[[0, 0.001], [0.022, 0.001], [0.026, 0.003], [0.042, 0.003], [0.044, 0]]} seg={24} position={[bx, h - deep - 0.003, bz - bd * 0.05]} material={chromeMat()} />
 
-      {/* 싱크볼: 테두리 + 안쪽 네 면 + 바닥 + 배수구 */}
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <RBox args={[bw + 0.012, 0.004, 0.014]} radius={0.0015} position={[bx, h + 0.001, bz + s * (bd / 2)]} material={steel} castShadow={false} />
-          <RBox args={[0.014, 0.004, bd]} radius={0.0015} position={[bx + s * (bw / 2), h + 0.001, bz]} material={steel} castShadow={false} />
-          <mesh position={[bx, h - deep / 2, bz + s * (bd / 2 - 0.001)]} rotation={[0, s > 0 ? Math.PI : 0, 0]} material={steel} receiveShadow>
-            <planeGeometry args={[bw, deep]} />
-          </mesh>
-          <mesh position={[bx + s * (bw / 2 - 0.001), h - deep / 2, bz]} rotation={[0, (-s * Math.PI) / 2, 0]} material={steel} receiveShadow>
-            <planeGeometry args={[bd, deep]} />
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[bx, h - deep, bz]} rotation={[-Math.PI / 2, 0, 0]} material={steel} receiveShadow>
-        <planeGeometry args={[bw, bd]} />
-      </mesh>
-      <Turned profile={[[0, 0.001], [0.022, 0.001], [0.026, 0.003], [0.042, 0.003], [0.044, 0]]} seg={24} position={[bx, h - deep, bz - bd * 0.05]} material={chromeMat()} />
-
-      {/* 수전: 위로 섰다가 볼 쪽으로 굽는 관 + 옆 레버 */}
-      <Turned profile={discProfile(0.026, h, h + 0.012, 0.003)} seg={24} position={[fx, 0, fz]} material={chromeMat()} />
-      <Rod from={[fx, h, fz]} to={[fx, h + 0.24, fz]} r={0.012} seg={16} material={chromeMat()} />
-      <mesh position={[fx, h + 0.24, fz + 0.07]} rotation={[0, -Math.PI / 2, 0]} material={chromeMat()} castShadow>
-        <torusGeometry args={[0.07, 0.012, 10, 20, Math.PI]} />
-      </mesh>
-      <Rod from={[fx, h + 0.24, fz + 0.14]} to={[fx, h + 0.19, fz + 0.14]} r={0.012} r2={0.0135} seg={16} material={chromeMat()} />
-      <Rod from={[fx, h + 0.07, fz]} to={[fx + 0.07, h + 0.095, fz]} r={0.007} r2={0.005} seg={10} material={chromeMat()} />
+      {/* ㄱ자 수전: 곧게 섰다가 볼 쪽으로 직각으로 꺾이는 관 + 옆 레버 */}
+      <Turned profile={discProfile(0.027, h, h + 0.01, 0.003)} seg={24} position={[fx, 0, fz]} material={steel} />
+      <Rod from={[fx, h, fz]} to={[fx, spout, fz]} r={0.0125} seg={18} material={steel} />
+      <Ball r={0.0127} position={[fx, spout, fz]} material={steel} />
+      <Rod from={[fx, spout, fz]} to={[fx, spout, fz + 0.19]} r={0.0115} seg={18} material={steel} />
+      <Rod from={[fx, spout + 0.004, fz + 0.178]} to={[fx, spout - 0.03, fz + 0.178]} r={0.0105} r2={0.0125} seg={18} material={steel} />
+      <Rod from={[fx + 0.008, h + 0.075, fz]} to={[fx + 0.034, h + 0.075, fz]} r={0.0135} seg={18} material={steel} />
+      <Rod from={[fx + 0.03, h + 0.075, fz]} to={[fx + 0.044, h + 0.135, fz]} r={0.0055} r2={0.0045} seg={10} material={steel} />
 
       {/* 인덕션: 검은 유리 + 화구 원 + 터치 표시 */}
-      <RBox args={[M(cook.w), 0.008, M(cook.h)]} radius={0.003} position={[M(cook.x + cook.w / 2), h + 0.003, M(cook.y + cook.h / 2)]} material={plasticMat('#14171b', 0.12)} />
+      <RBox args={[M(cook.w), 0.008, M(cook.h)]} radius={0.003} position={[M(cook.x + cook.w / 2), h + 0.003, M(cook.y + cook.h / 2)]} material={panelMat('#101317')} />
       {burners.map((b) => (
         <group key={b.x} position={[M(b.x), h + 0.0074, M(b.y)]} rotation={[-Math.PI / 2, 0, 0]}>
           {[1, 0.55].map((k) => (
             <mesh key={k} material={paintMat('#a9b0b8', 0.5)}>
-              <ringGeometry args={[M(b.r) * k - 0.0025, M(b.r) * k, 40]} />
+              <ringGeometry args={[M(b.r) * k - 0.0022, M(b.r) * k, WIDE]} />
             </mesh>
           ))}
-          <mesh position={[0, -M(cook.y + cook.h - 2.6 - b.y), 0]} material={paintMat('#d9534a', 0.5)}>
-            <circleGeometry args={[0.004, 12]} />
+          <mesh position={[0, -M(cook.y + cook.h - 2.6 - b.y), 0]} material={ledMat('#ff6a52')}>
+            <circleGeometry args={[0.0045, 12]} />
           </mesh>
         </group>
       ))}
@@ -114,42 +82,38 @@ export function Sink({ w, d, h, tint }: PieceProps) {
 export function DiningTable({ w, d, h, tint }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.diningTable.color;
   const bar = h * 100 >= BAR_TABLE_H;
-  const topT = bar ? 0.03 : 0.026;
+  const topT = bar ? 0.032 : 0.028;
   const under = h - topT;
-  const x = w / 2 - (bar ? 0.04 : 0.06);
-  const z = d / 2 - (bar ? 0.04 : 0.06);
+  const x = w / 2 - (bar ? 0.04 : 0.065);
+  const z = d / 2 - (bar ? 0.04 : 0.065);
   const frame = metalMat(FURNITURE_CATALOG.diningTable.accent);
-  const wood = woodMat(tint ? toneColor(tint, -0.16) : '#b58d60', true);
-  const foot = 0.24;
+  const leg = tint ? toneColor(tint, -0.16) : '#b58d60';
 
   return (
     <>
-      <Slab size={[w, d, topT]} corner={bar ? 0.012 : 0.03} position={[0, h - topT / 2, 0]} material={boardMat(color)} />
-      {CORNERS.map(([sx, sz]) =>
-        bar ? (
-          <RBox key={`${sx}${sz}`} args={[0.026, under, 0.026]} radius={0.004} position={[sx * x, under / 2, sz * z]} material={frame} />
-        ) : (
-          <Rod key={`${sx}${sz}`} from={[sx * (x + 0.012), 0, sz * (z + 0.012)]} to={[sx * x, under, sz * z]} r={0.014} r2={0.022} seg={16} material={wood} />
-        ),
-      )}
-      {/* 상판을 받치는 가로대. 바 테이블은 발을 올리는 틀을 아래에 한 번 더 */}
-      {(bar ? [under - 0.013, foot] : [under - 0.03]).map((y) =>
-        [-1, 1].map((s) => (
-          <group key={`${y}${s}`}>
-            <RBox args={[x * 2, bar ? 0.022 : 0.05, 0.018]} radius={0.004} position={[0, y, s * z]} material={bar ? frame : wood} />
-            <RBox args={[0.018, bar ? 0.022 : 0.05, z * 2]} radius={0.004} position={[s * x, y, 0]} material={bar ? frame : wood} />
-          </group>
-        )),
-      )}
+      <Slab size={[w, d, topT]} corner={bar ? 0.012 : 0.035} position={[0, h - topT / 2, 0]} material={boardMat(color)} />
       {bar ? (
         <>
+          {CORNERS.map(([sx, sz]) => (
+            <group key={`${sx}${sz}`}>
+              <RBox args={[0.026, under - 0.004, 0.026]} radius={0.004} position={[sx * x, under / 2 + 0.002, sz * z]} material={frame} />
+              <Glide x={sx * x} z={sz * z} r={0.015} />
+            </group>
+          ))}
+          <Apron x={x} z={z} y={under - 0.001} h={0.024} material={frame} />
+          {/* 발을 올리는 틀 */}
+          <Apron x={x} z={z} y={0.25} h={0.022} material={frame} />
           <Mug position={[-w * 0.24, h, 0.02]} />
           <Mug position={[w * 0.22, h, -0.03]} color="#7a8b6f" />
         </>
       ) : (
-        [-1, 1].map((s) => (
-          <Turned key={s} profile={[[0, 0], [0.06, 0], [0.105, 0.014], [0.103, 0.017], [0.058, 0.005], [0, 0.005]]} position={[s * w * 0.24, h, 0]} material={ceramicMat(s < 0 ? '#f2efe8' : '#c9d2d6')} />
-        ))
+        <>
+          <Apron x={x} z={z} y={under - 0.001} h={0.058} material={boardMat(leg)} />
+          <TaperLegs x={x} z={z} h={under} r={0.024} splay={0.012} color={leg} />
+          {[-1, 1].map((s) => (
+            <Turned key={s} profile={[[0, 0], [0.06, 0], [0.105, 0.014], [0.103, 0.017], [0.058, 0.005], [0, 0.005]]} position={[s * w * 0.24, h, 0]} material={ceramicMat(s < 0 ? '#f2efe8' : '#c9d2d6')} />
+          ))}
+        </>
       )}
     </>
   );
@@ -169,47 +133,42 @@ export function MobileTv({ w, d, h, tint }: PieceProps) {
     <>
       {/* 바닥에서 살짝 뜬 원형 받침 (아래 바퀴는 그늘로) */}
       <Turned profile={[[0, 0], [r * 0.82, 0], [r * 0.82, 0.018], [0, 0.018]]} material={plasticMat('#22262b', 0.7)} />
-      <Turned profile={discProfile(r, 0.016, 0.042, 0.008)} seg={44} material={shell} />
+      <Turned seg={WIDE} profile={discProfile(r, 0.016, 0.042, 0.008)} material={shell} />
       <Rod from={[0, 0.04, poleZ]} to={[0, y, poleZ]} r={0.016} seg={18} material={shell} />
       <RBox args={[0.1, 0.1, 0.03]} radius={0.01} position={[0, y, poleZ + 0.018]} material={shell} />
       <group position={[0, y, 0]} rotation={[-tilt, 0, 0]}>
         <RBox args={[w, sh, 0.024]} radius={0.01} material={shell} />
-        <RBox args={[w - 0.014, sh - 0.014, 0.004]} radius={0.0018} position={[0, 0, 0.0125]} material={plasticMat(FURNITURE_CATALOG.mobileTv.accent, 0.3)} castShadow={false} />
-        <mesh position={[0, 0, 0.0152]} material={tvScreenMat()}>
-          <planeGeometry args={[w - 0.032, sh - 0.032]} />
-        </mesh>
+        <RBox args={[w - 0.014, sh - 0.014, 0.004]} radius={0.0018} position={[0, 0, 0.0125]} material={panelMat('#14171b')} castShadow={false} />
+        <Flat w={w - 0.032} h={sh - 0.032} position={[0, 0, 0.0152]} material={tvScreenMat()} />
       </group>
     </>
   );
 }
 
-/** 둥근 유리문: 은색 테 + 안으로 어두운 볼록 유리 */
+/** 둥근 유리문: 브러시드 테 + 검은 고무 테 + 안쪽 드럼이 비치는 볼록 유리 */
 function RoundDoor({ y, z, r }: { y: number; z: number; r: number }) {
   return (
     <group position={[0, y, z]} rotation={[Math.PI / 2, 0, 0]}>
-      <Turned profile={[[0, 0], [r, 0], [r, 0.012], [r * 0.94, 0.022], [r * 0.78, 0.024], [r * 0.76, 0.012], [0, 0.012]]} seg={44} material={metalMat('#c3c7cc')} />
-      <Turned profile={[[r * 0.77, 0.012], [r * 0.7, 0.024], [r * 0.5, 0.034], [r * 0.26, 0.04], [0, 0.042]]} seg={36} material={plasticMat('#1a2129', 0.08)} castShadow={false} />
+      <Turned seg={WIDE} profile={[[0, 0], [r, 0], [r, 0.01], [r * 0.985, 0.017], [r * 0.94, 0.0225], [r * 0.86, 0.0245], [r * 0.82, 0.023], [r * 0.8, 0.017], [0, 0.017]]} material={metalMat('#c3c7cc')} />
+      <Turned seg={WIDE} profile={[[r * 0.72, 0.016], [r * 0.745, 0.0215], [r * 0.79, 0.0215], [r * 0.81, 0.016]]} material={plasticMat('#15181c', 0.6)} castShadow={false} />
+      <Turned seg={WIDE} profile={[[r * 0.75, 0.0165], [r * 0.7, 0.0245], [r * 0.56, 0.0335], [r * 0.36, 0.0395], [r * 0.16, 0.0418], [0, 0.042]]} material={drumMat()} castShadow={false} />
       {/* 문 손잡이 홈 */}
-      <RBox args={[0.014, 0.012, 0.09]} radius={0.004} position={[-r * 0.86, 0.022, 0]} material={plasticMat('#33383f', 0.5)} castShadow={false} />
+      <RBox args={[0.012, 0.009, 0.1]} radius={0.004} position={[-r * 0.9, 0.0225, 0]} material={plasticMat('#33383f', 0.5)} castShadow={false} />
     </group>
   );
 }
 
-/** 조작부: 어두운 유리 띠 + 다이얼 + 표시창 */
+/** 조작부: 어두운 유리 띠 + 다이얼 + 은은한 표시창 */
 function ControlPanel({ w, h, y, z }: { w: number; h: number; y: number; z: number }) {
+  const r = Math.min(0.028, h * 0.36);
   return (
     <group position={[0, y, z]}>
-      <RBox args={[w - 0.03, h, 0.008]} radius={0.003} material={plasticMat(FURNITURE_CATALOG.washer.accent, 0.22)} castShadow={false} />
-      <mesh position={[0, 0, 0.01]} rotation={[Math.PI / 2, 0, 0]} material={chromeMat()} castShadow>
-        <cylinderGeometry args={[Math.min(0.028, h * 0.36), Math.min(0.03, h * 0.38), 0.016, 28]} />
-      </mesh>
-      <mesh position={[w * 0.24, 0, 0.0045]} material={paintMat('#9fd3e6', 0.4)}>
-        <planeGeometry args={[w * 0.17, h * 0.3]} />
-      </mesh>
-      {[0, 1, 2].map((i) => (
-        <mesh key={i} position={[-w * 0.32 + i * 0.03, 0, 0.0045]} material={paintMat('#cbd5e1', 0.5)}>
-          <circleGeometry args={[0.004, 12]} />
-        </mesh>
+      <RBox args={[w - 0.03, h, 0.008]} radius={0.003} material={panelMat('#14181d')} castShadow={false} />
+      {/* 둘레에 홈이 있는 금속 다이얼 */}
+      <Turned profile={[[0, 0], [r * 1.12, 0], [r * 1.12, 0.004], [r * 1.02, 0.0055], [r, 0.014], [r * 0.93, 0.0168], [r * 0.86, 0.0168], [r * 0.8, 0.0155], [0, 0.0155]]} position={[0, 0, 0.0035]} rotation={[Math.PI / 2, 0, 0]} material={metalMat('#cfd3d7')} />
+      <Flat w={w * 0.15} h={h * 0.26} position={[w * 0.25, 0, 0.0045]} material={ledMat('#8fd8ea')} />
+      {[0, 1, 2, 3].map((i) => (
+        <Dot key={i} r={0.0038} seg={12} position={[-w * 0.36 + i * 0.03, 0, 0.0045]} material={ledMat(i ? '#9aa7b5' : '#8fd8ea')} />
       ))}
     </group>
   );
@@ -219,6 +178,7 @@ function ControlPanel({ w, h, y, z }: { w: number; h: number; y: number; z: numb
 export function Washer({ w, d, h, tint }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.washer.color;
   const shell = steelMat(color);
+  const line = steelMat(toneColor(color, -0.1));
   const tower = h * 100 >= WASHER_TOWER_H;
   const foot = 0.022;
   // 문이 볼록하게 나오는 만큼 몸체를 뒤로
@@ -232,28 +192,28 @@ export function Washer({ w, d, h, tint }: PieceProps) {
   return (
     <>
       {CORNERS.map(([sx, sz]) => (
-        <mesh key={`${sx}${sz}`} position={[sx * (w / 2 - 0.06), foot / 2, cz + sz * (bd / 2 - 0.06)]} material={plasticMat('#22262b', 0.7)}>
-          <cylinderGeometry args={[0.022, 0.022, foot, 14]} />
-        </mesh>
+        <Cyl key={`${sx}${sz}`} r={0.022} h={foot} seg={14} position={[sx * (w / 2 - 0.06), foot / 2, cz + sz * (bd / 2 - 0.06)]} material={plasticMat('#22262b', 0.7)} />
       ))}
       {tower ? (
         <>
-          <RBox args={[w, unit, bd]} radius={0.014} position={[0, foot + unit / 2, cz]} material={shell} />
-          <RBox args={[w - 0.004, panel + 0.004, bd - 0.004]} radius={0.004} position={[0, foot + unit + panel / 2, cz]} material={steelMat(toneColor(color, -0.08))} />
-          <RBox args={[w, unit, bd]} radius={0.014} position={[0, foot + unit + panel + unit / 2, cz]} material={shell} />
-          <ControlPanel w={w} h={panel - 0.03} y={foot + unit + panel / 2} z={face} />
+          <RBox args={[w, unit, bd]} radius={0.018} position={[0, foot + unit / 2, cz]} material={shell} />
+          <RBox args={[w - 0.012, panel + 0.012, bd - 0.012]} radius={0.004} position={[0, foot + unit + panel / 2, cz]} material={line} />
+          <RBox args={[w, unit, bd]} radius={0.018} position={[0, foot + unit + panel + unit / 2, cz]} material={shell} />
+          <ControlPanel w={w} h={panel - 0.03} y={foot + unit + panel / 2} z={face - 0.002} />
           <RoundDoor y={foot + unit * 0.52} z={face} r={r} />
           <RoundDoor y={foot + unit + panel + unit * 0.5} z={face} r={r} />
         </>
       ) : (
         <>
-          <RBox args={[w, unit, bd]} radius={0.014} position={[0, foot + unit / 2, cz]} material={shell} />
+          <RBox args={[w, unit, bd]} radius={0.018} position={[0, foot + unit / 2, cz]} material={shell} />
           <ControlPanel w={w} h={panel - 0.03} y={h - panel / 2 - 0.008} z={face} />
-          <RoundDoor y={foot + (unit - panel) * 0.52} z={face} r={r} />
-          {/* 아래 배수 필터 뚜껑 */}
-          <RBox args={[0.1, 0.05, 0.004]} radius={0.0015} position={[w / 2 - 0.1, foot + 0.05, face]} material={steelMat(toneColor(color, -0.1))} castShadow={false} />
+          {/* 조작부 아래 이음선 */}
+          <RBox args={[w - 0.03, 0.003, 0.003]} radius={0.001} position={[0, h - panel - 0.012, face]} material={gapMat()} castShadow={false} />
+          <RoundDoor y={foot + (unit - panel) * 0.51} z={face} r={r} />
         </>
       )}
+      {/* 아래 배수 필터 뚜껑 */}
+      <RBox args={[0.1, 0.05, 0.004]} radius={0.0015} position={[w / 2 - 0.1, foot + 0.05, face]} material={line} castShadow={false} />
     </>
   );
 }
@@ -273,14 +233,13 @@ export function StandAC({ w, d, h, tint }: PieceProps) {
       <RBox args={[w, h - base, d - 0.024]} radius={Math.min(w, d) * 0.2} position={[0, base + (h - base) / 2, 0]} material={shell} />
       {/* 앞판: 몸체보다 한 단 나온 평평한 면 */}
       <RBox args={[w * 0.74, h - base - 0.12, 0.02]} radius={0.008} position={[0, base + (h - base) / 2, front - 0.004]} material={paintMat(toneColor(color, 0.3), 0.36)} />
-      <RBox args={[vent.w, vent.h, 0.004]} radius={0.0015} position={[0, vent.y, front + 0.0055]} material={gapMat()} castShadow={false} />
+      <RBox args={[vent.w, vent.h, 0.004]} radius={0.0015} position={[0, vent.y, front + 0.0055]} material={plasticMat('#363b42', 0.7)} castShadow={false} />
       {Array.from({ length: fins }, (_, i) => (
         <RBox key={i} args={[vent.w - 0.008, 0.008, 0.014]} radius={0.002} position={[0, vent.y - vent.h / 2 + (vent.h * (i + 0.5)) / fins, front + 0.006]} rotation={[0.5, 0, 0]} material={shell} castShadow={false} />
       ))}
       {/* 표시창 + 아래쪽 장식 띠 */}
-      <mesh position={[0, vent.y - vent.h / 2 - 0.07, front + 0.0066]} material={paintMat('#9fd3e6', 0.4)}>
-        <planeGeometry args={[0.05, 0.02]} />
-      </mesh>
+      <RBox args={[0.085, 0.03, 0.002]} radius={0.0009} position={[0, vent.y - vent.h / 2 - 0.07, front + 0.0066]} material={panelMat('#14181d')} castShadow={false} />
+      <Flat w={0.042} h={0.012} position={[0, vent.y - vent.h / 2 - 0.07, front + 0.0079]} material={ledMat('#8fd8ea')} />
       <RBox args={[w * 0.74, 0.006, 0.004]} radius={0.0015} position={[0, h * 0.34, front + 0.0065]} material={metalMat(FURNITURE_CATALOG.standAC.accent)} castShadow={false} />
     </>
   );
@@ -299,12 +258,8 @@ export function WallAC({ w, d, h, tint }: PieceProps) {
       {/* 아래 앞쪽 송풍구: 어두운 홈 + 비스듬히 열린 날개 */}
       <RBox args={[w - 0.1, slot, d * 0.72]} radius={0.012} position={[0, slot / 2 + 0.004, -d * 0.06]} material={plasticMat('#2b2f36', 0.6)} />
       <RBox args={[w - 0.11, 0.008, slot * 1.15]} radius={0.003} position={[0, slot * 0.36, front - slot * 0.62]} rotation={[0.62, 0, 0]} material={shell} />
-      <mesh position={[0, h * 0.52, front + 0.0006]} material={paintMat(toneColor(color, -0.16), 0.5)}>
-        <planeGeometry args={[w - 0.1, 0.0025]} />
-      </mesh>
-      <mesh position={[w / 2 - 0.09, h * 0.42, front + 0.0008]} material={paintMat('#7cc4dd', 0.4)}>
-        <planeGeometry args={[0.03, 0.01]} />
-      </mesh>
+      <Flat w={w - 0.1} h={0.0025} position={[0, h * 0.52, front + 0.0006]} material={paintMat(toneColor(color, -0.2), 0.5)} />
+      <Flat w={0.03} h={0.008} position={[w / 2 - 0.09, h * 0.42, front + 0.0008]} material={ledMat('#8fd8ea')} />
       {/* 윗면 흡입구 */}
       {[-0.22, 0, 0.22].map((k) => (
         <RBox key={k} args={[w - 0.1, 0.003, 0.014]} radius={0.001} position={[0, h + 0.0005, k * d]} material={gapMat()} castShadow={false} />
@@ -320,31 +275,29 @@ export function ShoeRack({ w, d, h, tint }: PieceProps) {
   const topT = 0.024;
   const bodyH = h - lift - topT;
   const n = shoeRackDoors(w * 100);
-  const dw = (w - 0.012) / n;
-  const z = d / 2 - 0.011;
+  const doorH = bodyH - REVEAL * 2;
 
   return (
     <>
       {/* 뒤로 물러난 받침: 앞에서는 떠 보이고 아래에 신발을 넣을 수 있음 */}
-      <RBox args={[w - 0.08, lift, d * 0.4]} radius={0.004} position={[0, lift / 2, -d * 0.26]} material={paintMat(toneColor(color, -0.45), 0.8)} />
-      <RBox args={[w - 0.006, bodyH, d - 0.022]} radius={0.005} position={[0, lift + bodyH / 2, -0.011]} material={boardMat(color, true)} />
-      <Doors n={n} w={w - 0.012} h={bodyH - 0.01} y={lift + bodyH / 2} z={z} color={color} />
-      {Array.from({ length: n }, (_, i) => {
-        // 두 짝씩 마주 보는 손잡이, 홀수 끝 짝은 안쪽
-        const s = i === n - 1 && n % 2 ? -1 : i % 2 ? -1 : 1;
-        return <RBox key={i} args={[0.009, 0.13, 0.014]} radius={0.003} position={[-(w - 0.012) / 2 + dw * (i + 0.5) + s * (dw / 2 - 0.03), lift + bodyH * 0.62, z + 0.014]} material={metalMat('#8d9299')} />;
-      })}
-      <RBox args={[w, topT, d]} radius={0.005} position={[0, h - topT / 2, 0]} material={woodMat(FURNITURE_CATALOG.shoeRack.accent)} />
+      <RBox args={[w - 0.08, lift + 0.004, d * 0.4]} radius={0.004} position={[0, lift / 2 + 0.002, -d * 0.26]} material={paintMat(toneColor(color, -0.45), 0.8)} />
+      <RBox args={[w - 0.006, bodyH, d - 0.034]} radius={0.005} position={[0, lift + bodyH / 2, -0.017]} material={boardMat(color, true)} />
+      {/* 두 짝씩 마주 보는 손잡이 */}
+      <Fronts overlay w={w - 0.012} h={doorH} cols={n} y={lift + REVEAL + doorH / 2} z={d / 2 - 0.012} material={boardMat(color, true)}>
+        {(c) => <BarPull upright len={0.16} position={[gripSide(c.col, n) * (c.w / 2 - 0.032), bodyH * 0.12]} reach={0.021} material={metalMat('#8d9299')} />}
+      </Fronts>
+      <RBox args={[w, topT, d]} radius={0.0095} position={[0, h - topT / 2, 0]} material={woodMat(FURNITURE_CATALOG.shoeRack.accent)} />
       {/* 상판 위: 열쇠 접시와 작은 화병 */}
       <Turned profile={[[0, 0], [0.05, 0], [0.075, 0.014], [0.072, 0.017], [0.046, 0.006], [0, 0.006]]} position={[-w * 0.26, h, 0.02]} material={ceramicMat('#c9d2d6')} />
-      <Turned profile={[[0, 0], [0.03, 0], [0.042, 0.05], [0.036, 0.1], [0.017, 0.135], [0.02, 0.155], [0.015, 0.155], [0.012, 0.13], [0, 0.11]]} position={[w * 0.3, h, -0.02]} material={ceramicMat('#b98b5e')} />
+      <Vase body={[[0.03, 0], [0.042, 0.05], [0.036, 0.1], [0.0175, 0.133], [0.02, 0.155]]} position={[w * 0.3, h, -0.02]} material={ceramicMat('#b98b5e')} />
     </>
   );
 }
 
 /** 벽에 기댄 슬림 전신거울: 받침 다리 없이 두께(d) 안에서 살짝 기울임 */
 export function LeaningMirror({ w, d, h, tint }: PieceProps) {
-  const frame = boardMat(tint ?? FURNITURE_CATALOG.mirror.color, true);
+  const color = tint ?? FURNITURE_CATALOG.mirror.color;
+  const frame = boardMat(color, true);
   const [bar, thick] = [0.022, 0.024];
   const lean = Math.asin(Math.max(0.004, d - 0.032) / h);
   const len = h / Math.cos(lean) - 0.006;
@@ -354,7 +307,7 @@ export function LeaningMirror({ w, d, h, tint }: PieceProps) {
         <RBox key={s} args={[bar, len, thick]} radius={0.005} position={[s * (w / 2 - bar / 2), len / 2, 0]} material={frame} />
       ))}
       {[bar / 2, len - bar / 2].map((y) => (
-        <RBox key={y} args={[w - bar * 2 + 0.004, bar, thick - 0.002]} radius={0.004} position={[0, y, 0]} material={frame} />
+        <RBox key={y} args={[w - bar * 2 + 0.004, bar, thick - 0.002]} radius={0.004} position={[0, y, 0]} material={boardMat(color)} />
       ))}
       <RBox args={[w - bar * 2 + 0.008, len - bar * 2 + 0.008, 0.008]} radius={0.002} position={[0, len / 2, -0.005]} material={paintMat('#6b5b49', 0.85)} />
       <Slab upright size={[w - bar * 2 + 0.004, len - bar * 2 + 0.004, 0.004]} corner={0.002} position={[0, len / 2, 0.002]} material={mirrorMat()} castShadow={false} />

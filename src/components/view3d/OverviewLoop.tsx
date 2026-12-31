@@ -14,6 +14,8 @@ const SETTLE = 160;
 const LIVE = 500;
 /** 프레임 사이가 이보다 벌어지면 화면이 멈췄던 것으로 봄 (ms) */
 const STALL = 100;
+/** 멈춤 때문에 다시 그릴 시간을 늘려 주는 횟수. 한 장 그리는 데 늘 STALL 이상 걸리는 기기는 이만큼만 더 그리고 쉼 */
+const LATE = 3;
 /** pace 의 found 에서 전체뷰 자리 */
 const KIND = 2;
 /** 전체뷰는 방 전체가 작게 보여 해상도 차이가 더 눈에 띄므로 여기(STEPS 의 0.72)까지만 낮춤 */
@@ -30,12 +32,13 @@ export function OverviewLoop() {
   const camera = useThree((s) => s.camera);
   const dpr = useThree((s) => s.viewport.dpr);
   const layout = useLayoutSource();
-  const loop = useRef({ view: new Float64Array(32), live: 0, moved: -Infinity, sharp: false, drawn: 0, seen: 0, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
+  const loop = useRef({ view: new Float64Array(32), live: 0, late: 0, moved: -Infinity, sharp: false, drawn: 0, seen: 0, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
 
   // 배치·시간·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
   useEffect(() => {
     const wake = () => {
       loop.current.live = performance.now() + LIVE;
+      loop.current.late = 0;
     };
     wake();
     const off = [layout, useDayClock, useUiStore, useLookStore, useDragStore].map((s) => s.subscribe(wake));
@@ -59,7 +62,7 @@ export function OverviewLoop() {
     // 사진을 찍는 동안에는 CaptureBridge 가 그림
     if (useLookStore.getState().shot !== null) return;
     // 마감재 텍스처를 만드느라 화면이 멈췄으면 다시 그릴 시간을 지금부터 셈
-    if (now - s.seen > STALL && s.live > s.seen) s.live = now + LIVE;
+    if (now - s.seen > STALL && s.live > s.seen && s.late++ < LATE) s.live = now + LIVE;
     s.seen = now;
     if (s.asked !== drawsAsked()) {
       s.asked = drawsAsked();

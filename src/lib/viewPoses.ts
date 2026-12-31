@@ -17,6 +17,8 @@ const M = (cm: number) => cm / 100;
 /** 벽 두께(RoomShell 과 동일) + 받침 슬래브 여유 */
 const SHELL = 0.16;
 const BASE_FOV = 42;
+/** 방 전체를 담으려고 물러설 수 있는 가장 먼 거리: 10×10m 방을 아주 좁고 긴 화면에 담을 때까지 */
+const FARTHEST = 200;
 
 /** 방에 붙은 베란다. 없으면 null */
 type Annex = Pick<Veranda, 'wall' | 'depth'> | null;
@@ -34,12 +36,15 @@ function roomCorners(room: Room, annex: Annex): Vector3[] {
   return pts;
 }
 
+/** 방 한가운데에서 가장 먼 모서리까지의 거리 (m). 방이 커지면 카메라가 물러서고 그리는 거리도 함께 늘어나는 기준 */
+export const roomReach = (room: Room, annex: Annex = null) => Math.max(...roomCorners(room, annex).map((p) => p.length()));
+
 /**
  * 시선 방향(dir: 타깃→카메라)과 시야각이 정해졌을 때, 방 전체가 화면 안에 margin 만큼 여백을 두고
  * 들어오는 가장 가까운 거리를 이분 탐색으로 찾고, 투영된 상자가 화면 중앙에 오도록 타깃을 보정.
  */
 function fitPose(room: Room, annex: Annex, dir: Vector3, aspect: number, fov: number, margin = 0.86): CameraPose {
-  const cam = new PerspectiveCamera(fov, aspect, 0.05, 200);
+  const cam = new PerspectiveCamera(fov, aspect, 0.05, FARTHEST * 2);
   const corners = roomCorners(room, annex);
   const target = new Vector3(0, M(room.wallHeight) * 0.3, 0);
   const d = dir.clone().normalize();
@@ -71,7 +76,7 @@ function fitPose(room: Room, annex: Annex, dir: Vector3, aspect: number, fov: nu
   let dist = 1;
   for (let pass = 0; pass < 3; pass++) {
     let lo = 0.5;
-    let hi = 60;
+    let hi = FARTHEST;
     for (let i = 0; i < 40; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;

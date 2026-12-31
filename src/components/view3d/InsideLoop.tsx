@@ -23,6 +23,8 @@ const LIVE = 500;
 const LIT = 120;
 /** 프레임 사이가 이보다 벌어지면 화면이 멈췄던 것으로 봄 (ms) */
 const STALL = 100;
+/** 멈춤 때문에 다시 그릴 시간을 늘려 주는 횟수. 한 장 그리는 데 늘 STALL 이상 걸리는 기기는 이만큼만 더 그리고 쉼 */
+const LATE = 3;
 /** 재생 중 카메라가 이만큼 멈춰 있으면 미리 그리기를 시작 (ms) */
 const CALM = 140;
 /** 고화질로 멈췄을 때의 해상도 배율과 최대 픽셀 수 (그래픽 메모리 보호) */
@@ -63,16 +65,18 @@ export function InsideLoop({ high }: { high: boolean }) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const layout = useLayoutSource();
-  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
+  const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, late: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
   const blend = useRef<DayBlend | null>(null);
 
   // 배치·시간·화질·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
   useEffect(() => {
     const wake = () => {
       loop.current.live = performance.now() + LIVE;
+      loop.current.late = 0;
     };
     const light = () => {
       loop.current.lit = performance.now() + LIT;
+      loop.current.late = 0;
     };
     wake();
     const off = [layout.subscribe((s, prev) => (onlyHour(s, prev) ? light() : wake())), useDayClock.subscribe(light), useUiStore.subscribe(wake), useLookStore.subscribe(wake)];
@@ -108,7 +112,7 @@ export function InsideLoop({ high }: { high: boolean }) {
     if (shot !== null) return stopBlend();
     const now = performance.now();
     // 마감재 텍스처를 새로 만드느라 화면이 잠깐 멈췄으면, 그사이 다시 그릴 시간이 다 지나가 버리지 않게 지금부터 셈
-    if (now - s.seen > STALL) {
+    if (now - s.seen > STALL && (s.live > s.seen || s.lit > s.seen) && s.late++ < LATE) {
       if (s.live > s.seen) s.live = now + LIVE;
       if (s.lit > s.seen) s.lit = now + LIT;
     }

@@ -11,11 +11,11 @@ import type { Opening, Room, Wall, WindowOpening } from '../../types/layout';
 import { M, wallTransform } from './coords';
 import { useDaylight } from './daylight';
 import { useLook, useLookStore } from './look';
-import { paintMat, shadowOnlyMat } from './materials';
+import { paintMat, shadowOnlyMat, shellMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
 import { useGeometry } from './pieces';
-import { SHELL_COLOR, WallShadow, WindowShadowProxy, WindowUnit, holeOf, useFinish, wallPanels } from './RoomShell';
+import { WallShadow, WindowShadowProxy, WindowUnit, holeOf, useFinish, wallPanels } from './RoomShell';
 import { SelectedOutline, WALL_T, WallGuide, WallPick } from './wallMarks';
 
 /**
@@ -81,7 +81,7 @@ function Side({ wall, zone, at, windows, joint, selectedId, onSelect, showGuides
     u0: p.u0 <= 0.01 && joint !== 'start' ? p.u0 - ext : p.u0,
     u1: p.u1 >= t.length - 0.01 && joint !== 'end' ? p.u1 + ext : p.u1,
   }));
-  const body = paintMat(SHELL_COLOR, 0.95);
+  const body = shellMat();
   const marks = useLookStore((s) => s.marks);
   const selected = items.find((i) => i.op.id === selectedId);
   return (

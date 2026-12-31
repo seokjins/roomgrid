@@ -24,7 +24,7 @@ function RulerIcon({ className }: { className: string }) {
 
 /** 숫자 직접 입력 + −/＋ 버튼 + 슬라이더 (입력은 Enter/포커스 해제 시 반영) */
 function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[number]; value: number; onChange: (v: number) => void }) {
-  const { min, max, step } = ROOM_LIMITS[field.key];
+  const { min, max, slider, step } = ROOM_LIMITS[field.key];
   const [draft, setDraft] = useState(String(value));
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -95,11 +95,12 @@ function DimensionField({ field, value, onChange }: { field: (typeof FIELDS)[num
       <input
         type="range"
         min={min}
-        max={max}
+        max={slider}
         step={step}
-        value={value}
+        value={Math.min(value, slider)}
         onChange={(e) => onChange(Number(e.target.value))}
-        aria-label={`${field.label} 슬라이더`}
+        aria-label={`${field.label} 슬라이더, ${min}~${slider}cm`}
+        aria-valuetext={`${value}cm`}
         className="h-1.5 w-full cursor-pointer accent-indigo-600 coarse:h-11"
       />
     </div>
@@ -150,7 +151,9 @@ function RoomSizeForm() {
         ))}
       </div>
 
-      <p className="mt-3 rounded-md bg-slate-50 px-2 py-1.5 text-[11px] leading-relaxed text-slate-500">
+      <p className="mt-3 break-keep rounded-md bg-slate-50 px-2 py-1.5 text-[11px] leading-relaxed text-slate-500">
+        슬라이더는 {ROOM_LIMITS.width.slider}cm까지예요. 더 큰 방은 숫자를 직접 적으면 최대 {ROOM_LIMITS.width.max.toLocaleString()}cm까지 만들 수 있어요.
+        <br />
         방을 줄이면 벽 밖으로 나간 가구·창문·문이 안쪽으로 자동 보정돼요.
       </p>
     </>

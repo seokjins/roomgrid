@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { BufferAttribute, BufferGeometry, Matrix3, Matrix4, Mesh, Vector3, type Group, type Material, type Object3D } from 'three';
+import { holdGeometry, sharedGeometry } from './geometryPool';
 
 type Part = Mesh<BufferGeometry, Material>;
 interface Item {
@@ -59,10 +60,27 @@ function mergeGeometry(items: Item[]): BufferGeometry {
   return g;
 }
 
+/** 긴 글을 짧은 이름으로 (53비트) */
+function digest(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `${b >>> 0}.${a >>> 0}.${text.length}`;
+}
+
+/** 같은 부재를 같은 자리에 합친 것의 이름 */
+const keyOf = (items: Item[]) => `merged|${digest(items.map(({ mesh, matrix }) => `${mesh.geometry.uuid}:${matrix.elements.map((v) => Math.round(v * 1e6)).join()}`).join('|'))}`;
+
 /**
  * 하위 메시를 재질별로 한 덩어리로 합쳐 그린다. (가구 한 점의 부재 수십 개 → 재질 수만큼만 그려 CPU 부담 감소)
  * 원본 메시는 숨긴 채 남겨 두므로 치수 연동과 클릭 판정은 그대로이고, 부재의 형상·위치·재질이 바뀌면 다시 합친다.
  * 하위 부재는 이 컴포넌트가 함께 다시 렌더될 때만 바뀌어야 한다. (혼자 바뀌는 부재는 자기만의 재질을 쓰면 합쳐지지 않음)
+ * 크기가 같은 가구를 여러 개 놓으면 합친 덩어리도 한 벌만 만들어 나눠 쓴다.
  */
 export function Merged({ children }: { children: ReactNode }) {
   const source = useRef<Group>(null);
@@ -93,7 +111,10 @@ export function Merged({ children }: { children: ReactNode }) {
       }
       if (alone) continue;
       const [{ mesh }] = list;
-      const merged = new Mesh(mergeGeometry(list), mesh.material);
+      const key = keyOf(list);
+      const geometry = sharedGeometry(key, () => mergeGeometry(list));
+      const merged = new Mesh(geometry, mesh.material);
+      merged.userData.release = holdGeometry(key, geometry);
       merged.castShadow = mesh.castShadow;
       merged.receiveShadow = mesh.receiveShadow;
       merged.renderOrder = mesh.renderOrder;
@@ -126,6 +147,6 @@ export function Merged({ children }: { children: ReactNode }) {
 function clear(group: Group) {
   for (const o of [...group.children]) {
     group.remove(o);
-    (o as Mesh).geometry.dispose();
+    (o.userData.release as () => void)();
   }
 }

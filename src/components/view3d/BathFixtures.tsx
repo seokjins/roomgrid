@@ -1,5 +1,5 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
-import { ceramicMat, chromeMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat } from './materials';
+import { chromeMat, gapMat, glazeMat, metalMat, mirrorMat, paintMat, plasticMat } from './materials';
 import { RBox, type V3 } from './parts';
 import { Rod, Slab, Turned, discProfile, loftGeometry, useGeometry } from './pieces';
 
@@ -9,10 +9,12 @@ import { Rod, Slab, Turned, discProfile, loftGeometry, useGeometry } from './pie
  */
 
 const WHITE = '#fafaf8';
+/** 세면대·샤워 수전의 브러시드 니켈 */
+const tap = () => metalMat('#cdd1d5');
 
 /** 양변기: 타원 볼 + 물탱크 + 덮개 */
 export function Toilet({ w, d }: { w: number; d: number }) {
-  const ceramic = ceramicMat(WHITE);
+  const ceramic = glazeMat(WHITE);
   const seat = plasticMat('#f4f4f1', 0.35);
   /** 물탱크 깊이, 볼이 시작하는 자리와 가운데, 볼의 반폭 · 반길이 */
   const tank = 0.17;
@@ -31,7 +33,7 @@ export function Toilet({ w, d }: { w: number; d: number }) {
           { c: [0, 0.03, cz - b * 0.14], a: a * 0.63, b: b * 0.82 },
           { c: [0, 0, cz - b * 0.14], a: a * 0.66, b: b * 0.85 },
         ],
-        28,
+        24,
       ),
     [a, b, cz],
   );
@@ -123,7 +125,7 @@ function basinGeometry(w: number, d: number, cz: number, a: number, b: number): 
 
 /** 벽에 거는 세면대: 앞이 둥근 상판과 오목한 볼 + 반다리 + 수전 */
 export function Basin({ w, d }: { w: number; d: number }) {
-  const ceramic = ceramicMat(WHITE);
+  const ceramic = glazeMat(WHITE);
   const chrome = chromeMat();
   /** 볼의 가운데 · 반폭 · 반길이 */
   const [cz, a, b] = [d * 0.58, w * 0.41, d * 0.335];
@@ -137,7 +139,7 @@ export function Basin({ w, d }: { w: number; d: number }) {
           { c: [0, BASIN_TOP - 0.15, d * 0.44], a: w * 0.27, b: d * 0.27 },
           { c: [0, BASIN_TOP - 0.17, d * 0.4], a: w * 0.17, b: d * 0.18 },
         ],
-        28,
+        24,
       ),
     [w, d],
   );
@@ -150,10 +152,10 @@ export function Basin({ w, d }: { w: number; d: number }) {
       <RBox args={[w * 0.62, 0.13, 0.12]} radius={0.02} position={[0, BASIN_TOP - RIM - 0.06, 0.061]} material={ceramic} />
       <RBox args={[Math.min(0.17, w * 0.36), 0.36, Math.min(0.2, d * 0.5)]} radius={0.05} position={[0, 0.49, 0.002 + Math.min(0.2, d * 0.5) / 2]} material={ceramic} />
       {/* 수전: 몸통에서 볼 쪽으로 뻗는 토수구와 위의 레버 */}
-      <Turned profile={discProfile(0.023, 0, 0.008, 0.002)} seg={20} position={[0, BASIN_TOP - 0.001, 0.055]} material={chrome} />
-      <Rod from={[0, BASIN_TOP, 0.055]} to={[0, BASIN_TOP + 0.125, 0.055]} r={0.015} seg={16} material={chrome} />
-      <Rod from={[0, BASIN_TOP + 0.1, 0.058]} to={[0, BASIN_TOP + 0.082, Math.min(0.17, cz)]} r={0.011} seg={12} material={chrome} />
-      <Rod from={[0, BASIN_TOP + 0.13, 0.05]} to={[0, BASIN_TOP + 0.158, 0.115]} r={0.008} r2={0.006} seg={10} material={chrome} />
+      <Turned profile={discProfile(0.023, 0, 0.008, 0.002)} seg={20} position={[0, BASIN_TOP - 0.001, 0.055]} material={tap()} />
+      <Rod from={[0, BASIN_TOP, 0.055]} to={[0, BASIN_TOP + 0.125, 0.055]} r={0.015} seg={16} material={tap()} />
+      <Rod from={[0, BASIN_TOP + 0.1, 0.058]} to={[0, BASIN_TOP + 0.082, Math.min(0.17, cz)]} r={0.011} seg={12} material={tap()} />
+      <Rod from={[0, BASIN_TOP + 0.13, 0.05]} to={[0, BASIN_TOP + 0.158, 0.115]} r={0.008} r2={0.006} seg={10} material={tap()} />
     </>
   );
 }
@@ -175,7 +177,7 @@ export function MirrorCabinet({ w, height }: { w: number; height: number }) {
 
 /** 샤워기: 혼합 수전 + 미끄럼 봉에 건 손샤워기 + 늘어진 호스 */
 export function ShowerSet() {
-  const chrome = chromeMat();
+  const metal = tap();
   const [bar, y] = [0.055, 1.02];
   const hose = useGeometry(() => {
     const points: V3[] = [[0.02, y - 0.02, bar], [0.05, y - 0.2, bar + 0.02], [0.115, y - 0.33, bar + 0.02], [0.165, y - 0.16, bar + 0.015], [0.13, y + 0.3, bar + 0.02], [0.035, y + 0.6, bar + 0.045], [0, y + 0.73, bar + 0.05]];
@@ -185,25 +187,25 @@ export function ShowerSet() {
     <>
       {[-0.075, 0.075].map((x) => (
         <group key={x}>
-          <Rod from={[x, y, 0]} to={[x, y, 0.012]} r={0.03} seg={20} material={chrome} />
-          <Rod from={[x, y, 0]} to={[x, y, bar]} r={0.014} seg={12} material={chrome} />
+          <Rod from={[x, y, 0]} to={[x, y, 0.012]} r={0.03} seg={20} material={metal} />
+          <Rod from={[x, y, 0]} to={[x, y, bar]} r={0.014} seg={12} material={metal} />
         </group>
       ))}
-      <Rod from={[-0.12, y, bar]} to={[0.12, y, bar]} r={0.022} seg={16} material={chrome} />
-      <Rod from={[0, y + 0.015, bar]} to={[0, y + 0.075, bar + 0.075]} r={0.009} r2={0.007} seg={10} material={chrome} />
+      <Rod from={[-0.12, y, bar]} to={[0.12, y, bar]} r={0.022} seg={16} material={metal} />
+      <Rod from={[0, y + 0.015, bar]} to={[0, y + 0.075, bar + 0.075]} r={0.009} r2={0.007} seg={10} material={metal} />
       {/* 미끄럼 봉과 벽 고정대 */}
-      <Rod from={[0, y + 0.2, bar]} to={[0, y + 0.94, bar]} r={0.0095} seg={12} material={chrome} />
+      <Rod from={[0, y + 0.2, bar]} to={[0, y + 0.94, bar]} r={0.0095} seg={12} material={metal} />
       {[0.22, 0.92].map((k) => (
-        <Rod key={k} from={[0, y + k, 0]} to={[0, y + k, bar + 0.012]} r={0.013} seg={12} material={chrome} />
+        <Rod key={k} from={[0, y + k, 0]} to={[0, y + k, bar + 0.012]} r={0.013} seg={12} material={metal} />
       ))}
       {/* 손샤워기와 걸이 */}
-      <RBox args={[0.034, 0.05, 0.05]} radius={0.008} position={[0, y + 0.8, bar + 0.02]} material={chrome} />
-      <Rod from={[0, y + 0.72, bar + 0.048]} to={[0, y + 0.89, bar + 0.085]} r={0.011} r2={0.013} seg={12} material={chrome} />
+      <RBox args={[0.034, 0.05, 0.05]} radius={0.008} position={[0, y + 0.8, bar + 0.02]} material={metal} />
+      <Rod from={[0, y + 0.72, bar + 0.048]} to={[0, y + 0.89, bar + 0.085]} r={0.011} r2={0.013} seg={12} material={metal} />
       <group position={[0, y + 0.905, bar + 0.1]} rotation={[-0.5, 0, 0]}>
-        <Rod from={[0, 0, 0]} to={[0, 0, 0.022]} r={0.052} seg={24} material={chrome} />
+        <Rod from={[0, 0, 0]} to={[0, 0, 0.022]} r={0.052} seg={24} material={metal} />
         <Rod from={[0, 0, 0.022]} to={[0, 0, 0.0245]} r={0.044} seg={24} material={plasticMat('#e8eaec', 0.6)} />
       </group>
-      <mesh geometry={hose} material={metalMat('#d3d6da')} castShadow receiveShadow />
+      <mesh geometry={hose} material={metal} castShadow receiveShadow />
     </>
   );
 }

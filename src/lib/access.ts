@@ -18,48 +18,53 @@ export function blocksWalkway(item: Furniture, room: Room, openings: Opening[], 
   if (!doors.length) return false;
   const nx = Math.floor(room.width / CELL);
   const ny = Math.floor(room.depth / CELL);
-  const at = (i: number) => ({ x: ((i % nx) + 0.5) * CELL, y: (Math.floor(i / nx) + 0.5) * CELL });
-  const hits = (rects: Rect[], x: number, y: number) =>
-    rects.some((r) => x > r.x - BODY && x < r.x + r.w + BODY && y > r.y - BODY && y < r.y + r.h + BODY);
+  /** 가운데가 (x0, x1) × (y0, y1) 안에 드는 칸을 모두 value 로 칠함 */
+  const fill = (cells: Uint8Array, x0: number, x1: number, y0: number, y1: number, value: number) => {
+    const from = Math.max(0, Math.floor(x0 / CELL - 0.5) + 1);
+    const to = Math.min(nx, Math.ceil(x1 / CELL - 0.5));
+    const end = Math.min(ny, Math.ceil(y1 / CELL - 0.5));
+    if (from >= to) return;
+    for (let cy = Math.max(0, Math.floor(y0 / CELL - 0.5) + 1); cy < end; cy++) cells.fill(value, cy * nx + from, cy * nx + to);
+  };
+  const cover = (cells: Uint8Array, rects: Rect[], value: number) => rects.forEach((r) => fill(cells, r.x - BODY, r.x + r.w + BODY, r.y - BODY, r.y + r.h + BODY, value));
 
+  // 큰 방은 칸이 1만 개라, 칸마다 가구를 묻지 않고 가구마다 덮는 칸을 칠함
+  const open = new Uint8Array(nx * ny);
+  fill(open, BODY - 1, room.width - BODY + 1, BODY - 1, room.depth - BODY + 1, 1);
   const rest = furniture.filter((f) => f.id !== item.id && !isMovableSeat(f.type) && takesFloor(f.type) && !surfaceUnder(f, furniture)).flatMap(footprintParts);
-  const mine = footprintParts(item);
-  const free = Array.from({ length: nx * ny }, (_, i) => {
-    const { x, y } = at(i);
-    return x >= BODY && y >= BODY && x <= room.width - BODY && y <= room.depth - BODY && !hits(rest, x, y);
-  });
-  const own = free.map((_, i) => hits(mine, at(i).x, at(i).y));
+  cover(open, rest, 0);
 
-  const walk = (open: (i: number) => boolean) => {
-    const seen = new Set<number>();
-    const queue: number[] = [];
+  /** 문에서 걸어갈 수 있는 칸 */
+  const walk = () => {
+    const seen = new Uint8Array(open.length);
     for (const d of doors) {
       const r = doorwayRect(d, room, 60);
-      for (let i = 0; i < free.length; i++) {
-        const { x, y } = at(i);
-        if (open(i) && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h && !seen.has(i)) {
-          seen.add(i);
-          queue.push(i);
-        }
-      }
+      fill(seen, r.x, r.x + r.w, r.y, r.y + r.h, 1);
     }
+    const queue: number[] = [];
+    seen.forEach((v, i) => {
+      if (v && open[i]) queue.push(i);
+      else seen[i] = 0;
+    });
     while (queue.length) {
       const i = queue.pop() as number;
       const cx = i % nx;
       for (const j of [cx > 0 ? i - 1 : -1, cx < nx - 1 ? i + 1 : -1, i - nx, i + nx]) {
-        if (j < 0 || j >= free.length || seen.has(j) || !open(j)) continue;
-        seen.add(j);
+        if (j < 0 || j >= open.length || seen[j] || !open[j]) continue;
+        seen[j] = 1;
         queue.push(j);
       }
     }
     return seen;
   };
 
-  const before = walk((i) => free[i]);
-  const after = walk((i) => free[i] && !own[i]);
+  const before = walk();
+  // item 이 덮는 칸을 뺀 나머지 가운데 더는 갈 수 없게 된 칸
+  cover(open, footprintParts(item), 0);
+  const after = walk();
   let cut = 0;
-  before.forEach((i) => {
-    if (!own[i] && !after.has(i)) cut++;
+  before.forEach((v, i) => {
+    if (v && open[i] && !after[i]) cut++;
   });
   return (cut * CELL * CELL) / 10000 >= CUT_AREA;
 }

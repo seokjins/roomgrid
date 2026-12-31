@@ -5,7 +5,7 @@ import { getFloor, getWall } from '../../data/interiorCatalog';
 import { loadFine, loadPlaster } from '../../lib/finishLoader';
 import type { InteriorSettings } from '../../types/layout';
 import { loadPostEffects } from './PostStage';
-import { lacquerMaps } from './materials';
+import { flutedGlassMat, lacquerMaps } from './materials';
 import { stillFor } from './look';
 import { compileForEffects, whenReady } from './warm';
 import { floorMaterial } from './RoomShell';
@@ -57,6 +57,7 @@ const QUIET = 1500;
  * 첫 화면이 뜬 뒤 여유 있을 때, 나중에 처음 쓸 셰이더를 뒤에서 준비해 둔다.
  *  - 커튼·롤스크린의 반투명 천: 창문 스타일을 바꾸는 순간 끊기지 않게
  *  - 템바보드 루버: 벽 마감을 바꾸는 순간 끊기지 않게
+ *  - 모루유리: 파티션이나 반투명 중문을 처음 놓는 순간 끊기지 않게
  *  - 바닥 재질 두 가지(코팅막 있는 포세린·대리석, 없는 나머지): 바닥재를 바꾸는 순간 끊기지 않게.
  *    쓰지 않는 쪽의 셰이더가 버려지지 않도록 견본을 계속 갖고 있음
  *  - 실내뷰에서만 쓰는 천장 벽지와 고화질 벽·바닥 그림: 백그라운드 스레드에서 그려 둠
@@ -91,12 +92,15 @@ export function IdleWarmup({ effects, interior }: { effects: boolean; interior: 
     let louver: ReturnType<typeof sampleLouver> | null = null;
     let floors: Mesh<BufferGeometry, ReturnType<typeof floorMaterial>>[] = [];
     let sheer: Mesh<BufferGeometry, ReturnType<typeof sheerMaterial>> | null = null;
+    let fluted: Mesh | null = null;
     const timer = window.setTimeout(() => {
       // 재질을 해제하면 셰이더도 버려지므로 화면이 닫힐 때까지 갖고 있음
       sheer = new Mesh(plainCloth(new PlaneGeometry(0.01, 0.01)), sheerMaterial('chiffon'));
       gl.compile(sheer, camera, scene);
       louver = sampleLouver(new MeshStandardMaterial({ ...lacquerMaps(), roughness: 1 }));
       gl.compile(louver, camera, scene);
+      fluted = new Mesh(new PlaneGeometry(0.01, 0.01), flutedGlassMat());
+      gl.compile(fluted, camera, scene);
       floors = (['planks', 'porcelain'] as const).map((p) => new Mesh(new PlaneGeometry(0.01, 0.01), floorMaterial(p, { ...lacquerMaps(), roughness: 1 })));
       for (const f of floors) {
         f.receiveShadow = true;
@@ -105,6 +109,7 @@ export function IdleWarmup({ effects, interior }: { effects: boolean; interior: 
       if (!effects) return;
       compileForEffects(gl, sheer, camera, scene);
       compileForEffects(gl, louver, camera, scene);
+      compileForEffects(gl, fluted, camera, scene);
       floors.forEach((f) => compileForEffects(gl, f, camera, scene));
       compileForEffects(gl, scene, camera);
       loadPostEffects().catch(() => {
@@ -115,6 +120,8 @@ export function IdleWarmup({ effects, interior }: { effects: boolean; interior: 
       window.clearTimeout(timer);
       (louver?.material as MeshStandardMaterial | undefined)?.dispose();
       louver?.dispose();
+      // 재질은 파티션과 함께 쓰는 것이라 형상만 버림
+      fluted?.geometry.dispose();
       for (const f of floors) {
         f.geometry.dispose();
         f.material.dispose();

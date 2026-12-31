@@ -76,7 +76,7 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   standAC: { w: { min: 25, max: 60 }, d: { min: 25, max: 60 }, h: { min: 150, max: 200 } },
   wallAC: { w: { min: 60, max: 120 }, d: { min: 15, max: 35 }, h: { min: 20, max: 40 } },
   shoeRack: { w: { min: 40, max: 180 }, d: { min: 25, max: 45 }, h: { min: 60, max: 210 } },
-  innerWall: { w: { min: 60, max: 600 }, d: { min: 8, max: 20 }, h: { min: HALF_WALL_H, max: 300 } },
+  innerWall: { w: { min: 60, max: 1000 }, d: { min: 8, max: 20 }, h: { min: HALF_WALL_H, max: 300 } },
   bathroom: { w: { min: 110, max: 250 }, d: { min: 110, max: 250 }, h: { min: 220, max: 300 } },
 };
 

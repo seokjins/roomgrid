@@ -6,9 +6,11 @@ import {
   Color,
   DoubleSide,
   Float32BufferAttribute,
+  MathUtils,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Vector2,
+  type Material,
   type Mesh,
   type MeshPhysicalMaterialParameters,
   MeshBasicMaterial,
@@ -35,7 +37,7 @@ import { Entryway3D, useFloorAround } from './Entryway3D';
 import { InteriorSky } from './InteriorSky';
 import { useEntered, useLook, useLookStore } from './look';
 import { requestDraw } from './pace';
-import { chromeMat, gapMat, metalMat, paintMat, plasticMat, shadowOnlyMat, windowGlassMat, woodMat } from './materials';
+import { chromeMat, gapMat, metalMat, paintMat, plasticMat, shadowOnlyMat, shellMat, windowGlassMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, RBox, WallSide, type V3 } from './parts';
 import { ring, strip } from './moulding';
@@ -49,8 +51,6 @@ import { Curtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, showGlo
 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 const T = WALL_T;
-/** 벽을 자른 단면과 바깥면의 색 */
-export const SHELL_COLOR = '#f3f2f0';
 const TRIM = '#f6f4ef';
 
 /** 벽·바닥 한 면의 마감: 텍스처 정보 + 재질 + 화면에 보이는 색 */
@@ -339,15 +339,34 @@ function SkyPane({ hole }: { hole: Hole }) {
   );
 }
 
-/** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·이중 유리·창틀 홈·잠금장치·손잡이·얇은 창턱·벽지가 꺾여 들어간 옆면 */
+/** 유리의 네 변을 따라 두르는 가는 띠 */
+function GlassRim({ w, h, band, depth, material }: { w: number; h: number; band: number; depth: number; material: Material }) {
+  return (
+    <>
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh position={[0, (s * (h - band)) / 2, 0]} material={material}>
+            <boxGeometry args={[w, band, depth]} />
+          </mesh>
+          <mesh position={[(s * (w - band)) / 2, 0, 0]} material={material}>
+            <boxGeometry args={[band, h, depth]} />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** 창: 외부 프레임·이중 미닫이 창짝·고무 패킹·간봉을 넣은 이중 유리·창틀 홈·잠금장치·손잡이·얇은 창턱·벽지가 꺾여 들어간 옆면 */
 export function WindowUnit({ hole, wall, trim, slide = false, panes }: { hole: Hole; /** 벽 마감 재질: 개구부 옆면까지 꺾여 들어감 */ wall: MeshStandardMaterial; /** 루버·몰딩이 잘린 자리를 덮는 슬림 테두리 */ trim: boolean; /** 베란다로 나가는 유리 중문 */ slide?: boolean; panes?: number }) {
   const m = useMemo(() => windowMembers(hole, slide, panes), [hole, slide, panes]);
   const inside = useLook() === 'inside';
   const fx = useLookStore((s) => s.fx);
   const soft = inside && !fx;
   const glass = windowGlassMat(soft);
-  // 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함
-  useDaylight(({ sun }) => void (glass.specularIntensity = soft ? 0.07 : 1 - 0.83 * sun.nightAmount), [glass, soft]);
+  // 밤에는 실내 조명 반사를 줄여 창밖 네이비 야경이 주황빛으로 물들지 않게 함.
+  // 전체뷰의 낮에는 환경맵을 올린 만큼 덜어, 창밖 하늘이 하얗게 뜨지 않게 함
+  useDaylight(({ sun }) => void (glass.specularIntensity = soft ? 0.07 : MathUtils.lerp(inside ? 1 : 0.8, 0.17, sun.nightAmount)), [glass, soft, inside]);
   const pvc = paintMat('#f7f7f5', 0.35);
   const { a0, a1, b0, b1, ww, cx } = m;
   // 낮은 창(창대 30cm 미만)은 벽면과 나란한 얇은 창턱만
@@ -360,19 +379,11 @@ export function WindowUnit({ hole, wall, trim, slide = false, panes }: { hole: H
       ))}
       {!slide && <SkyPane hole={hole} />}
       {!slide && <InteriorSky hole={hole} />}
-      {/* 유리 둘레 고무 패킹: 창짝과 유리 사이의 가는 그늘선 */}
+      {/* 유리 둘레: 창짝과 맞물린 고무 패킹의 가는 그늘선, 그 안쪽으로 두 장의 유리 사이를 띄우는 알루미늄 간봉 */}
       {m.glass.map((g, i) => (
         <group key={`k${i}`} position={g.pos}>
-          {[-1, 1].map((s) => (
-            <mesh key={`h${s}`} position={[0, s * (g.size[1] / 2 - 0.003), 0]} material={plasticMat('#5b6068', 0.8)}>
-              <boxGeometry args={[g.size[0], 0.006, 0.014]} />
-            </mesh>
-          ))}
-          {[-1, 1].map((s) => (
-            <mesh key={`v${s}`} position={[s * (g.size[0] / 2 - 0.003), 0, 0]} material={plasticMat('#5b6068', 0.8)}>
-              <boxGeometry args={[0.006, g.size[1], 0.014]} />
-            </mesh>
-          ))}
+          <GlassRim w={g.size[0]} h={g.size[1]} band={0.006} depth={0.014} material={plasticMat('#5b6068', 0.8)} />
+          <GlassRim w={g.size[0] - 0.012} h={g.size[1] - 0.012} band={0.008} depth={0.004} material={metalMat()} />
         </group>
       ))}
       {m.glass.map((g, i) => (
@@ -711,7 +722,7 @@ interface WallMeshProps {
   showGuides: boolean;
 }
 
-/** 벽 색을 따라가는 단색 재질: 벽 두께(마감 색을 옅게 풀어 실내보다 튀지 않게)와 걸레받이. 벽마다 하나를 두고 색만 바꿈 */
+/** 벽 색을 따라가는 단색 재질(걸레받이). 벽마다 하나를 두고 색만 바꿈 */
 export function useTintMat(color: string, roughness: number) {
   const mat = useMemo(() => new MeshStandardMaterial({ roughness }), [roughness]);
   useEffect(() => () => mat.dispose(), [mat]);
@@ -752,7 +763,7 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
   const ext = T * 100;
   const solid = panels.map((p) => ({ ...p, u0: p.u0 <= 0.01 ? p.u0 - ext : p.u0, u1: p.u1 >= t.length - 0.01 ? p.u1 + ext : p.u1 }));
   // 잘린 벽의 윗면·바깥면: 벽지 색과 상관없이 모형처럼 깨끗한 한 가지 색
-  const wallBody = useTintMat(SHELL_COLOR, 0.95);
+  const wallBody = shellMat();
   const skirting = useTintMat(skirtingColor(finish.color), 0.5);
   const selected = items.find((i) => i.op.id === selectedId);
   // 베란다 쪽 벽: 유리 중문은 벽이 잘려도 그대로 보이고, 베란다로 나가 돌아봐도 벽이 사라지지 않음

@@ -109,6 +109,7 @@ function sunKelvin(h: number): number {
 /**
  * 시간대별 조명 키프레임 (사이 시간은 선형 보간). 햇빛 색은 위의 색온도 표를 따름.
  * 낮: 창가에 시원한 하늘빛 → 노을: 따뜻한 하늘 → 해가 진 직후: 푸른 여명이 잠깐 남음 → 밤: 창밖 딥 네이비.
+ * envI(반사 환경)는 해가 지면 함께 가라앉아, 밤에 가구가 혼자 빛나지 않고 스탠드 불빛이 또렷이 보인다.
  * exp 는 톤매핑 노출: 해가 강한 한낮은 낮추고, 어두운 시간에는 눈이 적응하듯 조금 올린다.
  */
 const KEYS = [
@@ -120,10 +121,10 @@ const KEYS = [
   { h: 16.5, sunI: 4.4, sky: '#f4ebe1', ground: '#433526', hemiI: 0.49, ambI: 0.24, envI: 0.23, winI: 4.3, exp: 1.16, bgTop: '#e6dccf', bgBottom: '#f8f4ee' },
   { h: 17.3, sunI: 4.4, sky: '#ffd9ae', ground: '#40301f', hemiI: 0.43, ambI: 0.21, envI: 0.20, winI: 3.8, exp: 1.20, bgTop: '#ebcbab', bgBottom: '#f9ebdd' },
   { h: 18.6, sunI: 2.8, sky: '#e9a07c', ground: '#35261b', hemiI: 0.30, ambI: 0.15, envI: 0.13, winI: 1.8, exp: 1.26, bgTop: '#c79a9b', bgBottom: '#ecccb9' },
-  { h: 19, sunI: 0, sky: '#5a5f96', ground: '#1c1712', hemiI: 0.19, ambI: 0.07, envI: 0.19, winI: 1.1, exp: 1.25, bgTop: '#1b2250', bgBottom: '#3c447a' },
-  { h: 19.7, sunI: 0, sky: '#2f3d6e', ground: '#19140f', hemiI: 0.13, ambI: 0.042, envI: 0.185, winI: 0.25, exp: 1.25, bgTop: '#121939', bgBottom: '#2b3565' },
-  { h: 20.5, sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.17, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
-  { h: 24, sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.14, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
+  { h: 19, sunI: 0, sky: '#5a5f96', ground: '#1c1712', hemiI: 0.19, ambI: 0.07, envI: 0.135, winI: 1.1, exp: 1.25, bgTop: '#1b2250', bgBottom: '#3c447a' },
+  { h: 19.7, sunI: 0, sky: '#2f3d6e', ground: '#19140f', hemiI: 0.13, ambI: 0.042, envI: 0.125, winI: 0.25, exp: 1.25, bgTop: '#121939', bgBottom: '#2b3565' },
+  { h: 20.5, sunI: 0, sky: '#22305c', ground: '#17120d', hemiI: 0.10, ambI: 0.035, envI: 0.11, winI: 0, exp: 1.26, bgTop: '#0b1229', bgBottom: '#1c2a52' },
+  { h: 24, sunI: 0, sky: '#182347', ground: '#120e0a', hemiI: 0.08, ambI: 0.032, envI: 0.1, winI: 0, exp: 1.3, bgTop: '#060b1b', bgBottom: '#131d3d' },
 ];
 
 const mix = mixHex;

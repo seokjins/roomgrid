@@ -25,6 +25,12 @@ const MOON = '#8c9ccb';
 const ROOM_PROBE = 0.66;
 export const WINDOW_GAIN = 1.5;
 
+/**
+ * 전체뷰에서 방 위에 띄운 빛의 크기 (m). 한 점이 아니라 넓은 빛으로 셈해,
+ * 바로 아래를 지나는 내부 벽 윗면과 키 큰 가구가 하얗게 타지 않게 함 (shaderTuning 의 SOFT_ABOVE)
+ */
+export const ABOVE_SIZE = 1.7;
+
 export interface RoomLight {
   /** 위를 보는 면은 sky, 천장처럼 아래를 보는 면은 ground 색을 받음 */
   hemi: { sky: string; ground: string; intensity: number };
@@ -100,7 +106,6 @@ export function sunPatch(sun: SunState, room: Room, openings: Opening[], walls: 
 export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4f1ea', coveOn, level, inside, walls }: Input): RoomLight {
   // 낮과 밤의 값을 해 질 무렵 천천히 이어 붙여, 재생할 때 밝기가 툭 바뀌지 않게 함
   const night = sun.nightAmount;
-  const H = room.wallHeight / 100;
   // 넓은 방에서도 바닥 밝기가 비슷하도록 (기준 360×320cm)
   const scale = clamp((room.width * room.depth) / 115200, 0.8, 1.8);
   const win = mainWindow(openings);
@@ -115,17 +120,27 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   const spot = 1.45 * scale * level * (coveOn ? 0.9 : 1);
 
   if (!inside) {
+    // 천장을 걷은 전체뷰: 방 한가운데 위에서 내려와 가장자리로 갈수록 옅어지는 빛이 윗면과 옆면의 밝기를 가름.
+    // 큰 방일수록 높이 띄우고 그만큼 세게 해, 8~10m 방의 구석까지 작은 방과 같은 비율로 닿음
+    const above = Math.max(2.4, (room.width + room.depth) / 300);
+    // 불을 켠 밤: 벽과 천장을 오간 등불이 방 바깥쪽을 보는 옆면에도 어렴풋이 닿음 (키 큰 가구가 새까맣게 뭉치지 않게)
+    const glow = night * level;
+    const lampFloor = mixColor(mixColor(floor, light, 0.4), '#2a1c10', 0.35);
     return {
-      hemi: { sky: sun.sky, ground: mixColor(sun.ground, mixColor(floor, '#ffffff', 0.4), 0.45 * (1 - night)), intensity: sun.hemiIntensity * airy },
-      ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity * airy },
-      environment,
-      spot,
-      // 낮에는 은은한 보조광, 불을 켜면 천장 가까이에서 벽으로 퍼지는 빛
+      hemi: {
+        sky: mixColor(sun.sky, light, 0.92 * glow),
+        ground: mixColor(mixColor(sun.ground, mixColor(floor, '#ffffff', 0.4), 0.45 * (1 - night)), lampFloor, 0.9 * glow),
+        intensity: sun.hemiIntensity * mix(0.86, 1, night) * airy + (0.17 + 0.09 * (scale - 0.8)) * glow,
+      },
+      ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity * mix(0.56, 1, night) * airy },
+      environment: environment * mix(1.2, 1, night),
+      spot: spot * mix(1, 0.86, night),
       bounce: {
-        color: level > 0 ? mixColor(light, cove, level) : light,
-        intensity: mix(mix(1, 0.12, night), 2.4 * scale, level),
-        decay: mix(2, 1.6, level),
-        position: [0, H - 0.22, 0],
+        color: mixColor(mixColor(light, sun.sunColor, 0.35 * (1 - night)), cove, level),
+        // 바닥 한가운데의 밝기는 방 크기나 빛의 크기와 상관없이 같게
+        intensity: Math.hypot(above ** 2, ABOVE_SIZE ** 2) * mix(mix(0.62 * shade, 0.05, night), mix(0.75, 0.82, night), level),
+        decay: 2,
+        position: [0, above, 0],
       },
       window,
     };

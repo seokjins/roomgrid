@@ -1,4 +1,5 @@
 import { ShaderChunk } from 'three';
+import { ABOVE_SIZE } from '../../lib/roomLight';
 import { SUN_SHADOW_GLSL } from './sunShadowGlsl';
 
 /**
@@ -11,11 +12,11 @@ import { SUN_SHADOW_GLSL } from './sunShadowGlsl';
  * 셰이더를 다시 컴파일하지 않으려고 광원 개수를 일정하게 두다 보니(낮의 스탠드, 밤의 태양)
  * 그대로 두면 꺼진 광원도 켜진 광원만큼 GPU 시간을 쓴다.
  */
-const FACING = 'dot( geometryNormal, directLight.direction ) > 0.0;';
+const FACING = 'dot( nonPerturbedNormal, directLight.direction ) > 0.0 && dot( geometryNormal, directLight.direction ) > 0.0;';
 ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin
   .replace('getDirectionalLightInfo( directionalLight, directLight );', `$& directLight.visible = directionalLight.color != vec3( 0.0 ) && ${FACING}`)
-  .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING}`)
-  .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING}`)
+  .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING} directLight.color *= SKIM( directLight.direction );`)
+  .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', `$& directLight.visible = directLight.visible && ${FACING} directLight.color *= SKIM( directLight.direction );`)
   .replace(/RE_Direct\( directLight,/g, 'if ( directLight.visible ) $&')
   .replace('RE_Direct_RectArea( rectAreaLight,', 'if ( rectAreaLight.color != vec3( 0.0 ) ) $&');
 
@@ -42,7 +43,33 @@ ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(
 		else $2`,
 );
 
-ShaderChunk.lights_pars_begin = `#define SOFT_PATCH( d ) ( ( d ) * ( d ) / ( ( d ) * ( d ) + 0.8 ) )
+/**
+ * 스탠드 불빛은 점이 아니라 갓 크기의 빛이므로 30cm 안쪽에서는 거리에 따라 치솟지 않게 함.
+ * 갓 바로 옆의 벽과 상판이 하얗게 타지 않고 전구색이 살아 있는 채로 넓게 번진다.
+ * 도달 거리를 두지 않은 점광원(전체뷰에서 방 위에 띄운 빛)도 같은 방법으로 셈
+ */
+ShaderChunk.lights_fragment_begin = ShaderChunk.lights_fragment_begin.replace(
+  'getPointLightInfo( pointLight, geometryPosition, directLight );',
+  `$& if ( pointLight.distance < ${DIFFUSE_ONLY.toFixed(1)} ) {
+			float away = distance( pointLight.position, geometryPosition );
+			directLight.color *= pointLight.distance > 0.0 ? SOFT_SHADE( away ) : SOFT_ABOVE( away );
+		}`,
+);
+
+/**
+ * 벽지·원목·천처럼 결이 있는 면을 거의 나란히 스치는 등불은 부드럽게 줄임.
+ * 요철의 한쪽 비탈에만 빛이 맺혀, 등 바로 옆에 선 내부 벽이 밤에 긁힌 듯한 빛줄로 덮이던 현상을 없앤다. 매끈한 면은 그대로다.
+ */
+const SKIM = `#ifdef USE_NORMALMAP_TANGENTSPACE
+	#define SKIM( l ) smoothstep( 0.0, 0.25, dot( nonPerturbedNormal, l ) )
+#else
+	#define SKIM( l ) 1.0
+#endif`;
+
+ShaderChunk.lights_pars_begin = `${SKIM}
+#define SOFT_PATCH( d ) ( ( d ) * ( d ) / ( ( d ) * ( d ) + 0.8 ) )
+#define SOFT_SHADE( d ) ( ( d ) * ( d ) / ( ( d ) * ( d ) + 0.1 ) )
+#define SOFT_ABOVE( d ) ( ( d ) * ( d ) / length( vec2( ( d ) * ( d ), ${(ABOVE_SIZE ** 2).toFixed(4)} ) ) )
 ${ShaderChunk.lights_pars_begin}`;
 
 /**
@@ -87,5 +114,16 @@ ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace(
 			else $&
 		#else
 			$&
+		#endif
+		#if defined( STANDARD ) && ! defined( PHYSICAL )
+			radiance *= REFLECT( material.roughness );
 		#endif`,
 );
+
+/**
+ * 5. 재질별 반사 세기. three 는 장면의 환경맵을 쓰는 재질의 envMapIntensity 를 읽지 않고 scene.environmentIntensity 하나로 정하므로,
+ * 재질의 거칠기에서 바로 구한다: 무광(천·원목)은 장면 세기 그대로, 매끈할수록(도장 → 금속 → 도기·유리판) 또렷하게.
+ * 장면 세기에 곱해지므로 밤에 환경맵을 낮추면 반사도 함께 가라앉는다. (바닥재와 유리는 저마다 반사 세기를 따로 정함)
+ */
+ShaderChunk.lights_physical_pars_fragment = `#define REFLECT( r ) mix( 1.6, 1.0, smoothstep( 0.14, 0.6, r ) )
+${ShaderChunk.lights_physical_pars_fragment}`;

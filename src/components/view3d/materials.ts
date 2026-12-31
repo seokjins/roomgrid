@@ -1,17 +1,20 @@
-import { Color, CustomBlending, DataTexture, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, SRGBColorSpace, Vector2, type Texture } from 'three';
+import { Color, CustomBlending, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, SRGBColorSpace, Vector2, type Texture } from 'three';
 import {
   bathFloorTexture,
   bathWallTexture,
   beddingTexture,
+  boucleTexture,
   brushedTexture,
   createPbrMaps,
   createTexture,
   disposePbrMaps,
+  drumTexture,
   fabricTexture,
   lacquerTexture,
   mirrorTexture,
   plasterTexture,
   screenTexture,
+  softSpotTexture,
   tvScreenTexture,
   veneerTexture,
   type PbrMaps,
@@ -23,9 +26,15 @@ import type { TraceTag } from '../../lib/trace/tags';
  * 같은 종류·색이면 하나의 재질을 공유해 셰이더 전환과 메모리를 줄인다.
  * 원목·패브릭·금속은 색 + 노멀 + 거칠기 3종 세트를 쓴다.
  * RBox·SoftBox 는 UV가 미터 단위이므로 텍스처 반복 = 1 / 타일 크기(m).
+ * 텍스처는 모두 밝은 무채색 바탕이라, 고른 색(material.color)을 곱해도 탁해지지 않는다.
+ *
+ * 부위별 물성 (거칠기 · 금속성)
+ *   원목 0.58~0.72 · 0 | 천 0.90~0.96 · 0 | 도장 0.42~0.55 · 0 | 브러시드 메탈 0.24~0.38 · 0.84
+ *   도기 0.16 · 0 | 유리·화면 0.10~0.18 · 0 | 거울 0.06 · 0.86
+ * 주변이 비치는 세기는 장면의 환경맵 세기에 재질의 매끈함을 곱해 정해짐 (shaderTuning 의 REFLECT)
  *
  * 텍스처 구성이나 양면 여부가 다르면 셰이더도 따로 컴파일되어 첫 로딩이 길어진다.
- * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리 ⑤ 천(3종 세트 + 가장자리 광택) ⑥ 커튼, 여섯 가지 구성 안에서만 만든다.
+ * 그래서 조명을 받는 재질은 ① 단색 ② 3종 세트 ③ 양면 + 발광맵 ④ 유리 ⑤ 천(3종 세트 + 가장자리 광택) ⑥ 커튼 ⑦ 모루유리(유리 + 골 그림), 일곱 가지 구성 안에서만 만든다.
  * (예외 셋: 템바보드 루버는 ②를 InstancedMesh 용으로 바꾼 것, 바닥은 ②에 반사 세기를 더한 것과 코팅막까지 더한 것. ShaderWarmup 이 미리 준비함)
  */
 
@@ -74,6 +83,7 @@ export function disposeSharedMaterials() {
   cache.forEach((m) => m.dispose());
   texCache.forEach((t) => t.dispose());
   pbrCache.forEach(disposePbrMaps);
+  shades.forEach((m) => m.dispose());
 }
 
 const veneer = (vertical: boolean) =>
@@ -84,7 +94,7 @@ const veneer = (vertical: boolean) =>
 
 /** 원목(무늬목): 무광 마감 + 결을 따라 은은한 반광 */
 export const woodMat = (color: string, vertical = false) =>
-  memo(`wood-${color}-${vertical}`, () => new MeshStandardMaterial({ color, ...veneer(vertical), normalScale: new Vector2(0.6, 0.6), roughness: 1 }));
+  memo(`wood-${color}-${vertical}`, () => new MeshStandardMaterial({ color, ...veneer(vertical), normalScale: new Vector2(0.5, 0.5), roughness: 1 }));
 
 /** 오크·월넛처럼 나무로 보이는 색인지 */
 function isWoodTone(color: string) {
@@ -94,9 +104,9 @@ function isWoodTone(color: string) {
 
 export const lacquerMaps = () => pbr('lacquer', () => createPbrMaps(lacquerTexture()));
 
-/** 도장·LPM 가구의 반무광 겉면: 거칠기 0.6~0.75 사이에서 자리마다 조금씩 다름 (맵 0.8~1.0 × 0.74) */
-const lacquerMat = (color: string) =>
-  memo(`lacquer-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), roughness: 0.74, metalness: 0.01 }));
+/** 도장 가구의 매끈한 에그쉘 겉면: 거칠기 0.42~0.55 사이에서 자리마다 조금씩 다름 (맵 0.81~1.0 × 0.53) */
+export const lacquerMat = (color: string) =>
+  memo(`lacquer-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), normalScale: new Vector2(0.18, 0.18), roughness: 0.53 }));
 
 /** 도장 가구(옷장·화장대·액자): 나무 색을 고르면 나뭇결을 살린 무늬목으로, 그 밖의 색은 반무광 도장면으로 */
 export const boardMat = (color: string, vertical = false) => (isWoodTone(color) ? woodMat(color, vertical) : lacquerMat(color));
@@ -111,22 +121,29 @@ const clothMat = (key: string, color: string, maps: () => PbrMaps, sheen: number
     () => new MeshPhysicalMaterial({ color, ...maps(), roughness: 1, specularIntensity: 0.5, sheen, sheenRoughness: 0.55, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.45) }),
   );
 
-/** 패브릭(의자·쿠션·헤드보드): 촘촘한 직조 요철 */
-export const fabricMat = (color: string) => clothMat('fabric', color, () => pbr('fabric', () => createPbrMaps(fabricTexture())), 0.5);
+/** 패브릭(의자·쿠션·헤드보드): 촘촘한 린넨 직조 요철 */
+export const fabricMat = (color: string) => clothMat('fabric', color, () => pbr('fabric', () => createPbrMaps(fabricTexture())), 0.42);
+
+/** 부클레(소파·빈백·스툴·블랭킷): 동그란 실 고리가 도톨도톨한 포근한 천 */
+export const boucleMat = (color: string) => clothMat('boucle', color, () => pbr('boucle', () => createPbrMaps(boucleTexture())), 0.5);
 
 /** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김 */
 export const beddingMat = (color: string) => clothMat('bedding', color, () => pbr('bedding', () => createPbrMaps(beddingTexture())), 0.32);
 
-/** 브러시드 메탈: 손잡이·의자 다리·스탠드 */
+/** 브러시드 메탈: 손잡이·의자 다리·스탠드. 결은 세로로(봉은 길이를 따라) 흐름 */
 export const metalMat = (color = '#c9ccd1') =>
-  memo(`metal-${color}`, () => new MeshStandardMaterial({ color, ...pbr('brushed', () => createPbrMaps(brushedTexture())), metalness: 0.9, roughness: 1 }));
-
-/** 도장 강판(냉장고·트롤리): 헤어라인이 옅게 비치는 매트 메탈 */
-export const steelMat = (color: string) =>
   memo(
-    `steel-${color}`,
-    () => new MeshStandardMaterial({ color, ...pbr('brushed', () => createPbrMaps(brushedTexture())), normalScale: new Vector2(0.35, 0.35), metalness: 0.25, roughness: 0.85 }),
+    `metal-${color}`,
+    () => new MeshStandardMaterial({ color, ...pbr('brushed', () => createPbrMaps(brushedTexture(), undefined, undefined, Math.PI / 2)), normalScale: new Vector2(0.24, 0.24), metalness: 0.84, roughness: 1 }),
   );
+
+/** 샌드블라스트 알루미늄(노트북·모니터 받침·커피머신): 결 없이 고르게 번지는 반사 */
+export const alloyMat = (color: string) =>
+  memo(`alloy-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), normalScale: new Vector2(0.12, 0.12), metalness: 0.8, roughness: 0.52 }));
+
+/** 도장 강판(냉장고·세탁기·트롤리): 매끈한 새틴 도장 + 금속의 옅은 비침 */
+export const steelMat = (color: string) =>
+  memo(`steel-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), normalScale: new Vector2(0.16, 0.16), metalness: 0.2, roughness: 0.46 }));
 
 /**
  * 거울면: 환경맵이 은은하게 비치고, 방이 비친 듯한 옅은 명암이 깔림.
@@ -139,7 +156,7 @@ export const mirrorMat = () =>
       t.offset.set(0.5, 0.5);
       return t;
     });
-    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness: 0.55, roughness: 0.1, userData: { trace: 'mirror' satisfies TraceTag } });
+    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness: 0.86, roughness: 0.06, userData: { trace: 'mirror' satisfies TraceTag } });
   });
 
 /** 반광 금속(잠금장치·경첩) */
@@ -156,6 +173,37 @@ export const plasticMat = (color: string, roughness = 0.4) =>
 /** 도자기(머그·화분) */
 export const ceramicMat = (color: string) =>
   memo(`ceramic-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.32 }));
+
+/** 유약을 두껍게 입힌 욕실 도기(변기·세면대) */
+export const glazeMat = (color: string) =>
+  memo(`glaze-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.16 }));
+
+/** 깊은 광택의 검은 유리판(TV·세탁기 문·인덕션) */
+export const panelMat = (color = '#0c0f13') => memo(`panel-${color}`, () => new MeshStandardMaterial({ color, roughness: 0.13 }));
+
+/** 세탁기 유리문: 안쪽 드럼이 들여다보이는 짙은 유리. 문의 가운데(UV 0,0)가 그림 가운데에 오게 맞춤 */
+export const drumMat = () =>
+  memo('drum', () => {
+    const map = tex('drum', () => {
+      const s = drumTexture();
+      const t = createTexture(s, 1 / s.tileW, 1 / s.tileH);
+      t.offset.set(0.5, 0.5);
+      return t;
+    });
+    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), roughness: 0.1 });
+  });
+
+/** 조작부의 작은 표시창: 검은 유리 속에서 은은하게 켜진 글자빛 */
+export const ledMat = (color: string) =>
+  memo(`led-${color}`, () => new MeshStandardMaterial({ color: '#11161b', emissive: new Color(color), emissiveMap: blankMap(), emissiveIntensity: 0.55, roughness: 0.2, side: DoubleSide }));
+
+/** 벽을 자른 단면과 바깥면의 색 */
+export const SHELL_COLOR = '#f3f2f0';
+/**
+ * 벽지·타일 바로 뒤에 선 벽체. 위가 트인 전체뷰에서는 잘린 단면으로 보임.
+ * 깊이를 살짝 뒤로 물려(polygonOffset) 벽지 조각의 이음매에 벽체 모서리가 점점이 비치지 않게 함
+ */
+export const shellMat = () => memo('shell', () => new MeshStandardMaterial({ color: SHELL_COLOR, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 1 }));
 
 /** 욕실 타일: 화장실이 있는 방에서만 만들어 벽마다 나눠 쓰고, 화장실이 사라지면 disposeBathTiles 로 내림 */
 export const bathWallMat = () => memo('bath-wall', () => new MeshStandardMaterial({ ...pbr('bath-wall', () => createPbrMaps(bathWallTexture())), roughness: 1 }));
@@ -202,18 +250,41 @@ export const windowGlassMat = (soft: boolean) => memo(`glass-window${soft ? '-so
 export const artGlassMat = () => memo('glass-art', () => clearGlass('#000000', 0.045, 0.02, 0.1));
 
 /**
- * 모루유리: 뒤가 뿌옇게 비치는 옅은 청록빛. 골마다 맺히는 세로 반사는 형상(Partitions)이 만듦.
- * 창 바로 앞에 세워도 새하얗게 날아가지 않도록 유리 자체 색은 어둡게, 반사는 약하고 넓게 잡음
+ * 모루유리의 골 하나 (가로 = 골 한 칸): 볼록한 가운데는 맑고, 빛이 크게 꺾이는 골 사이로 갈수록 뽀얗고 짙음.
+ * 그림으로 넣으면 멀리서는 밉맵이 고르게 섞으므로 촘촘한 골이 어른거리지 않는다. clear = 가운데가 비치는 정도(골 사이 대비)
  */
-export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#4f5856', 0.22, 0.52, 0.26, 'fluted'));
+const fluteMap = (clear: number) =>
+  tex(`flute-${clear}`, () => {
+    const n = 32;
+    const data = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const veil = clear + (1 - clear) * (((i + 0.5) / n) * 2 - 1) ** 2;
+      const tone = 0.43 + 0.57 * veil;
+      data.set([tone, tone, tone, veil].map((v) => Math.round(v * 255)), i * 4);
+    }
+    const t = new DataTexture(data, n, 1);
+    t.wrapS = RepeatWrapping;
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+    return t;
+  });
+
+/**
+ * 모루유리: 골과 골 사이가 뽀얗게 맺히는 옅은 청록빛 유리. 골마다 맺히는 세로 반사는 형상(Partitions)이 만듦.
+ * 창 바로 앞에 세워도 새하얗게 날아가지 않도록 유리 자체 색은 어둡게 잡음
+ */
+export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#606b69', 0.5, 0.85, 0.16, 'fluted', fluteMap(0.42)));
 
 /** 슬라이딩 중문의 반투명 유리: 모루유리보다 뽀얗고 짙어, 뒤가 형태만 비침 */
-export const milkyGlassMat = () => memo('glass-milky', () => clearGlass('#8d9694', 0.2, 0.78, 0.36, 'fluted'));
+export const milkyGlassMat = () => memo('glass-milky', () => clearGlass('#949e9c', 0.4, 0.95, 0.24, 'fluted', fluteMap(0.73)));
 
-const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04, trace: TraceTag = 'pane') =>
+const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04, trace: TraceTag = 'pane', map?: Texture) =>
   new MeshPhysicalMaterial({
     // 면 자체는 거의 투명한 어두운 색, 반사는 투명도와 상관없이 그대로 더함 → 창밖이 뿌옇게 뜨지 않음
     color,
+    ...(map && { map }),
     roughness,
     metalness: 0,
     // 앞뒤 두 장의 유리 반사를 합친 세기 (코팅층을 따로 계산하지 않아 셰이더가 가벼움)
@@ -246,6 +317,18 @@ export const paperMaps = () => {
   const { normalMap, roughnessMap } = pbr('fabric', () => createPbrMaps(fabricTexture()));
   return { normalMap, roughnessMap };
 };
+
+const shades = new Map<number, MeshBasicMaterial>();
+
+/** 둥글게 옅어지는 그늘 한 장을 덧칠하는 얇은 판 (가구 밑 바닥, 액자 뒤 벽). 그림 한 장을 모두 함께 씀 */
+export function shadeMat(opacity: number): MeshBasicMaterial {
+  const hit = shades.get(opacity);
+  if (hit) return hit;
+  const alphaMap = tex('soft-spot', () => createTexture(softSpotTexture(), 1, 1, 0, false));
+  const m = new MeshBasicMaterial({ color: '#17130f', alphaMap, transparent: true, opacity, depthWrite: false });
+  shades.set(opacity, m);
+  return m;
+}
 
 /** 그림자 전용: 화면에는 안 보이고 햇빛 그림자만 드리움 */
 export const shadowOnlyMat = () =>

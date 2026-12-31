@@ -13,10 +13,10 @@ import { Basin, Drain, MirrorCabinet, ShowerSet, Toilet } from './BathFixtures';
 import { M, toWorld, wallTransform } from './coords';
 import { Frame, PROUD, SWING_JAMB } from './InnerDoor3D';
 import { useLook } from './look';
-import { bathFloorMat, bathWallMat, chromeMat, disposeBathTiles, paintMat } from './materials';
+import { SHELL_COLOR, bathFloorMat, bathWallMat, chromeMat, disposeBathTiles, lacquerMat, paintMat, shellMat } from './materials';
 import { Merged } from './Merged';
 import { DecorLayer, PICK_LAYER, RBox, WallSide, type V3 } from './parts';
-import { Baseboard, LEAF_T, LeafPanel, Panel, SHELL_COLOR, WallGlow, useBaseFinish, useTintMat, wallPanels } from './RoomShell';
+import { Baseboard, LEAF_T, LeafPanel, Panel, WallGlow, useBaseFinish, useTintMat, wallPanels } from './RoomShell';
 import { useMeterPlane } from './soft';
 import type { Hole } from './wallMarks';
 import { Louvers, Wainscot } from './WallRelief';
@@ -132,7 +132,7 @@ const At = ({ s, children }: { s: Side; children: ReactNode }) => (
 
 /** 벽체와 안쪽 타일면 */
 function Shell({ s, height }: { s: Side; height: number }) {
-  const body = paintMat(SHELL_COLOR, 0.95);
+  const body = shellMat();
   const tile = bathWallMat();
   const { inner, t, holes, flush } = s;
   const trim = paintMat(TRIM, 0.45);
@@ -250,7 +250,7 @@ function Sill({ s }: { s: Side }) {
 
 /** 욕실 문짝: 윗부분은 얕은 패널, 아래는 환기 루버. 손잡이는 앞뒤로 */
 function Leaf({ w, h, dir, out }: { w: number; h: number; dir: number; out: number }) {
-  const paint = paintMat(IVORY, 0.42);
+  const paint = lacquerMat(IVORY);
   const shade = paintMat(toneColor(IVORY, -0.34), 0.7);
   const chrome = chromeMat();
   const vent = { w: w - 0.2, h: 0.2, y: 0.235 };

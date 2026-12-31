@@ -19,7 +19,7 @@ import { tableUnder } from '../../lib/footprints';
 import { floorLampShade } from '../../lib/furnitureSize';
 import { wallBoxes } from '../../lib/innerWalls';
 import { roomLight } from '../../lib/roomLight';
-import { SUN_DISTANCE, sunFrame } from '../../lib/sunShadow';
+import { sunDistance, sunFrame } from '../../lib/sunShadow';
 import { LAMP_LIGHTS, isBarLamp, lampLights } from '../../lib/tabletop';
 import type { TraceTag } from '../../lib/trace/tags';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
@@ -85,17 +85,17 @@ function LampLights({ room }: { room: Room }) {
       const y = M(pose.lift);
       if (f.type === 'floorLamp') {
         const shade = floorLampShade(M(f.w), M(f.h));
-        return { at: [x, y + shade.y - shade.height * 0.15, z], color: LAMP_COLOR, power: 3.2, reach: 6, down: false, level: (d) => d.lamp };
+        return { at: [x, y + shade.y - shade.height * 0.15, z], color: LAMP_COLOR, power: 4, reach: 6.5, down: false, level: (d) => d.lamp };
       }
       const tone = f.lightTone ?? 'warm';
       const color = LIGHT_TONE[tone];
       // 하얀 빛은 같은 세기라도 더 밝아 보여 벽이 날아가므로 그만큼 낮춤
       const dim = tone === 'cool' ? 0.74 : 1;
       const level = (d: Daylight) => deskLampLevel(d.hour);
-      if (!isBarLamp(f)) return { at: [x, y + M(f.h) * 0.72, z], color, power: 1.15 * dim, reach: 4.5, down: false, level };
+      if (!isBarLamp(f)) return { at: [x, y + M(f.h) * 0.72, z], color, power: 1.5 * dim, reach: 4.8, down: false, level };
       const head = barHead(M(f.d), M(f.h));
       const turn = (-f.rotation * Math.PI) / 180;
-      return { at: [x + Math.sin(turn) * head.z, y + head.y - 0.05, z + Math.cos(turn) * head.z], color, power: 0.85 * dim, reach: 3.5, down: true, level };
+      return { at: [x + Math.sin(turn) * head.z, y + head.y - 0.05, z + Math.cos(turn) * head.z], color, power: 1.1 * dim, reach: 3.8, down: true, level };
     });
   }, [furniture, entryway, openings, room, patternOf]);
   return (
@@ -145,6 +145,8 @@ const indoorSun = (golden: number) => 0.82 - 0.24 * golden;
 const glareCut = (floor: string) => 1 - 0.38 * MathUtils.smoothstep(lightness(floor), 0.68, 0.9);
 /** 골든아워에는 노출을 조금 내려 그늘은 깊어지고 햇살이 닿은 벽만 또렷하게 떠오르게 */
 const indoorExposure = (golden: number) => 1 - 0.15 * golden;
+/** 전체뷰: 고르게 미는 빛을 줄인 만큼 노출을 조금 올림 */
+const OVERVIEW_EXPOSURE = 1.04;
 
 /**
  * 태양광(DirectionalLight)·하늘 반사광(Hemisphere)·실내 조명·노출.
@@ -179,7 +181,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
     ({ hour, sun, level }) => {
       const fill = roomLight({ sun, room, openings, light, cove, floor, wall, coveOn, level, inside, walls });
       const golden = MathUtils.smoothstep(hour, 15.5, 17.5) * (1 - sun.nightAmount);
-      gl.toneMappingExposure = sun.exposure * (inside ? indoorExposure(golden) : 1);
+      gl.toneMappingExposure = sun.exposure * (inside ? indoorExposure(golden) : OVERVIEW_EXPOSURE);
       scene.environmentIntensity = fill.environment;
       skyRef.current?.color.set(fill.hemi.sky);
       skyRef.current?.groundColor.set(fill.hemi.ground);
@@ -200,8 +202,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       if (!key) return;
       const size = sunMapSize(mapSize);
       const frame = sunFrame(sun, room, openings, inside, WALL_T, size);
-      const [x, y, z] = sun.direction;
-      key.position.set(x * SUN_DISTANCE, y * SUN_DISTANCE, z * SUN_DISTANCE);
+      key.position.set(...sun.direction).multiplyScalar(sunDistance(room, openings, WALL_T));
       key.color.set(sun.sunColor);
       // 실내뷰에서 해가 드는 창이 없으면 직사광 계산을 통째로 건너뜀
       key.intensity = frame ? sun.sunIntensity * (inside ? indoorSun(golden) * glareCut(floor) : 1) : 0;
