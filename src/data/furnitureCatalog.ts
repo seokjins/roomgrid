@@ -33,7 +33,10 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   // 책상·작업
   desk: { type: 'desk', label: '책상', category: 'desk', w: 120, d: 60, h: 74, color: '#b98b5e', accent: '#4b5563', fill: '#ecdcc8' },
   cornerDesk: { type: 'cornerDesk', label: 'ㄱ자 책상', category: 'desk', w: 140, d: 120, h: 72, color: '#c19a6b', accent: '#3f444c', fill: '#eee0cd' },
-  chair: { type: 'chair', label: '의자', category: 'desk', w: 45, d: 45, h: 85, color: '#475569', accent: '#1f2937', fill: '#dbe1ea' },
+  chair: { type: 'chair', label: '책상 의자', planLabel: '의자', category: 'desk', w: 45, d: 45, h: 85, color: '#475569', accent: '#1f2937', fill: '#dbe1ea' },
+  diningChair: { type: 'diningChair', label: '등받이 의자', category: 'desk', also: ['living', 'kitchen'], w: 45, d: 48, h: 80, color: '#b98b5e', accent: '#e6ddcf', fill: '#eedfcb' },
+  roundStool: { type: 'roundStool', label: '원형 스툴', category: 'desk', also: ['living'], w: 35, d: 35, h: 45, color: '#e2d3c0', accent: '#b0804f', fill: '#f2e9dc' },
+  squareStool: { type: 'squareStool', label: '사각 스툴', category: 'desk', also: ['living'], w: 38, d: 38, h: 45, color: '#c9cdc6', accent: '#b0804f', fill: '#e8ebe5' },
   trolley: { type: 'trolley', label: '3단 트롤리', category: 'desk', w: 45, d: 35, h: 78, color: '#e3e1db', accent: '#3a3f46', fill: '#ebeae6' },
   // 수납·의류
   wardrobe: { type: 'wardrobe', label: '옷장', category: 'storage', w: 90, d: 60, h: 200, color: '#e7e1d7', accent: '#9ca3af', fill: '#ece8e1' },
@@ -43,6 +46,8 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   shoeRack: { type: 'shoeRack', label: '신발장', category: 'storage', w: 80, d: 35, h: 105, color: '#e9e4da', accent: '#c19a6b', fill: '#f1ece3' },
   // 거실·식사
   sofa: { type: 'sofa', label: '2인 소파', category: 'living', w: 140, d: 80, h: 75, color: '#b9ad9b', accent: '#7a5534', fill: '#e8e2d8' },
+  armchair: { type: 'armchair', label: '1인용 소파', planLabel: '1인 소파', category: 'living', w: 75, d: 75, h: 78, color: '#a9b0a2', accent: '#6b4a2f', fill: '#e3e7df' },
+  beanbag: { type: 'beanbag', label: '빈백', category: 'living', w: 80, d: 80, h: 70, color: '#cbb9a2', accent: '#a3826a', fill: '#efe6da' },
   cafeTable: { type: 'cafeTable', label: '원형 테이블', category: 'living', w: 80, d: 80, h: 72, color: '#d9bd96', accent: '#e8e8e6', fill: '#f3e8d6' },
   floorTable: { type: 'floorTable', label: '좌식 테이블', category: 'living', w: 90, d: 55, h: 35, color: '#b88a5c', accent: '#8f6a45', fill: '#ecdcc8' },
   tvStand: { type: 'tvStand', label: 'TV 거실장', category: 'living', w: 120, d: 40, h: 45, color: '#a67c52', accent: '#2b2f36', fill: '#e8d8c5' },
@@ -87,6 +92,9 @@ export const isFloorDecor = (type: FurnitureType) => type === 'rug';
 /** 벽 위쪽에 거는 가전(벽걸이 에어컨): 늘 벽에 붙고, 바닥은 차지하지 않음 */
 export const isWallMounted = (type: FurnitureType) => type === 'wallAC';
 
+/** 쉽게 옮기는 의자·스툴: 통로 폭과 중문 앞을 막는지 따질 때 뺌 */
+export const isMovableSeat = (type: FurnitureType) => type === 'chair' || type === 'diningChair' || type === 'roundStool' || type === 'squareStool';
+
 /** 바닥을 차지해 겹침·문 열림·통로 계산에 넣는 가구 */
 export const takesFloor = (type: FurnitureType) => !isFloorDecor(type) && !isWallMounted(type);
 
@@ -122,4 +130,4 @@ export const isStructure = (type: FurnitureType) => type === 'innerWall';
 export const countItems = (furniture: readonly Furniture[], frames: readonly WallFrame[] = []) => furniture.filter((f) => !isStructure(f.type)).length + frames.length;
 
 /** 가로와 세로가 늘 같은 원형 가구: 치수는 지름 하나로 조절 */
-export const isRoundType = (type: FurnitureType) => type === 'cafeTable' || type === 'floorLamp' || type === 'plant';
+export const isRoundType = (type: FurnitureType) => type === 'cafeTable' || type === 'roundStool' || type === 'floorLamp' || type === 'plant';

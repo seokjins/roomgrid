@@ -1,4 +1,4 @@
-import { furnitureName, takesFloor } from '../data/furnitureCatalog';
+import { isMovableSeat, furnitureName, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Rect, Room, Wall } from '../types/layout';
 import { footprintParts, surfaceUnder } from './footprints';
 import { beyond, roomItems } from './veranda';
@@ -66,7 +66,7 @@ export function minPassage(room: Room, all: Furniture[], openings: Opening[] = [
   // 베란다는 드나드는 통로가 아니라 물건을 두는 자리라 방 안만 잼
   const furniture = roomItems(all, room);
   const obstacles: Obstacle[] = furniture
-    .filter((f) => f.type !== 'chair' && takesFloor(f.type) && !surfaceUnder(f, furniture))
+    .filter((f) => !isMovableSeat(f.type) && takesFloor(f.type) && !surfaceUnder(f, furniture))
     .flatMap((f) => footprintParts(f).map((rect) => ({ rect, label: furnitureName(f) })));
 
   const door = beyond(openings);

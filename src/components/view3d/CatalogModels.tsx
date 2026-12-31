@@ -17,6 +17,7 @@ import { Bedding, Keyboard, Monitor, Mug, Rod, Slab, Turned, discProfile, loftGe
 import { Plant } from './Plant';
 import { PottedPlant } from './PottedPlant';
 import { LAMP_COLOR } from './lampColor';
+import { Armchair, Beanbag, DiningChair, RoundStool, SquareStool } from './SeatModels';
 import { SoftBox } from './soft';
 
 /**
@@ -833,6 +834,11 @@ export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'cha
   hanger: ClothesRack,
   drawers: Drawers,
   sofa: Sofa,
+  armchair: Armchair,
+  beanbag: Beanbag,
+  diningChair: DiningChair,
+  roundStool: RoundStool,
+  squareStool: SquareStool,
   cafeTable: CafeTable,
   floorTable: FloorTable,
   tvStand: TvStand,

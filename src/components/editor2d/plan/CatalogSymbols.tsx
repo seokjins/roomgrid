@@ -3,6 +3,7 @@ import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, s
 import { doorPillars, doorSpan, slidePanels, type DoorSpan } from '../../../lib/innerDoor';
 import type { Furniture, FurnitureType, InnerDoor, PlantStyle, Rect } from '../../../types/layout';
 import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
+import { Armchair, Beanbag, DiningChair, RAIL, RoundStool, SquareStool, armOf, backOf } from './SeatSymbols';
 import { DANGER, INK, LINE, PLAN_ID, THIN } from './planStyle';
 
 /**
@@ -487,6 +488,11 @@ export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'ch
   hanger: Hanger,
   drawers: Drawers,
   sofa: Sofa,
+  armchair: Armchair,
+  beanbag: Beanbag,
+  diningChair: DiningChair,
+  roundStool: RoundStool,
+  squareStool: SquareStool,
   cafeTable: CafeTable,
   floorTable: FloorTable,
   tvStand: TvStand,
@@ -552,6 +558,16 @@ export function catalogLabelArea({ type, w, d }: Pick<Furniture, 'type' | 'w' | 
       return box(3, 2, 3, 4.5);
     case 'shoeRack':
       return box(3, 3, 3, 5);
+    case 'diningChair':
+      return box(4, 5, 4, RAIL + 3);
+    case 'armchair':
+      return box(armOf(w) + 2, backOf(d) + 9, armOf(w) + 2, 4);
+    case 'beanbag':
+      return box(w * 0.18, d * 0.36, w * 0.18, d * 0.2);
+    case 'squareStool':
+      return box(4.5, 4.5, 4.5, 4.5);
+    case 'roundStool':
+      return box(w * 0.14, d * 0.2, w * 0.14, d * 0.2);
     case 'cafeTable':
     case 'floorLamp':
       return box(w * 0.13, d * 0.2, w * 0.13, d * 0.2);

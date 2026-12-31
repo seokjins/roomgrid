@@ -1,4 +1,4 @@
-import { furnitureName, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import { furnitureName, isMovableSeat, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { footprintParts, surfaceUnder } from './footprints';
@@ -31,13 +31,13 @@ const splitsRoom = (f: Furniture) => f.type === 'dryingRack' || isPartition(f.ty
 const DOOR_FRONT = 40;
 const DOOR_CLEAR = 50;
 
-/** 유리 중문 앞에 놓여 드나들 폭을 남기지 않는 가구들. 지나갈 수 있으면 빈 배열. 의자는 쉽게 옮기므로 뺌 */
+/** 유리 중문 앞에 놓여 드나들 폭을 남기지 않는 가구들. 지나갈 수 있으면 빈 배열. 의자·스툴은 쉽게 옮기므로 뺌 */
 function doorBlockers(door: Pick<Opening, 'wall' | 'offset' | 'width'>, room: Room, furniture: Furniture[]): Furniture[] {
   const { origin, dir, normal } = wallFrame(door.wall, room);
   const [start, end] = [door.offset, door.offset + door.width];
   const spans: { f: Furniture; a: number; b: number }[] = [];
   for (const f of furniture) {
-    if (f.type === 'chair' || surfaceUnder(f, furniture)) continue;
+    if (isMovableSeat(f.type) || surfaceUnder(f, furniture)) continue;
     for (const r of footprintParts(f)) {
       const along = [r.x, r.x + r.w].map((x) => (x - origin.x) * dir.x).map((v, i) => v + ([r.y, r.y + r.h][i] - origin.y) * dir.y);
       const deep = [r.x, r.x + r.w].map((x, i) => (x - origin.x) * normal.x + ([r.y, r.y + r.h][i] - origin.y) * normal.y);
