@@ -46,7 +46,7 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   cafeTable: { type: 'cafeTable', label: '원형 테이블', category: 'living', w: 80, d: 80, h: 72, color: '#d9bd96', accent: '#e8e8e6', fill: '#f3e8d6' },
   floorTable: { type: 'floorTable', label: '좌식 테이블', category: 'living', w: 90, d: 55, h: 35, color: '#b88a5c', accent: '#8f6a45', fill: '#ecdcc8' },
   tvStand: { type: 'tvStand', label: 'TV 거실장', category: 'living', w: 120, d: 40, h: 45, color: '#a67c52', accent: '#2b2f36', fill: '#e8d8c5' },
-  mobileTv: { type: 'mobileTv', label: '이동식 TV', category: 'living', also: ['appliance'], w: 62, d: 40, h: 125, color: '#eceae5', accent: '#1b1f24', fill: '#eef0f2' },
+  mobileTv: { type: 'mobileTv', label: '이동식 TV', category: 'living', also: ['appliance'], w: 97, d: 50, h: 145, color: '#eceae5', accent: '#1b1f24', fill: '#eef0f2' },
   // 주방
   sink: { type: 'sink', label: '싱크대', category: 'kitchen', also: ['storage'], w: 120, d: 60, h: 85, color: '#ece8e0', accent: '#d9d6cf', fill: '#f1eee8' },
   diningTable: { type: 'diningTable', label: '식탁·바 테이블', planLabel: '식탁', category: 'kitchen', also: ['living'], w: 100, d: 60, h: 75, color: '#c9a274', accent: '#3f444c', fill: '#f0e2cd' },

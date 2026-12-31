@@ -1,5 +1,5 @@
 -- RoomGrid: 쿠팡 파트너스 상품(affiliate_products)과 클릭 기록(affiliate_clicks)
--- 여러 번 실행해도 안전하다. 아래 49개의 상품명·규격·링크는 이 파일 내용으로 맞춰지고,
+-- 여러 번 실행해도 안전하다. 아래 63개의 상품명·규격·링크는 이 파일 내용으로 맞춰지고,
 -- 대시보드에서 바꾼 is_active·priority 와 직접 추가한 상품은 그대로 유지된다.
 -- 상품 추가·수정·숨기기(is_active = false)는 Supabase 대시보드에서만 할 수 있다.
 
@@ -18,8 +18,7 @@ create table if not exists public.affiliate_products (
   is_active       boolean not null default true,
   -- 작을수록 먼저 보인다
   priority        int not null default 10,
-  created_at      timestamptz not null default now(),
-  constraint affiliate_products_url_key unique (partner_url)
+  created_at      timestamptz not null default now()
 );
 
 -- 규격별 상품: 놓은 가구의 크기와 target_*_cm 이 가장 가까운 상품을 보여 준다.
@@ -76,9 +75,11 @@ create policy "anyone can record an affiliate click"
   to anon, authenticated
   with check (source in ('shopping_list', 'showroom_pin', 'showroom_bar'));
 
--- 3) 상품 49개: 27종 중 12종은 크기별 34개, 15종은 1개씩 (src/data/affiliateCatalog.ts 와 같은 내용) ------------------
+-- 3) 상품 63개: 34종 중 17종은 크기별 46개, 17종은 1개씩 (src/data/affiliateCatalog.ts 와 같은 내용) ------------------
 alter table public.affiliate_products drop constraint if exists affiliate_products_category;
 alter table public.affiliate_products drop constraint if exists affiliate_products_url;
+-- 규격이 달라도 같은 상품일 수 있어(정사각·직사각 2인 식탁) 링크 중복을 허용
+alter table public.affiliate_products drop constraint if exists affiliate_products_url_key;
 
 insert into public.affiliate_products (id, category_key, furniture_types, title, badge, description, partner_url, variant_key, variant_label, target_width_cm, target_depth_cm, target_height_cm) values
   ('a1f00000-0000-4000-8000-000000000001', 'bed', '{bed}', 'RoomGrid 픽 침대', 'RoomGrid 픽', '프레임 바깥 크기가 내 방에 놓은 치수와 맞는지 확인하세요.', 'https://link.coupang.com/a/jKhhG1TQYu', 'default', null, null, null, null),
@@ -129,7 +130,21 @@ insert into public.affiliate_products (id, category_key, furniture_types, title,
   ('a1f00000-0000-4000-8000-000000000046', 'sofa', '{sofa}', 'RoomGrid 픽 2인 소파 (컴팩트)', 'RoomGrid 픽', '팔걸이를 포함한 전체 가로 길이를 확인하세요.', 'https://link.coupang.com/a/jKlP91ThlY', 'compact', '컴팩트', 120, 75, 75),
   ('a1f00000-0000-4000-8000-000000000047', 'tvStand', '{tvStand}', 'RoomGrid 픽 TV 거실장 (원룸)', 'RoomGrid 픽', '가로 길이가 TV 받침보다 넓은지 확인하세요.', 'https://link.coupang.com/a/jKmepP4Rj2', 'studio', '원룸', 100, 38, 45),
   ('a1f00000-0000-4000-8000-000000000048', 'tvStand', '{tvStand}', 'RoomGrid 픽 TV 거실장 (와이드)', 'RoomGrid 픽', '가로 길이가 TV 받침보다 넓은지 확인하세요.', 'https://link.coupang.com/a/jKmrywljNI', 'wide', '와이드', 150, 40, 45),
-  ('a1f00000-0000-4000-8000-000000000049', 'microwaveRack', '{microwaveRack}', 'RoomGrid 픽 렌지대 (홈카페)', 'RoomGrid 픽', '선반 안쪽 크기가 전자레인지보다 큰지 확인하세요.', 'https://link.coupang.com/a/jKm2tmp6J2', 'cafe', '홈카페', 80, 45, 120)
+  ('a1f00000-0000-4000-8000-000000000049', 'microwaveRack', '{microwaveRack}', 'RoomGrid 픽 렌지대 (홈카페)', 'RoomGrid 픽', '선반 안쪽 크기가 전자레인지보다 큰지 확인하세요.', 'https://link.coupang.com/a/jKm2tmp6J2', 'cafe', '홈카페', 80, 45, 120),
+  ('a1f00000-0000-4000-8000-000000000050', 'sink', '{sink}', 'RoomGrid 픽 싱크대 (원룸 기본)', 'RoomGrid 픽', '상판 가로와 급수·배수 위치가 맞는지 확인하세요.', 'https://link.coupang.com/a/jUZuvBIw6C', 'studio', '원룸 기본', 120, 60, 85),
+  ('a1f00000-0000-4000-8000-000000000051', 'sink', '{sink}', 'RoomGrid 픽 싱크대 (중형)', 'RoomGrid 픽', '상판 가로와 급수·배수 위치가 맞는지 확인하세요.', 'https://link.coupang.com/a/jUZoOn0b00', 'medium', '중형', 160, 60, 85),
+  ('a1f00000-0000-4000-8000-000000000052', 'sink', '{sink}', 'RoomGrid 픽 싱크대 (대형)', 'RoomGrid 픽', '상판 가로와 급수·배수 위치가 맞는지 확인하세요.', 'https://link.coupang.com/a/jUZy8MDKPk', 'large', '대형', 200, 60, 85),
+  ('a1f00000-0000-4000-8000-000000000053', 'mobileTv', '{mobileTv}', 'RoomGrid 픽 이동식 TV (43인치)', 'RoomGrid 픽', '화면 크기(인치)와 받침 지름, 전체 높이를 확인하세요.', 'https://link.coupang.com/a/jUZKaoN1qK', 'in43', '43인치', 97, 50, 145),
+  ('a1f00000-0000-4000-8000-000000000054', 'washer', '{washer}', 'RoomGrid 픽 세탁기 (드럼)', 'RoomGrid 픽', '놓을 자리의 폭·깊이와 급수·배수 위치를 확인하세요.', 'https://link.coupang.com/a/jUZTgrU9wy', 'drum', '드럼', 60, 65, 85),
+  ('a1f00000-0000-4000-8000-000000000055', 'washer', '{washer}', 'RoomGrid 픽 세탁기 (세탁·건조 타워)', 'RoomGrid 픽', '놓을 자리의 폭·깊이와 급수·배수 위치를 확인하세요.', 'https://link.coupang.com/a/jUZ44mI91g', 'tower', '세탁·건조 타워', 70, 77, 189),
+  ('a1f00000-0000-4000-8000-000000000056', 'diningTable', '{diningTable}', 'RoomGrid 픽 식탁 (정사각 2인)', 'RoomGrid 픽', '상판 크기와 높이, 의자를 뺄 자리를 확인하세요.', 'https://link.coupang.com/a/jU0sNQqE44', 'square', '정사각 2인', 80, 80, 75),
+  ('a1f00000-0000-4000-8000-000000000057', 'diningTable', '{diningTable}', 'RoomGrid 픽 식탁 (직사각 2인)', 'RoomGrid 픽', '상판 크기와 높이, 의자를 뺄 자리를 확인하세요.', 'https://link.coupang.com/a/jU0sNQqE44', 'two', '직사각 2인', 100, 60, 75),
+  ('a1f00000-0000-4000-8000-000000000058', 'diningTable', '{diningTable}', 'RoomGrid 픽 식탁 (바 테이블)', 'RoomGrid 픽', '상판 크기와 높이, 의자를 뺄 자리를 확인하세요.', 'https://link.coupang.com/a/jU0uRFdJim', 'bar', '바 테이블', 120, 45, 100),
+  ('a1f00000-0000-4000-8000-000000000059', 'shoeRack', '{shoeRack}', 'RoomGrid 픽 신발장 (소형)', 'RoomGrid 픽', '현관 폭과 문을 열 앞 공간이 있는지 확인하세요.', 'https://link.coupang.com/a/jU0OThdMOa', 'small', '소형', 60, 35, 105),
+  ('a1f00000-0000-4000-8000-000000000060', 'shoeRack', '{shoeRack}', 'RoomGrid 픽 신발장 (중형)', 'RoomGrid 픽', '현관 폭과 문을 열 앞 공간이 있는지 확인하세요.', 'https://link.coupang.com/a/jU0VpZwt7k', 'medium', '중형', 80, 35, 105),
+  ('a1f00000-0000-4000-8000-000000000061', 'shoeRack', '{shoeRack}', 'RoomGrid 픽 신발장 (대형)', 'RoomGrid 픽', '현관 폭과 문을 열 앞 공간이 있는지 확인하세요.', 'https://link.coupang.com/a/jU04y9BtOm', 'large', '대형', 100, 35, 105),
+  ('a1f00000-0000-4000-8000-000000000062', 'standAC', '{standAC}', 'RoomGrid 픽 스탠드 에어컨', 'RoomGrid 픽', '본체 크기와 배관 구멍, 실외기 자리를 확인하세요.', 'https://link.coupang.com/a/jU0xxhh3Ho', 'default', null, null, null, null),
+  ('a1f00000-0000-4000-8000-000000000063', 'wallAC', '{wallAC}', 'RoomGrid 픽 벽걸이 에어컨', 'RoomGrid 픽', '벽 폭과 배관 구멍, 실외기 자리를 확인하세요.', 'https://link.coupang.com/a/jU0AwE3eeq', 'default', null, null, null, null)
 on conflict (id) do update set
   category_key     = excluded.category_key,
   furniture_types  = excluded.furniture_types,
@@ -147,7 +162,8 @@ alter table public.affiliate_products add constraint affiliate_products_category
   'bed', 'desk', 'chair', 'wardrobe', 'floorTable', 'sofabed', 'fridge',
   'cornerDesk', 'trolley', 'hanger', 'drawers', 'bookshelf', 'nightstand', 'cafeTable',
   'sofa', 'tvStand', 'microwaveRack', 'vanity', 'mirror', 'dryingRack', 'floorLamp',
-  'rug', 'plant', 'slatPartition', 'flutedPartition', 'wallFrame', 'mattress'
+  'rug', 'plant', 'slatPartition', 'flutedPartition', 'wallFrame', 'mattress',
+  'sink', 'mobileTv', 'washer', 'diningTable', 'shoeRack', 'standAC', 'wallAC'
 ));
 
 -- 파트너스 단축 주소만 허용. 공백·줄바꿈이 섞인 주소는 저장되지 않음 (앱의 normalizePartnerUrl 과 같은 기준)

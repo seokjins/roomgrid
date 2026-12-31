@@ -53,9 +53,9 @@ const sized = (type: ShoppingType, name: string, description: string, variants: 
     target_height_cm: h,
   }));
 
-/** Supabase 에 연결하지 못할 때 쓰는 상품 49개 (모든 가구 타입 + 벽걸이 액자 27종) */
+/** Supabase 에 연결하지 못할 때 쓰는 상품 63개 (구조물을 뺀 모든 가구 타입 + 벽걸이 액자 34종) */
 export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
-  // 크기별로 상품이 다른 12종 (34개)
+  // 크기별 상품 17종 (46개)
   ...sized('nightstand', '협탁', '침대 매트리스 윗면과 높이가 비슷한지 확인하세요.', [
     [28, 'small', '소형', 35, 35, 45, 'jKhLT8R0N2'],
     [13, 'standard', '표준', 40, 40, 50, 'jKhSGWplx6'],
@@ -114,7 +114,29 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
     [17, 'standard', '표준', 60, 45, 120, 'jKmTyxrQL6'],
     [49, 'cafe', '홈카페', 80, 45, 120, 'jKm2tmp6J2'],
   ]),
-  // 크기와 상관없이 상품이 하나인 15종
+  ...sized('sink', '싱크대', '상판 가로와 급수·배수 위치가 맞는지 확인하세요.', [
+    [50, 'studio', '원룸 기본', 120, 60, 85, 'jUZuvBIw6C'],
+    [51, 'medium', '중형', 160, 60, 85, 'jUZoOn0b00'],
+    [52, 'large', '대형', 200, 60, 85, 'jUZy8MDKPk'],
+  ]),
+  ...sized('mobileTv', '이동식 TV', '화면 크기(인치)와 받침 지름, 전체 높이를 확인하세요.', [
+    [53, 'in43', '43인치', 97, 50, 145, 'jUZKaoN1qK'],
+  ]),
+  ...sized('washer', '세탁기', '놓을 자리의 폭·깊이와 급수·배수 위치를 확인하세요.', [
+    [54, 'drum', '드럼', 60, 65, 85, 'jUZTgrU9wy'],
+    [55, 'tower', '세탁·건조 타워', 70, 77, 189, 'jUZ44mI91g'],
+  ]),
+  ...sized('diningTable', '식탁', '상판 크기와 높이, 의자를 뺄 자리를 확인하세요.', [
+    [56, 'square', '정사각 2인', 80, 80, 75, 'jU0sNQqE44'],
+    [57, 'two', '직사각 2인', 100, 60, 75, 'jU0sNQqE44'],
+    [58, 'bar', '바 테이블', 120, 45, 100, 'jU0uRFdJim'],
+  ]),
+  ...sized('shoeRack', '신발장', '현관 폭과 문을 열 앞 공간이 있는지 확인하세요.', [
+    [59, 'small', '소형', 60, 35, 105, 'jU0OThdMOa'],
+    [60, 'medium', '중형', 80, 35, 105, 'jU0VpZwt7k'],
+    [61, 'large', '대형', 100, 35, 105, 'jU04y9BtOm'],
+  ]),
+  // 크기와 상관없이 상품이 하나인 17종
   single(1, 'bed', '침대', '프레임 바깥 크기가 내 방에 놓은 치수와 맞는지 확인하세요.', 'jKhhG1TQYu'),
   single(27, 'mattress', '저상형 매트리스', '매트리스 두께와 바닥에 놓았을 때 전체 높이를 확인하세요.', 'jKgu51v3V6'),
   single(8, 'cornerDesk', 'ㄱ자 책상', '꺾이는 방향(좌·우)과 양쪽 길이를 확인하세요.', 'jKkXnUjmkS'),
@@ -130,6 +152,8 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
   single(24, 'slatPartition', '간살 우드 파티션', '폭과 높이, 고정 방식을 확인하세요.', 'jJMME32v2y'),
   single(25, 'flutedPartition', '모루유리 파티션', '폭과 높이, 고정 방식을 확인하세요.', 'jJMUeSR78K'),
   single(26, 'wallFrame', '벽걸이 액자', '액자 바깥 크기와 거는 방식을 확인하세요.', 'jJM6DLfmx2'),
+  single(62, 'standAC', '스탠드 에어컨', '본체 크기와 배관 구멍, 실외기 자리를 확인하세요.', 'jU0xxhh3Ho'),
+  single(63, 'wallAC', '벽걸이 에어컨', '벽 폭과 배관 구멍, 실외기 자리를 확인하세요.', 'jU0AwE3eeq'),
 ];
 
 /** 크기별 상품인데 비교할 규격이 빠진 행 (크기별 링크를 넣기 전의 자료) */
@@ -137,7 +161,7 @@ const SIZED = new Set(AFFILIATE_FALLBACK.filter((p) => p.target_width_cm != null
 const usable = (p: AffiliateProduct) => !SIZED.has(p.category_key) || [p.target_width_cm, p.target_depth_cm, p.target_height_cm].every((v) => typeof v === 'number');
 const slot = (p: AffiliateProduct) => `${p.category_key}/${p.variant_key}`;
 
-/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 49개가 온전하면 받은 그대로 */
+/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 63개가 온전하면 받은 그대로 */
 export function completeProducts(rows: readonly AffiliateProduct[]): readonly AffiliateProduct[] {
   const good = rows.filter(usable);
   const have = new Set(good.map(slot));
