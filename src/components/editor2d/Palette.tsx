@@ -1,12 +1,8 @@
-import { CATALOG_ORDER, CATEGORY_TABS, FURNITURE_CATALOG, inCategory, isBathroom, isRoundType } from '../../data/furnitureCatalog';
-import { MAX_FURNITURE } from '../../lib/snapshot';
-import { VERANDA_DEPTH } from '../../lib/veranda';
-import { addBathroomOrExplain, addEntrywayOrExplain, addVerandaOrExplain } from '../../lib/verandaActions';
-import { FRAME_DEFAULT } from '../../lib/wallFrames';
-import { useCloudStore } from '../../store/cloudStore';
-import { useLayoutStore } from '../../store/layoutStore';
+import { useEffect, useRef, useState } from 'react';
+import { CATEGORY_TABS } from '../../data/furnitureCatalog';
+import { CATALOG_ENTRIES, searchCatalog } from '../../lib/catalogEntries';
 import { useUiStore } from '../../store/uiStore';
-import type { FurnitureType } from '../../types/layout';
+import { focusSearch, NoResults, SearchBox } from './CatalogSearch';
 import { AddOpeningButtons } from './OpeningButtons';
 
 function Card({ label, size, fill, round, onClick }: { label: string; size: string; fill: string; round?: boolean; onClick: () => void }) {
@@ -31,50 +27,67 @@ function Card({ label, size, fill, round, onClick }: { label: string; size: stri
 
 /** gridClass: 칸 배치 (기본은 휴대폰 2~3칸, 태블릿·데스크톱 좌측 서랍 1칸) */
 export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-1' }: { gridClass?: string }) {
-  const addFurniture = useLayoutStore((s) => s.addFurniture);
-  const addWallFrame = useLayoutStore((s) => s.addWallFrame);
   const tab = useUiStore((s) => s.paletteTab);
   const setTab = useUiStore((s) => s.setPaletteTab);
-  const types = CATALOG_ORDER.filter((t) => inCategory(t, tab));
+  const [text, setText] = useState('');
+  const query = text.trim();
+  const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const entries = query ? searchCatalog(query) : CATALOG_ENTRIES.filter((e) => e.shownIn(tab));
 
-  const addFrame = () => {
-    if (!addWallFrame()) useCloudStore.getState().showToast('info', '네 벽 모두 액자를 걸 빈자리가 없어요');
-  };
-
-  const add = (type: FurnitureType) => {
-    if (isBathroom(type)) return addBathroomOrExplain();
-    if (!addFurniture(type)) useCloudStore.getState().showToast('info', `가구는 방 하나에 ${MAX_FURNITURE}개까지 놓을 수 있어요`);
-  };
+  // 검색어가 바뀌면 가장 잘 맞는 것이 있는 맨 위부터
+  useEffect(() => {
+    if (query) root.current?.parentElement?.scrollTo({ top: 0 });
+  }, [query]);
 
   return (
-    <div>
-      <div role="tablist" aria-label="가구 종류" className="sticky -top-3 z-10 -mx-3 -mt-3 mb-2 flex gap-1 overflow-x-auto bg-white/95 px-3 py-2 [scrollbar-width:none] sm:flex-wrap">
-        {CATEGORY_TABS.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === c.id}
-            onClick={() => setTab(c.id)}
-            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition coarse:min-h-10 ${
-              tab === c.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
+    <div ref={root}>
+      {/* 검색하는 동안에는 분류 탭 대신 검색창이 위에 붙어 있음 (모든 분류에서 찾으므로 탭은 잠시 숨김) */}
+      <div className={`-mx-3 -mt-3 bg-white/95 px-3 pt-2.5 max-md:pt-2 ${query ? 'sticky -top-3 z-10 pb-2' : ''}`}>
+        <SearchBox value={text} onChange={setText} inputRef={input} />
       </div>
-      {tab === 'all' && <AddOpeningButtons className="mb-2" />}
-      <div className={`grid gap-1.5 ${gridClass}`}>
-        {types.map((type) => {
-          const item = FURNITURE_CATALOG[type];
-          const round = isRoundType(type);
-          return <Card key={type} label={item.label} size={round ? `Ø${item.w} · H${item.h}` : `${item.w}×${item.d} cm`} fill={item.fill} round={round} onClick={() => add(type)} />;
+      <div
+        role="tablist"
+        aria-label="가구 종류"
+        className={`sticky -top-3 z-10 -mx-3 mb-2 gap-1 overflow-x-auto bg-white/95 px-3 py-2 [scrollbar-width:none] sm:flex-wrap ${query ? 'hidden' : 'flex'}`}
+      >
+        {CATEGORY_TABS.map((c) => {
+          const on = tab === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(c.id)}
+              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition coarse:min-h-10 ${
+                on ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {c.label}
+            </button>
+          );
         })}
-        {(tab === 'all' || tab === 'structure') && <Card label="베란다" size={`깊이 ${VERANDA_DEPTH.min}~${VERANDA_DEPTH.max} cm`} fill="#dfe3e7" onClick={addVerandaOrExplain} />}
-        {(tab === 'all' || tab === 'structure') && <Card label="현관 구역" size="문 앞 타일·단차" fill="#b9bdc1" onClick={addEntrywayOrExplain} />}
-        {(tab === 'all' || tab === 'appliance') && <Card label="벽걸이 액자" size={`${FRAME_DEFAULT.width}×${FRAME_DEFAULT.height} cm`} fill="#d6d3cd" onClick={addFrame} />}
       </div>
+      <p role="status" className={query && entries.length ? 'mb-1.5 text-[11px] font-medium text-slate-500' : 'sr-only'}>
+        {query && (entries.length ? `전체에서 ${entries.length}개 찾음` : '검색 결과 없음')}
+      </p>
+      {!query && tab === 'all' && <AddOpeningButtons className="mb-2" />}
+      {entries.length > 0 ? (
+        <div className={`grid gap-1.5 ${gridClass}`}>
+          {entries.map((e) => (
+            <Card key={e.key} label={e.label} size={e.size} fill={e.fill} round={e.round} onClick={e.add} />
+          ))}
+        </div>
+      ) : (
+        <NoResults
+          query={query}
+          onReset={() => {
+            setText('');
+            focusSearch(input);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { isTyping } from '../../lib/typing';
 import { useLayoutStore } from '../../store/layoutStore';
 
 function ArrowIcon({ flip }: { flip?: boolean }) {
@@ -20,9 +21,8 @@ export function HistoryControls() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const target = e.target as HTMLElement | null;
       // 입력칸에서는 브라우저 기본 되돌리기(글자 단위)를 그대로 둠
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (isTyping(e)) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();

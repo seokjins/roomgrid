@@ -195,3 +195,21 @@ input::-ms-reveal {
   --plan-door: #fcd34d;
   --plan-dial: #0f172a;
 }
+
+/*
+ * 가구 검색 중: 결과가 보일 자리를 냄 (검색어를 지우거나 결과를 골라 서랍이 닫히면 원래대로).
+ * 태블릿·데스크톱: 좌측 아래의 편집 패널이 목록을 거의 덮지 않게
+ */
+[data-side-drawer]:has([data-catalog-search]:not(:placeholder-shown)) > section {
+  max-height: 45%;
+}
+/* 휴대폰: 자판이 올라와 화면이 낮아지면 서랍 안의 탭 줄과 선택 편집 바를 잠시 숨김 */
+@media (max-height: 600px) {
+  [data-phone-drawer]:has([data-catalog-search]:not(:placeholder-shown)) {
+    max-height: max(42dvh, 15rem);
+  }
+  [data-phone-drawer]:has([data-catalog-search]:not(:placeholder-shown)) > [data-drawer-tabs],
+  body:has([data-phone-drawer] [data-catalog-search]:not(:placeholder-shown)) [data-selection-bar] {
+    display: none;
+  }
+}

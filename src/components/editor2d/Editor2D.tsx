@@ -17,6 +17,7 @@ import { PLAN_SVG_ATTR } from '../../lib/planCapture';
 import { planLayout } from '../../lib/planLayout';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
+import { isTyping } from '../../lib/typing';
 import { VERANDA_GAP, VERANDA_ID, beyond, roomItems, toZone, verandaZone, zoneOf } from '../../lib/veranda';
 import { ENTRYWAY_ID, entrywayPlace } from '../../lib/entryway';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
@@ -190,8 +191,7 @@ export function Editor2D() {
     const onKey = (e: KeyboardEvent) => {
       const dir = ARROWS[e.key];
       if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest?.('input, textarea, select, [contenteditable], [role="dialog"]')) return;
+      if (isTyping(e) || (e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
       const { selectedId: id, furniture: list } = useLayoutStore.getState();
       if (!id || press.current?.drag || !list.some((f) => f.id === id)) return;
       e.preventDefault();

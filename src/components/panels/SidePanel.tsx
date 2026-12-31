@@ -93,8 +93,8 @@ export function MobileDrawer() {
   if (!open) return null;
 
   return (
-    <div id="mobile-drawer-panel" className="flex max-h-[42dvh] shrink-0 flex-col border-b border-slate-100 bg-slate-50/60">
-      <div role="tablist" aria-label="편집 도구" className="mx-3 mt-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+    <div id="mobile-drawer-panel" data-phone-drawer className="flex max-h-[42dvh] shrink-0 flex-col border-b border-slate-100 bg-slate-50/60">
+      <div role="tablist" aria-label="편집 도구" data-drawer-tabs className="mx-3 mt-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -149,6 +149,7 @@ export function SidePanel() {
 
   return (
     <aside
+      data-side-drawer
       className={`flex shrink-0 flex-col border-b border-slate-100 transition-[width] duration-200 sm:border-b-0 sm:border-r ${
         open ? 'max-h-60 sm:max-h-none sm:w-52 xl:w-56' : 'sm:w-16'
       }`}

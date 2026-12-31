@@ -5,6 +5,7 @@ import { frameColor, planFill } from '../../lib/colors';
 import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
 import { FACING_LABEL, wallFacing } from '../../lib/sun';
+import { isTyping } from '../../lib/typing';
 import { frameSummary } from '../../lib/wallFrames';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -33,8 +34,7 @@ export function SelectionToolbar() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (isTyping(e)) return;
       const { selectedId: id, furniture, wallFrames, openings } = useLayoutStore.getState();
       if (e.key === 'Escape') return select(null);
       if (!id) return;

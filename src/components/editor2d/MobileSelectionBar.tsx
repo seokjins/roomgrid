@@ -57,6 +57,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
 
   return (
     <section
+      data-selection-bar
       aria-label={`${name} 편집`}
       className={`relative z-10 shrink-0 overflow-hidden border-slate-200 bg-white ${
         flush ? 'border-t [&_button]:h-9' : 'mx-2 mb-1 rounded-xl border shadow-[0_-4px_18px_rgba(15,23,42,0.10)]'
