@@ -1,6 +1,6 @@
 import type { Furniture, Point, Rect, Room } from '../types/layout';
-import { isBathroom, takesFloor } from '../data/furnitureCatalog';
-import { footprintParts } from './footprints';
+import { isBathroom, isTabletop, takesFloor } from '../data/furnitureCatalog';
+import { footprintParts, tableUnder } from './footprints';
 import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
 
 /**
@@ -14,17 +14,21 @@ const ALIGN_SNAP = 5;
 /** 화장실 바깥벽에는 이만큼 가까우면 눈금보다 먼저 딱 붙음 */
 const WALL_SNAP = 8;
 
-/** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그와 머리 위의 벽걸이 에어컨은 제외) */
-const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && takesFloor(f.type));
+/** 상판 위에서 자리를 고르는 스탠드의 눈금 (cm) */
+const FINE_GRID = 5;
+const gridOf = (item: Furniture) => (isTabletop(item.type) ? FINE_GRID : GRID);
+
+/** 맞춤·거리의 기준이 되는 다른 가구 (바닥에 깔린 러그와 머리 위의 벽걸이 에어컨은 제외, 상판 위의 스탠드는 스탠드끼리만) */
+const neighbours = (item: Furniture, furniture: Furniture[]) => furniture.filter((f) => f.id !== item.id && takesFloor(f.type) && (isTabletop(item.type) || !tableUnder(f, furniture)));
 
 type Axis = 'x' | 'y';
 const startOf = (r: Rect, a: Axis) => (a === 'x' ? r.x : r.y);
 const lenOf = (r: Rect, a: Axis) => (a === 'x' ? r.w : r.h);
 
-/** 한 축의 시작 좌표 결정: 10cm 그리드와 정렬 후보(모서리·중심·벽) 중 가장 가까운 자리 */
-function snapAxis(raw: number, len: number, roomLen: number, others: Rect[], axis: Axis): number {
+/** 한 축의 시작 좌표 결정: 그리드(10cm, 스탠드는 5cm)와 정렬 후보(모서리·중심·벽) 중 가장 가까운 자리 */
+function snapAxis(raw: number, len: number, roomLen: number, others: Rect[], axis: Axis, grid: number): number {
   const max = Math.max(0, roomLen - len);
-  let best = clamp(snap(raw), 0, max);
+  let best = clamp(snap(raw, grid), 0, max);
   let bestDist = Math.abs(best - raw);
   const consider = (v: number) => {
     const d = Math.abs(v - raw);
@@ -72,18 +76,19 @@ export function snapMove(item: Furniture, cx: number, cy: number, room: Room, fu
   const bath = furniture.find((f) => isBathroom(f.type) && f.id !== item.id);
   const beside = bath ? besideWall({ x: cx - fw / 2, y: cy - fd / 2, w: fw, h: fd }, footprint(bath), room) : null;
   return {
-    x: (beside?.axis === 'x' ? beside.at : snapAxis(cx - fw / 2, fw, room.width, others, 'x')) + fw / 2,
-    y: (beside?.axis === 'y' ? beside.at : snapAxis(cy - fd / 2, fd, room.depth, others, 'y')) + fd / 2,
+    x: (beside?.axis === 'x' ? beside.at : snapAxis(cx - fw / 2, fw, room.width, others, 'x', gridOf(item))) + fw / 2,
+    y: (beside?.axis === 'y' ? beside.at : snapAxis(cy - fd / 2, fd, room.depth, others, 'y', gridOf(item))) + fd / 2,
   };
 }
 
 /** 방향키 이동: 기본은 다음 10cm 눈금으로, fine 이면 1cm 씩 */
 export function nudgeMove(item: Furniture, dirX: number, dirY: number, fine: boolean, room: Room): Point {
   const r = footprint(item);
+  const grid = gridOf(item);
   const step = (v: number, dir: number, max: number) => {
     if (!dir) return v;
     if (fine) return clamp(v + dir, 0, max);
-    const next = dir > 0 ? (Math.floor(v / GRID + EPS) + 1) * GRID : (Math.ceil(v / GRID - EPS) - 1) * GRID;
+    const next = dir > 0 ? (Math.floor(v / grid + EPS) + 1) * grid : (Math.ceil(v / grid - EPS) - 1) * grid;
     return clamp(next, 0, max);
   };
   return {

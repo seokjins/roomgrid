@@ -2,13 +2,14 @@ import { useEffect, useMemo } from 'react';
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
-import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, mirrorLeans, sofaSeats } from '../../lib/furnitureSize';
+import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, mirrorLeans, sofaSeats, tvWidth, vanityMirror, vanityTop } from '../../lib/furnitureSize';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import type { Sides } from '../../lib/treatments';
-import type { FurnitureType, PlantStyle, Rect } from '../../types/layout';
+import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../types/layout';
 import { M } from './coords';
 import { useDaylight } from './daylight';
+import { DeskLamp } from './DeskLamp';
 import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, mirrorMat, paintMat, plasticMat, steelMat, woodMat } from './materials';
 import { DiningTable, LeaningMirror, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeModels';
 import { FlutedPartition, SlatPartition } from './Partitions';
@@ -25,7 +26,7 @@ import { SoftBox } from './soft';
  * 전체를 늘이는 scale 대신 다리·판 두께·쿠션 두께를 실제 치수로 두고 폭·깊이·높이에 맞춰 다시 배치한다.
  */
 
-export interface PieceProps {
+export interface PieceProps extends Pick<Furniture, 'isOn' | 'lightTone'> {
   w: number;
   d: number;
   h: number;
@@ -472,7 +473,7 @@ function TvStand({ w, d, h, tint }: PieceProps) {
   const t = 0.02;
   const third = w / 3;
   const doorH = bodyH - t * 2 - 0.008;
-  const tv = Math.min(1.24, w * 0.8);
+  const tv = M(tvWidth(w * 100));
   const tvH = tv * 0.57;
   const tvZ = -d / 2 + 0.07;
 
@@ -643,11 +644,10 @@ function Vanity({ w, d, h, tint }: PieceProps) {
   const color = tint ?? FURNITURE_CATALOG.vanity.color;
   const body = boardMat(color);
   const brass = metalMat(FURNITURE_CATALOG.vanity.accent);
-  // 상판은 앉아서 쓰는 높이(68~76cm), 나머지 높이는 거울이 채움
-  const table = clampNum(h * 0.56, 0.66, 0.76);
+  const table = M(vanityTop(h * 100));
   const boxH = 0.13;
   const mirrorH = h - table - 0.012;
-  const mw = Math.min(w * 0.72, 0.7, mirrorH * 1.1);
+  const mw = M(vanityMirror(w * 100, h * 100));
   const mz = -d / 2 + 0.04;
 
   return (
@@ -774,7 +774,7 @@ function DryingRack({ w, d, h, tint }: PieceProps) {
 function FloorLamp({ w, h, tint }: PieceProps) {
   const metal = metalMat(tint ?? FURNITURE_CATALOG.floorLamp.color);
   const shade = floorLampShade(w, h);
-  // 켜질 때 혼자 밝아지므로 공유 재질이 아닌 이 스탠드만의 재질을 씀 (재질 구성은 협탁 스탠드와 같아 셰이더는 공유)
+  // 켜질 때 혼자 밝아지므로 공유 재질이 아닌 이 스탠드만의 재질을 씀 (재질 구성은 책상 스탠드와 같아 셰이더는 공유)
   const own = useMemo(() => {
     const map = createTexture(lampShadeTexture());
     const emissive = new Color(LAMP_COLOR);
@@ -828,6 +828,7 @@ const NoModel = () => null;
 
 export const CATALOG_MODELS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'chair' | 'wardrobe' | 'nightstand' | 'bookshelf'>, (p: PieceProps) => JSX.Element | null> = {
   mattress: LowMattress,
+  deskLamp: DeskLamp,
   sofabed: SofaBed,
   cornerDesk: CornerDesk,
   trolley: Trolley,

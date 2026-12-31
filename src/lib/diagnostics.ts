@@ -1,8 +1,8 @@
-import { furnitureName, isBathroom, isBuilt, isMovableSeat, isPartition, isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog';
+import { furnitureName, isBathroom, isBuilt, isMovableSeat, isPartition, isStructure, isTabletop, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Rect, Room, WallFrame } from '../types/layout';
 import { blocksWalkway } from './access';
 import { BATH_FRONT, alongWall, bathDoorOf, bathDoorRoom, bathFront, bathroomOf } from './bathroom';
-import { footprintParts, surfaceUnder } from './footprints';
+import { footprintParts, restHeight, surfaceUnder, topOf } from './footprints';
 import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { innerSwings, swingHitsRoom } from './innerWalls';
 import { OPENING_LABEL } from './openings';
@@ -87,13 +87,24 @@ function bathDoorway(bath: Furniture, furniture: Furniture[], hosts: (string | u
 /**
  * 가구 겹침 + 문 스윙 반경 침범 + 빨래건조대·파티션·내부 벽의 통로 막음 + 액자와 문·창문 겹침 검사 (순수 함수).
  * 벽걸이 에어컨은 머리 위에 있어 바닥 겹침·문 열림·통로에서 빼고, 같은 높이에서 실제로 부딪치는 것만 따로 본다.
- * 러그는 바닥 장식이라 검사하지 않고, 상판 위에 올린 미니 화분은 받치는 가구와의 겹침으로 보지 않는다.
+ * 러그는 바닥 장식이라 검사하지 않고, 상판 위에 올린 미니 화분과 책상 스탠드는 받치는 가구와의 겹침으로 보지 않는다.
  */
 export function getConflicts(room: Room, openings: Opening[], all: Furniture[], frames: WallFrame[] = []): Conflict[] {
   const conflicts: Conflict[] = [];
   const furniture = all.filter((f) => takesFloor(f.type));
   const parts = furniture.map(footprintParts);
-  const hosts = furniture.map((f) => surfaceUnder(f, furniture)?.id);
+  const tables = furniture.map((f) => surfaceUnder(f, furniture));
+  const hosts = tables.map((f) => f?.id);
+  /** 상판 위의 스탠드는 같은 높이에 있는 것하고만 부딪침 (옆의 낮은 침대 위로 갓이 조금 넘어가거나, 책상에 넣어 둔 의자는 괜찮음) */
+  const passesOver = (i: number, j: number) => {
+    const lamp = furniture[i];
+    const other = furniture[j];
+    const table = tables[i];
+    if (!table || !isTabletop(lamp.type)) return false;
+    const rest = tables[j];
+    const from = rest ? topOf(rest) : 0;
+    return isMovableSeat(other.type) || from + other.h <= topOf(table) || from >= topOf(table) + lamp.h;
+  };
   const touching = (i: number, j: number) => parts[i].some((a) => parts[j].some((b) => rectsOverlap(a, b)));
 
   for (let i = 0; i < furniture.length; i++) {
@@ -101,6 +112,7 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
       if (hosts[i] === furniture[j].id || hosts[j] === furniture[i].id) continue;
       // 내부 벽끼리는 ㄱ·T 자로 맞물려 이어지는 것이 자연스러움
       if (isStructure(furniture[i].type) && isStructure(furniture[j].type)) continue;
+      if (passesOver(i, j) || passesOver(j, i)) continue;
       if (touching(i, j)) {
         const a = furniture[i];
         const b = furniture[j];
@@ -187,7 +199,7 @@ export function getConflicts(room: Room, openings: Opening[], all: Furniture[], 
     const spot = wallSpot(u, room);
     const clash = (id: string, ids: string[], what: string) => conflicts.push({ id: `overlap:${u.id}:${id}`, type: 'overlap', ids: [u.id, ...ids], message: `${label(u)} · ${what} 겹침` });
     for (const v of units.slice(i + 1)) if (rectsOverlap(footprint(u), footprint(v))) clash(v.id, [v.id], label(v));
-    for (const f of furniture) if (reachesUnit(u, f, room)) clash(f.id, [f.id], label(f));
+    for (const f of furniture) if (reachesUnit(u, isTabletop(f.type) ? { ...f, h: f.h + restHeight(f, furniture) } : f, room)) clash(f.id, [f.id], label(f));
     for (const o of frameOpeningOverlaps(spot, openings)) clash(o.id, [], OPENING_LABEL[o.kind]);
     for (const f of frames) if (framesOverlap(spot, f)) clash(f.id, [f.id], '액자');
   });

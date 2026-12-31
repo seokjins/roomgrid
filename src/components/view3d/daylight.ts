@@ -10,7 +10,7 @@ export interface Daylight {
   sun: SunState;
   /** 천장 조명이 켜진 정도 0~1 */
   level: number;
-  /** 장스탠드·탁상 조명이 켜진 정도 0~1 */
+  /** 장스탠드가 켜진 정도 0~1 */
   lamp: number;
 }
 

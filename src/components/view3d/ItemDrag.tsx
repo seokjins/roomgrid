@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, type RefObject } from 'react';
 import { Plane, Ray, Raycaster, Vector2, Vector3, type Object3D } from 'three';
 import { floorPoint } from '../../lib/floorDrag';
+import { restHeight } from '../../lib/footprints';
 import { snapOffset } from '../../lib/openings';
 import { forgetTap, PICK_SLOP_PX } from '../../lib/touchTap';
 import { spaceRect } from '../../lib/veranda';
@@ -18,9 +19,9 @@ const MIN_WALL_ANGLE = 0.06;
 
 type Controls = { enabled: boolean; enableDamping: boolean; update: () => void };
 
-/** 잡은 것: 가구는 바닥 위(offset = 잡은 자리 − 가구 중심, m), 액자는 걸린 벽 위(grab = 잡은 자리 − 액자 시작점, cm) */
+/** 잡은 것: 가구는 바닥 위(dx·dz = 잡은 자리 − 가구 중심, level = 잡은 순간 놓여 있던 면의 높이, m), 액자는 걸린 벽 위(grab = 잡은 자리 − 액자 시작점, cm) */
 type Target =
-  | { kind: 'furniture'; id: string; shift: Vector2; dx: number; dz: number }
+  | { kind: 'furniture'; id: string; shift: Vector2; dx: number; dz: number; level: number }
   | { kind: 'frame'; id: string; wall: Wall; grab: number };
 
 interface Press {
@@ -116,12 +117,13 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       const item = furniture.find((f) => f.id === selectedId);
       if (item) {
         // 잡은 자리 바로 아래 바닥이 손가락을 따라오게: 키 큰 옷장 위쪽을 잡거나 실내뷰에서 눈높이 위를 잡아도 튀지 않음
-        const foot = new Vector3(first.point.x, FLOOR_Y, first.point.z);
+        const level = FLOOR_Y + M(restHeight(item, furniture));
+        const foot = new Vector3(first.point.x, level, first.point.z);
         const seen = foot.clone().applyMatrix4(get().camera.matrixWorldInverse);
         if (seen.z > -0.1) return null; // 발밑이라 화면으로 가늠할 수 없음
         foot.project(get().camera);
         const [cx, cz] = toWorld(item.x, item.y, r);
-        return { kind: 'furniture', id: item.id, shift: new Vector2(foot.x, foot.y).sub(at), dx: first.point.x - cx, dz: first.point.z - cz };
+        return { kind: 'furniture', id: item.id, shift: new Vector2(foot.x, foot.y).sub(at), dx: first.point.x - cx, dz: first.point.z - cz, level };
       }
       const frame = wallFrames.find((f) => f.id === selectedId);
       const along = frame && alongWall(caster, frame.wall, r);
@@ -139,7 +141,7 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
         // 베란다가 있으면 베란다까지 끌고 나갈 수 있게, 방과 베란다를 감싸는 사각형에서 계산
         const all = spaceRect(r, s.veranda);
         const [ox, oz] = toWorld(all.x + all.w / 2, all.y + all.h / 2, r);
-        const spot = floorPoint(s.veranda ? new Ray(caster.ray.origin.clone().sub(new Vector3(ox, 0, oz)), caster.ray.direction) : caster.ray, FLOOR_Y, M(all.w) / 2, M(all.h) / 2);
+        const spot = floorPoint(s.veranda ? new Ray(caster.ray.origin.clone().sub(new Vector3(ox, 0, oz)), caster.ray.direction) : caster.ray, target.level, M(all.w) / 2, M(all.h) / 2);
         if (spot) s.moveFurniture(target.id, ...toPlan(spot.x + ox - target.dx, spot.z + oz - target.dz, r), true);
       } else {
         aim(at);

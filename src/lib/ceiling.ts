@@ -37,8 +37,11 @@ export function ceilingLevel(power: LightPower, hour: number): number {
   return dusk(hour, 18.5, 19.6);
 }
 
-/** 장스탠드·탁상 조명이 켜진 정도. 천장등보다 조금 먼저 켜져 노을에서 밤으로 이어 줌 */
+/** 장스탠드가 켜진 정도. 천장등보다 조금 먼저 켜져 노을에서 밤으로 이어 줌 */
 export const lampLevel = (on: boolean, hour: number): number => (on ? 1 : dusk(hour, 18.3, 19.3));
+
+/** 켜 둔 책상 스탠드의 밝기 0~1. 낮에는 창빛에 묻히지 않을 만큼만 은은하게, 해 질 무렵부터 밤까지 환하게 */
+export const deskLampLevel = (hour: number): number => 0.32 + 0.68 * dusk(hour, 16.5, 19.3);
 
 /** 커튼박스를 매입하는 벽: 창이 있는 벽. 창이 없는 방은 간접조명을 켰을 때만 문이 없는 가장 긴 벽 */
 export function coveWalls(room: Room, openings: Opening[], coveOn: boolean): Wall[] {

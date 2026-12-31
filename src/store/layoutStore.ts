@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { createStore, useStore, type StateCreator, type StoreApi } from 'zustand';
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
-import { isBathroom, isStructure, isWallMounted } from '../data/furnitureCatalog';
+import { isBathroom, isStructure, isTabletop, isWallMounted } from '../data/furnitureCatalog';
 import { defaultSize, normalizeSize, resizedPosition, type FurnitureSize } from '../lib/furnitureSize';
 import { BATHROOM_ID, bathDoorOf, bathroomOf, openSides, packBathroom, sameBathDoor, sanitizeBathDoor, sanitizeBathroom, settleDoor, snapBathroom, turnBathroom } from '../lib/bathroom';
 import { bathroomSpot } from '../lib/bathroomSpot';
@@ -13,8 +13,10 @@ import { canHaveDoor, patchDoor, sameDoor } from '../lib/innerDoor';
 import { easiestSwing } from '../lib/innerWalls';
 import { nudgeMove, snapMove } from '../lib/planGuides';
 import { fitLayout, normalizeRoom } from '../lib/roomSize';
-import { MAX_FURNITURE, sanitizeFurniture } from '../lib/snapshot';
+import { MAX_FURNITURE, lampFields, sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
+import { isTable, withoutRiders } from '../lib/footprints';
+import { carryRiders, keepInside, tabletopSpot } from '../lib/tabletop';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, frameOpeningOverlaps, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
 import { findUnitSpot, moveOnWall, rehang, turnToNextWall, wallSpot } from '../lib/wallUnits';
 import { beyond, canAttach, fitDoor, sameVeranda, carryItems, fromZone, inVeranda, newVeranda, roomItems, roomOpenings, sanitizeVeranda, clampDepth, seatOut, seatsOut, toZone, VERANDA_ID, verandaSpot, zoneAt, zoneOf } from '../lib/veranda';
@@ -117,6 +119,8 @@ export interface LayoutState {
   commitInnerDoor: (id: string, start: MoveStart) => void;
   /** 가구·액자 색 변경 (null 이면 기본 색으로) */
   setItemColor: (id: string, color: string | null) => void;
+  /** 책상 스탠드의 전원·빛 색 */
+  setLamp: (id: string, patch: Pick<Furniture, 'isOn' | 'lightTone'>) => void;
   removeFurniture: (id: string) => void;
   /** 문·창문을 벽의 빈자리에 추가하고 고른 상태로. 기본 폭보다 좁게 넣었으면 그 폭을 돌려줌 */
   addOpening: (kind: Opening['kind']) => 'ok' | 'limit' | 'no-space' | { width: number };
@@ -196,7 +200,20 @@ let resizeBase: {
  * 치수 조정의 기준 가구. +/− 를 연달아 눌러 벽에 밀렸다가 다시 줄여도 원래 자리로 돌아오도록
  * 같은 가구를 연속으로 조정하는 동안에는 이 기준에서 위치를 다시 계산한다.
  */
-let sizeBase: { id: string; item: Furniture; last: Furniture[] } | null = null;
+let sizeBase: { id: string; item: Furniture; before: Furniture[]; last: Furniture[] } | null = null;
+
+/**
+ * 가구를 옮기기 시작한 순간의 배치. 그때 상판 위에 있던 스탠드만 끝까지 함께 데려가므로,
+ * 책상을 끌고 지나간 자리의 바닥 스탠드가 딸려 오지 않는다. 다른 편집이 끼면 새로 잡는다.
+ */
+let rideBase: { id: string; before: Furniture[]; last: Furniture[]; time: number } | null = null;
+function carryAlong(s: Pick<LayoutState, 'room' | 'furniture' | 'veranda'>, target: Furniture, next: Furniture[]): Furniture[] {
+  if (!isTable(target.type)) return next;
+  if (rideBase?.id !== target.id || rideBase.last !== s.furniture) rideBase = { id: target.id, before: s.furniture, last: s.furniture, time: 0 };
+  rideBase.last = carryRiders(rideBase.before, next, s.room, s.veranda);
+  rideBase.time = Date.now();
+  return rideBase.last;
+}
 
 export interface HistoryEntry {
   room: Room;
@@ -263,8 +280,17 @@ const newId = (type: FurnitureType | 'frame' | Opening['kind']) => `${type}-${Da
 const keepSelection = (entry: HistoryEntry, id: string | null) =>
   id && ([entry.furniture, entry.openings, entry.wallFrames].some((list) => list.some((x) => x.id === id)) || entry.veranda?.id === id || entry.entryway?.id === id) ? id : null;
 
+/** 방 안에서 바닥을 차지하는 것들. 상판 위의 스탠드는 빈자리를 찾을 때 걸림돌이 아님 */
+const standingItems = (furniture: Furniture[], room: Room) => withoutRiders(roomItems(furniture, room));
+
 /** 베란다에 있던 가구를 방에 들여놓을 자리: near 에서 가장 가까운 빈자리 */
 const indoorSpot = (s: Pick<LayoutState, 'room' | 'openings' | 'veranda'>) => (f: Furniture, near: Point, others: Furniture[]) => freeSpot(f, s.room, roomOpenings(s), others, near);
+
+/** 베란다가 바뀔 때 안의 가구를 옮김. 상판 위의 스탠드는 받치는 가구를 따라감 */
+function carryOut(furniture: Furniture[], room: Room, from: Veranda, to: Veranda | null, inside: ReturnType<typeof indoorSpot>) {
+  const { furniture: moved, ...rest } = carryItems(withoutRiders(furniture), room, from, to, inside);
+  return { ...rest, furniture: carryRiders(furniture, moved, room, to) };
+}
 
 /** 유리 중문이 새로 나는 벽의 액자·벽걸이 에어컨을 중문과 겹치지 않는 자리로. 옮길 자리가 없으면 그대로 둠 */
 function clearDoor(s: Pick<LayoutState, 'room' | 'openings' | 'furniture' | 'wallFrames'>, veranda: Veranda) {
@@ -362,15 +388,17 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const base = { w: sized.w, d: sized.d, h: sized.h, rotation: 0 as Rotation };
     const made: Furniture = { id: newId(type), type, ...base, x: 0, y: 0, ...(type === 'plant' && { plantStyle: 'medium' as PlantStyle }) };
     const openings = roomOpenings(s);
-    const indoor = roomItems(s.furniture, room);
+    const indoor = standingItems(s.furniture, room);
     const special = isStructure(type)
       ? dividerSpot(made, room, openings, indoor, s.wallFrames)
       : isWallMounted(type)
         ? findUnitSpot(made, room, openings, indoor, s.wallFrames)
         : // 베란다를 고른 채로 더하면 베란다에
           s.veranda && s.selectedId === VERANDA_ID
-          ? verandaSpot(made, room, s.veranda, s.furniture)
-          : null;
+          ? verandaSpot(made, room, s.veranda, withoutRiders(s.furniture))
+          : isTabletop(type)
+            ? tabletopSpot(made, room, openings, s.furniture, s.selectedId)
+            : null;
     const item = { ...made, ...(special ?? freeSpot(made, room, openings, indoor)) };
     set({ furniture: [...s.furniture, item], selectedId: item.id, dirty: true, ...recordHistory(s, null) });
     return true;
@@ -381,7 +409,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const target = s.furniture.find((f) => f.id === id);
     if (!target) return;
     if (isBathroom(target.type)) {
-      const furniture = withBathroomAt(s, target, snapBathroom(target, cx, cy, s.room, roomItems(s.furniture, s.room)));
+      const furniture = withBathroomAt(s, target, snapBathroom(target, cx, cy, s.room, standingItems(s.furniture, s.room)));
       if (furniture) set({ furniture, dirty: true, ...(!live && recordHistory(s, `move:${id}`)) });
       return;
     }
@@ -393,7 +421,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
         : snapMove(target, cx, cy, s.room, roomItems(s.furniture, s.room));
     if (pos.x === target.x && pos.y === target.y) return; // 변화 없으면 렌더 생략
     set({
-      furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
+      furniture: carryAlong(s, target, s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f))),
       dirty: true,
       ...(!live && recordHistory(s, `move:${id}`)),
     });
@@ -401,6 +429,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   beginMove: () => {
     const s = get();
+    rideBase = null;
     return { entry: entryOf(s), dirty: s.dirty };
   },
 
@@ -433,8 +462,10 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const step = zone ? seatOut({ ...target, ...fromZone(nudgeMove(toZone(target, zone), dirX, dirY, fine, zone.room), zone) }, s.room, s.veranda!) : nudgeMove(target, dirX, dirY, fine, s.room);
     const pos = isWallMounted(target.type) ? rehang({ ...target, ...step }, s.room) : step;
     if (pos.x === target.x && pos.y === target.y) return;
+    // 방향키를 잠시 쉬었다 누르면 새로 옮기는 것으로 봄
+    if (rideBase && Date.now() - rideBase.time > MERGE_MS) rideBase = null;
     set({
-      furniture: s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f)),
+      furniture: carryAlong(s, target, s.furniture.map((f) => (f.id === id ? { ...f, ...pos } : f))),
       dirty: true,
       ...recordHistory(s, `move:${id}`),
     });
@@ -442,40 +473,49 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   rotateFurniture: (id) => {
     const s = get();
-    set({
-      dirty: true,
-      ...recordHistory(s, null),
-      furniture: s.furniture.map((f) => {
-        if (f.id !== id) return f;
-        if (isWallMounted(f.type)) return turnToNextWall(f, s.room);
-        if (isBathroom(f.type)) return turnBathroom(f, s.room);
-        const rotation = ((f.rotation + 90) % 360) as Rotation;
-        const zone = zoneOf(f, s.room, s.veranda);
-        if (zone) {
-          // 베란다에서는 돌려서 들어가지 않으면 크기를 줄이지 않고 반대쪽을 보게 돌림
-          const at = toZone(f, zone);
-          const side = normalizeSize({ ...f, rotation }, zone.room);
-          const turned = side.w === f.w && side.d === f.d ? side : { ...f, rotation: ((f.rotation + 180) % 360) as Rotation };
-          return { ...turned, ...seatOrIndoor({ ...turned, ...fromZone(placeFurniture(turned, at.x, at.y, zone.room), zone) }, s.room, s.veranda!) };
-        }
-        // 회전하면 가로·세로가 바뀌므로 방보다 길어지는 경우 치수도 함께 보정
-        const turned = normalizeSize({ ...f, rotation }, s.room);
-        const pos = placeFurniture(turned, f.x, f.y, s.room);
-        return { ...turned, ...pos };
-      }),
+    const furniture = s.furniture.map((f) => {
+      if (f.id !== id) return f;
+      if (isWallMounted(f.type)) return turnToNextWall(f, s.room);
+      if (isBathroom(f.type)) return turnBathroom(f, s.room);
+      const rotation = ((f.rotation + 90) % 360) as Rotation;
+      // 상판 위의 스탠드는 눈금에 다시 맞추지 않고 제자리에서 돌림
+      if (isTabletop(f.type)) return keepInside({ ...f, rotation }, s.room, s.veranda);
+      const zone = zoneOf(f, s.room, s.veranda);
+      if (zone) {
+        // 베란다에서는 돌려서 들어가지 않으면 크기를 줄이지 않고 반대쪽을 보게 돌림
+        const at = toZone(f, zone);
+        const side = normalizeSize({ ...f, rotation }, zone.room);
+        const turned = side.w === f.w && side.d === f.d ? side : { ...f, rotation: ((f.rotation + 180) % 360) as Rotation };
+        return { ...turned, ...seatOrIndoor({ ...turned, ...fromZone(placeFurniture(turned, at.x, at.y, zone.room), zone) }, s.room, s.veranda!) };
+      }
+      // 회전하면 가로·세로가 바뀌므로 방보다 길어지는 경우 치수도 함께 보정
+      const turned = normalizeSize({ ...f, rotation }, s.room);
+      const pos = placeFurniture(turned, f.x, f.y, s.room);
+      return { ...turned, ...pos };
     });
+    const turned = s.furniture.find((f) => f.id === id);
+    set({ furniture: turned && isTable(turned.type) ? carryRiders(s.furniture, furniture, s.room, s.veranda) : furniture, dirty: true, ...recordHistory(s, null) });
   },
 
   resizeFurniture: (id, patch, start) => {
     const s = get();
     const cur = s.furniture.find((f) => f.id === id);
     if (!cur) return;
-    if (!sizeBase || sizeBase.id !== id || sizeBase.last !== s.furniture) sizeBase = { id, item: cur, last: s.furniture };
+    if (!sizeBase || sizeBase.id !== id || sizeBase.last !== s.furniture) sizeBase = { id, item: cur, before: s.furniture, last: s.furniture };
     if (isBathroom(cur.type)) {
       // 벽을 넘겨 문이 맞은편으로 옮겨 갔다가 이어서 다시 줄이면 처음 고른 벽면으로 돌아옴
       const sized = normalizeSize({ ...cur, ...patch, bath: sizeBase.item.bath }, s.room);
       if (sized.w === cur.w && sized.d === cur.d) return;
       const next = settleDoor({ ...sized, ...resizedPosition(sizeBase.item, sized, s.room) }, s.room);
+      const furniture = s.furniture.map((f) => (f.id === id ? next : f));
+      sizeBase.last = furniture;
+      set({ furniture, dirty: true, ...(!start && recordHistory(s, `size:${id}`)) });
+      return;
+    }
+    if (isTabletop(cur.type)) {
+      const size = normalizeSize({ ...cur, ...patch }, s.room);
+      if (size.w === cur.w && size.d === cur.d && size.h === cur.h) return;
+      const next = keepInside({ ...size, x: sizeBase.item.x, y: sizeBase.item.y }, s.room, s.veranda);
       const furniture = s.furniture.map((f) => (f.id === id ? next : f));
       sizeBase.last = furniture;
       set({ furniture, dirty: true, ...(!start && recordHistory(s, `size:${id}`)) });
@@ -489,7 +529,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (size.w === cur.w && size.d === cur.d && size.h === cur.h && size.plantStyle === cur.plantStyle && size.finish === cur.finish && sameDoor(size.door, cur.door)) return;
     const pos = zone ? seatOrIndoor({ ...size, ...fromZone(resizedPosition(toZone(sizeBase.item, zone), size, zone.room), zone) }, s.room, s.veranda!) : resizedPosition(sizeBase.item, size, s.room);
     const resized = { ...size, ...pos };
-    const furniture = s.furniture.map((f) => (f.id !== id ? f : isWallMounted(f.type) ? rehang(resized, s.room) : resized));
+    const furniture = carryRiders(sizeBase.before, s.furniture.map((f) => (f.id !== id ? f : isWallMounted(f.type) ? rehang(resized, s.room) : resized)), s.room, s.veranda);
     sizeBase.last = furniture;
     set({ furniture, dirty: true, ...(!start && recordHistory(s, `size:${id}`)) });
   },
@@ -503,7 +543,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (patch) {
       next = { ...wall, door: patchDoor(before, patch) };
       // 여닫이로 처음 바꿀 때는 가구와 벽에 걸리지 않는 쪽으로 열리게
-      if (next.door?.type === 'swing' && before?.type !== 'swing') next = { ...wall, door: patchDoor(next.door, easiestSwing(next, s.room, roomItems(s.furniture, s.room))) };
+      if (next.door?.type === 'swing' && before?.type !== 'swing') next = { ...wall, door: patchDoor(next.door, easiestSwing(next, s.room, standingItems(s.furniture, s.room))) };
       next = normalizeSize(next, s.room);
     }
     if (sameDoor(next.door, before)) return;
@@ -540,9 +580,19 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     set({ furniture, wallFrames, dirty: true, ...recordHistory(s, `color:${id}`) });
   },
 
+  setLamp: (id, patch) => {
+    const s = get();
+    const cur = s.furniture.find((f) => f.id === id);
+    if (cur?.type !== 'deskLamp') return;
+    const { isOn, lightTone, ...rest } = cur;
+    const next: Furniture = { ...rest, ...lampFields({ isOn, lightTone, ...patch }) };
+    if (next.isOn === isOn && next.lightTone === lightTone) return;
+    set({ furniture: s.furniture.map((f) => (f.id === id ? next : f)), dirty: true, ...recordHistory(s, null) });
+  },
+
   addWallFrame: () => {
     const s = get();
-    const frame = findFrameSpot({ id: newId('frame'), wall: 'N', offset: 0, ...FRAME_DEFAULT }, s.room, roomOpenings(s), s.wallFrames, roomItems(s.furniture, s.room));
+    const frame = findFrameSpot({ id: newId('frame'), wall: 'N', offset: 0, ...FRAME_DEFAULT }, s.room, roomOpenings(s), s.wallFrames, standingItems(s.furniture, s.room));
     if (!frame) return false;
     set({ wallFrames: [...s.wallFrames, frame], selectedId: frame.id, dirty: true, ...recordHistory(s, null) });
     return true;
@@ -613,7 +663,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     if (sameVeranda(veranda, now.veranda)) return 0;
     if (!canAttach(veranda.wall, s.openings)) return null;
     // 중문만 바뀌면 베란다 안의 가구는 그대로
-    const carried = veranda.wall === cur.wall && veranda.depth === cur.depth ? { furniture: s.furniture, moved: 0 } : carryItems(s.furniture, s.room, cur, veranda, indoorSpot({ ...s, veranda }));
+    const carried = veranda.wall === cur.wall && veranda.depth === cur.depth ? { furniture: s.furniture, moved: 0 } : carryOut(s.furniture, s.room, cur, veranda, indoorSpot({ ...s, veranda }));
     set({ veranda, ...clearDoor({ ...s, furniture: carried.furniture }, veranda), dirty: true, ...(!start && recordHistory(s, null)) });
     return carried.moved;
   },
@@ -639,7 +689,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   removeVeranda: () => {
     const s = get();
     if (!s.veranda) return 0;
-    const carried = carryItems(s.furniture, s.room, s.veranda, null, indoorSpot({ ...s, veranda: null }));
+    const carried = carryOut(s.furniture, s.room, s.veranda, null, indoorSpot({ ...s, veranda: null }));
     set({
       veranda: null,
       furniture: carried.furniture,
@@ -681,7 +731,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       set({ selectedId: BATHROOM_ID });
       return 'exists';
     }
-    const made = bathroomSpot({ room: s.room, openings: roomOpenings(s), furniture: roomItems(s.furniture, s.room), frames: s.wallFrames, entryway: entrywayPlace(s.entryway, s.room, s.openings) });
+    const made = bathroomSpot({ room: s.room, openings: roomOpenings(s), furniture: standingItems(s.furniture, s.room), frames: s.wallFrames, entryway: entrywayPlace(s.entryway, s.room, s.openings) });
     set({ furniture: [...s.furniture, made], selectedId: BATHROOM_ID, dirty: true, ...recordHistory(s, null) });
     const { w, d } = defaultSize('bathroom');
     return Math.min(made.w, made.d) < Math.min(w, d) || Math.max(made.w, made.d) < Math.max(w, d) ? { w: made.w, d: made.d } : 'ok';
@@ -699,7 +749,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   addOpening: (kind) => {
     const s = get();
     if (s.openings.filter((o) => o.kind === kind).length >= MAX_OPENINGS[kind]) return 'limit';
-    const made = findOpeningSpot(newId(kind), kind, s.room, s.openings, roomItems(s.furniture, s.room), s.wallFrames, kind === 'door' ? s.veranda?.wall : undefined);
+    const made = findOpeningSpot(newId(kind), kind, s.room, s.openings, standingItems(s.furniture, s.room), s.wallFrames, kind === 'door' ? s.veranda?.wall : undefined);
     if (!made) return 'no-space';
     set({ openings: [...s.openings, made], selectedId: made.id, dirty: true, ...recordHistory(s, null) });
     return made.width < defaultOpening(made, s.room).width ? { width: made.width } : 'ok';
@@ -818,7 +868,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     resizeBase.lastVeranda = shrunk;
     // 줄어든 벽에서 밀려난 문이 베란다 벽으로 옮겨 오면 베란다를 접고 안의 가구를 들여놓음
     if (veranda && !canAttach(veranda.wall, fitted.openings)) {
-      const carried = carryItems(fitted.furniture, next, veranda, null, indoorSpot({ room: next, openings: fitted.openings, veranda: null }));
+      const carried = carryOut(fitted.furniture, next, veranda, null, indoorSpot({ room: next, openings: fitted.openings, veranda: null }));
       set({ room: next, ...fitted, furniture: carried.furniture, veranda: null, selectedId: s.selectedId === VERANDA_ID ? null : s.selectedId, dirty: true, ...recordHistory(s, 'room') });
       return;
     }

@@ -1,4 +1,4 @@
-import { furnitureName, isBathroom, isStructure } from '../../data/furnitureCatalog';
+import { furnitureName, isBathroom, isStructure, isTabletop } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_PRESETS,
@@ -19,6 +19,7 @@ import type { Furniture } from '../../types/layout';
 import { BathroomInspector } from './BathroomInspector';
 import { ColorBar } from './ColorBar';
 import { InnerWallOptions } from './InnerWallOptions';
+import { LampOptions } from './LampOptions';
 import { NumberStepper } from './NumberStepper';
 import { PresetButton, RotateIcon } from './SizeParts';
 
@@ -149,10 +150,15 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     />
   ));
   const cols = steppers.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
+  /** 책상 스탠드: 크기 대신 두 가지 모양 중에서 고르고, 전원과 빛 색을 정함 */
+  const lamp = isTabletop(item.type);
   const colors = structure ? (
     <InnerWallOptions item={item} room={room} layout={sheet ? 'line' : 'panel'} />
   ) : (
-    <ColorBar id={item.id} color={item.color} shown={furnitureTint(item)} part={item.type === 'plant' ? '화분 색' : '색상'} layout={sheet ? 'line' : 'panel'} />
+    <>
+      {lamp && <LampOptions item={item} layout={sheet ? 'line' : 'panel'} />}
+      <ColorBar id={item.id} color={item.color} shown={furnitureTint(item)} part={item.type === 'plant' ? '화분 색' : '색상'} layout={sheet ? 'line' : 'panel'} />
+    </>
   );
   const resetLabel = structure ? `${def.w}×${def.d}` : `${def.w}×${def.d}×${def.h}`;
 
@@ -160,20 +166,22 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
     return (
       <div className={className}>
-        <div className={`grid ${cols} gap-x-2 gap-y-1.5`}>{steppers}</div>
-        <div className="mt-1">{colors}</div>
+        {steppers.length > 0 && <div className={`mb-1 grid ${cols} gap-x-2 gap-y-1.5`}>{steppers}</div>}
+        <div className="space-y-1.5">{colors}</div>
         <div className="mt-1 flex items-center gap-1.5">
           <RotateButton item={item} look="chip" />
           <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200" />
           <div className="-mr-3 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-3 [scrollbar-width:none]">
-            <button
-              type="button"
-              onClick={() => applySize(def, '기본 크기')}
-              disabled={isDefault}
-              className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
-            >
-              ↺ 기본 크기
-            </button>
+            {!lamp && (
+              <button
+                type="button"
+                onClick={() => applySize(def, '기본 크기')}
+                disabled={isDefault}
+                className="touch-target flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+              >
+                ↺ 기본 크기
+              </button>
+            )}
             {presetButtons}
           </div>
         </div>
@@ -184,25 +192,27 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   if (sheet) {
     return (
       <section
-        aria-label={`${name} 크기 조정`}
+        aria-label={lamp ? `${name} 설정` : `${name} 크기 조정`}
         className={`shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2.5 shadow-[0_-6px_16px_rgba(15,23,42,0.06)] ${structure ? 'max-h-[46vh] overflow-y-auto' : ''} ${className}`}
       >
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
-          <span className="shrink-0 text-sm font-bold text-slate-800">{name} 크기</span>
+          <span className="shrink-0 text-sm font-bold text-slate-800">{name}{lamp ? '' : ' 크기'}</span>
           <span className="truncate text-xs tabular-nums text-slate-500">
             {item.w}×{item.d}×{item.h}cm
           </span>
           <span className="ml-auto" />
           <RotateButton item={item} look="header" />
-          <button
-            type="button"
-            onClick={() => applySize(def, '기본 크기')}
-            disabled={isDefault}
-            className="touch-target shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-          >
-            ↺ 기본 크기
-          </button>
+          {!lamp && (
+            <button
+              type="button"
+              onClick={() => applySize(def, '기본 크기')}
+              disabled={isDefault}
+              className="touch-target shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            >
+              ↺ 기본 크기
+            </button>
+          )}
           <button
             type="button"
             onClick={() => select(null)}
@@ -212,17 +222,17 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             ✕
           </button>
         </div>
-        <div className={`mt-2 grid ${cols} gap-2`}>{steppers}</div>
-        <div className="mt-1.5">{colors}</div>
+        {steppers.length > 0 && <div className={`mt-2 grid ${cols} gap-2`}>{steppers}</div>}
+        <div className="mt-1.5 space-y-1.5">{colors}</div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
       </section>
     );
   }
 
   return (
-    <section aria-label={`${name} 크기 조정`} className={`max-h-[70%] shrink-0 space-y-2.5 overflow-y-auto border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
+    <section aria-label={lamp ? `${name} 설정` : `${name} 크기 조정`} className={`max-h-[70%] shrink-0 space-y-2.5 overflow-y-auto border-t border-slate-200 bg-slate-50/70 p-3 ${className}`}>
       <div className="flex items-center gap-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">가구 크기</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{lamp ? '스탠드 설정' : '가구 크기'}</span>
         <span className="ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-0.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: planFill(item) }} />
           <span className="truncate text-[11px] font-semibold text-slate-700">{name}</span>
@@ -234,19 +244,21 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       </div>
       {colors}
       <div>
-        <p className="mb-1 text-[10px] font-semibold text-slate-400">{item.type === 'plant' ? '식물 종류' : structure ? '빠른 길이' : '빠른 규격'}</p>
-        <div className={`grid gap-1 ${presets.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>{presetButtons}</div>
+        <p className="mb-1 text-[10px] font-semibold text-slate-400">{item.type === 'plant' ? '식물 종류' : structure ? '빠른 길이' : lamp ? '모양' : '빠른 규격'}</p>
+        <div className={`grid gap-1 ${presets.length === 4 || lamp ? 'grid-cols-2' : 'grid-cols-3'}`}>{presetButtons}</div>
       </div>
-      <button
-        type="button"
-        onClick={() => applySize(def, '기본 크기')}
-        disabled={isDefault}
-        aria-label="기본 크기로 초기화"
-        className="flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
-      >
-        <span aria-hidden>↺</span> 기본 크기
-        <span className="tabular-nums text-slate-400">{resetLabel}</span>
-      </button>
+      {!lamp && (
+        <button
+          type="button"
+          onClick={() => applySize(def, '기본 크기')}
+          disabled={isDefault}
+          aria-label="기본 크기로 초기화"
+          className="flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] coarse:min-h-11 font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 disabled:cursor-default disabled:opacity-45 disabled:shadow-none"
+        >
+          <span aria-hidden>↺</span> 기본 크기
+          <span className="tabular-nums text-slate-400">{resetLabel}</span>
+        </button>
+      )}
     </section>
   );
 }

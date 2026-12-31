@@ -3,12 +3,12 @@ import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
-import { isBathroom, isBuilt, isFloorDecor, isWallMounted } from '../../data/furnitureCatalog';
+import { isBathroom, isBuilt, isFloorDecor, isTabletop, isWallMounted } from '../../data/furnitureCatalog';
 import { floorShownColor } from '../../data/interiorCatalog';
 import { bathPlan } from '../../lib/bathroom';
 import { planFloorTint } from '../../lib/colors';
 import { BATH_DOORWAY } from '../../lib/diagnostics';
-import { rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
+import { isTable, rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
 import { footprintSize } from '../../lib/geometry';
 import { innerDoorLabelSpot, innerSwings } from '../../lib/innerWalls';
@@ -22,6 +22,7 @@ import { ENTRYWAY_ID, entrywayPlace } from '../../lib/entryway';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WallFrame } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
+import { besideRiders } from './plan/riderLabel';
 import { bathLabelSpot } from './plan/BathroomSymbol';
 import { FrameSymbol } from './plan/FrameSymbol';
 import { MoveGuides } from './plan/MoveGuides';
@@ -292,6 +293,7 @@ export function Editor2D() {
     const s = useLayoutStore.getState();
     if (pr.target.kind === 'furniture') {
       const f = s.furniture.find((x) => x.id === pr.target.id);
+      s.beginMove(); // 지금 상판 위에 있는 스탠드만 함께 옮김
       return f ? { kind: 'furniture', id: f.id, dx: p.x - f.x, dy: p.y - f.y } : null;
     }
     const op = (pr.target.kind === 'frame' ? s.wallFrames : s.openings).find((o) => o.id === pr.target.id);
@@ -380,8 +382,8 @@ export function Editor2D() {
 
   const movingZone = movingItem && zoneOf(movingItem, room, veranda);
 
-  // 러그는 다른 가구 아래, 화장실은 그 위, 상판에 올린 미니 화분은 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
-  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isBathroom(f.type) ? 0.5 : isWallMounted(f.type) ? 3 : surfaceUnder(f, furniture) ? 2 : 1);
+  // 러그는 다른 가구 아래, 화장실은 그 위, 상판에 올린 미니 화분과 책상 스탠드는 받치는 가구 위에, 벽걸이 에어컨은 맨 위에
+  const layerOf = (f: Furniture) => (isFloorDecor(f.type) ? 0 : isBathroom(f.type) ? 0.5 : isWallMounted(f.type) ? 3 : isTabletop(f.type) || surfaceUnder(f, furniture) ? 2 : 1);
   /** 안으로 열리는 화장실 문 앞의 드나드는 자리가 막혔는지 */
   const bathBlocked = conflicts.some((c) => c.id.startsWith(BATH_DOORWAY));
   const drawOrder = furniture.map((f) => ({ f, layer: layerOf(f) })).sort((a, b) => a.layer - b.layer);
@@ -393,6 +395,12 @@ export function Editor2D() {
   const labelSpots = new Map<string, Rect | null>();
   for (const f of furniture) {
     if (isBathroom(f.type)) labelSpots.set(f.id, bathLabelSpot(bathPlan(f, room, seen), 58 * unit, 30 * unit));
+    // 스탠드는 작아서 이름 대신 켜짐·꺼짐이 보이게 하고, 받치는 가구의 이름은 스탠드 옆으로 비킴
+    if (isTabletop(f.type)) labelSpots.set(f.id, null);
+    else if (isTable(f.type)) {
+      const spot = besideRiders(f, furniture);
+      if (spot) labelSpots.set(f.id, spot);
+    }
     if (isFloorDecor(f.type)) labelSpots.set(f.id, rugLabelSpot(f, furniture, 58 * unit, 30 * unit));
     if (!isThin(f)) continue;
     const zone = zoneOf(f, room, veranda);

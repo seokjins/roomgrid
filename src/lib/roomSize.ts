@@ -3,6 +3,7 @@ import type { Furniture, Opening, Room, Veranda, WallFrame } from '../types/layo
 import { fitBathroom } from './bathroom';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprintSize, snap } from './geometry';
+import { carryRiders } from './tabletop';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
 import { canStandOut, fromZone, inVeranda, roomOpenings, seatOut, seatsOut, toZone, verandaZone } from './veranda';
 import { fitFrames } from './wallFrames';
@@ -115,7 +116,7 @@ export function fitLayout(from: Room, to: Room, openings: Opening[], furniture: 
   );
   return {
     openings: fitted,
-    furniture: furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : isBathroom(f.type) ? fitBathroom(f, from, to) : veranda && canStandOut(f) && inVeranda(f, from) ? fitOut(f, from, to, veranda) : fitFurniture(f, to))),
+    furniture: carryRiders(furniture, furniture.map((f) => (isWallMounted(f.type) ? refitOnWall(f, from, to) : isBathroom(f.type) ? fitBathroom(f, from, to) : veranda && canStandOut(f) && inVeranda(f, from) ? fitOut(f, from, to, veranda) : fitFurniture(f, to))), to, veranda),
     wallFrames: fitFrames(frames, from, to, roomOpenings({ room: to, openings: fitted, veranda })),
   };
 }

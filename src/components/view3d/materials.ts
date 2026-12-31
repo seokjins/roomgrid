@@ -192,9 +192,6 @@ const sheetMat = (key: string, color: string, roughness: number, metalness = 0) 
 /** 잎사귀: 약간의 광택 */
 export const leafMat = (color: string) => sheetMat('leaf', color, 0.55);
 
-/** 데스크 조명의 금속 갓 */
-export const lampConeMat = (color: string) => sheetMat('cone', color, 0.35, 0.6);
-
 /**
  * 창유리: 투명하지만 환경맵이 은은하게 비치는 코팅 유리. 반사의 세기는 시간에 따라 바뀌므로 창(WindowUnit)이 직접 정함.
  * soft = 후처리 없이 그리는 실내뷰: 반사가 이미 화면 밝기로 바뀐 색 위에 더해져 하늘이 하얗게 날아가므로 아주 옅게

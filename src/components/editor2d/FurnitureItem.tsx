@@ -1,5 +1,5 @@
 import { memo, type PointerEvent } from 'react';
-import { FURNITURE_CATALOG, furnitureName, isStructure } from '../../data/furnitureCatalog';
+import { FURNITURE_CATALOG, furnitureName, isStructure, isTabletop } from '../../data/furnitureCatalog';
 import type { BathPlan } from '../../lib/bathroom';
 import { planFill } from '../../lib/colors';
 import { isThin } from '../../lib/furnitureSize';
@@ -35,6 +35,8 @@ const MIN_SIZE_PX = 6.8;
 const TIGHT_NAME_PX = 6.2;
 /** 파티션처럼 얇은 가구도 손가락으로 잡을 수 있는 최소 폭 (화면 px) */
 const MIN_GRAB_PX = 34;
+/** 상판 위의 스탠드: 손가락으로 잡을 만큼 넓히되, 받치는 가구도 고를 수 있게 조금만 */
+const TOP_GRAB_PX = 24;
 
 interface LabelLine {
   text: string;
@@ -126,7 +128,9 @@ export const FurnitureItem = memo(function FurnitureItem({
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
   const pen = { fill, stroke, strokeWidth: (selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8), thin: Math.max(0.75 * unit, 0.6) };
-  const grab = { w: Math.max(fw, MIN_GRAB_PX * unit), h: Math.max(fd, MIN_GRAB_PX * unit) };
+  const small = isTabletop(item.type);
+  const reach = (small ? TOP_GRAB_PX : MIN_GRAB_PX) * unit;
+  const grab = { w: Math.max(fw, reach), h: Math.max(fd, reach) };
 
   return (
     <g
@@ -136,12 +140,12 @@ export const FurnitureItem = memo(function FurnitureItem({
       style={{ cursor: dragging ? 'grabbing' : 'grab' }}
       data-furniture={item.id}
     >
-      {isThin(item) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
+      {(small || isThin(item)) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
       <g transform={`rotate(${item.rotation})`}>
         {bath ? (
           <BathroomSymbol item={item} plan={bath} {...pen} blocked={doorBlocked} selected={selected} />
         ) : (
-          <FurnitureSymbol type={item.type} w={item.w} d={item.d} h={item.h} plantStyle={item.plantStyle} door={item.door} doorBlocked={doorBlocked} {...pen} />
+          <FurnitureSymbol type={item.type} w={item.w} d={item.d} h={item.h} plantStyle={item.plantStyle} door={item.door} isOn={item.isOn} lightTone={item.lightTone} doorBlocked={doorBlocked} {...pen} />
         )}
       </g>
       {coached && !conflict && (

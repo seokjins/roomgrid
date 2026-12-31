@@ -1,6 +1,6 @@
-import { isFloorDecor } from '../data/furnitureCatalog';
-import type { Furniture, FurnitureType, Rect, Room } from '../types/layout';
-import { cornerDeskParts } from './furnitureSize';
+import { isFloorDecor, isRoundType, isTabletop } from '../data/furnitureCatalog';
+import type { Furniture, FurnitureType, Point, Rect, Room } from '../types/layout';
+import { cornerDeskParts, vanityTop } from './furnitureSize';
 import { footprint } from './geometry';
 import { doorPillars, doorSpan } from './innerDoor';
 
@@ -26,13 +26,51 @@ export function footprintParts(f: Furniture): Rect[] {
   return [placeRect(main, f), placeRect(side, f)];
 }
 
+/** 상판이 평평해 책상 스탠드를 올릴 수 있는 가구. 새로 더할 때는 앞에 적은 것부터 자리를 찾음 */
+export const TABLES: readonly FurnitureType[] = ['desk', 'cornerDesk', 'nightstand', 'vanity', 'drawers', 'diningTable', 'cafeTable', 'floorTable', 'tvStand', 'microwaveRack'];
+export const isTable = (type: FurnitureType) => TABLES.includes(type);
+
+/** 상판의 높이 (cm). 화장대는 거울 꼭대기가 아니라 앉아서 쓰는 판 */
+export const topOf = (f: Pick<Furniture, 'type' | 'h'>) => (f.type === 'vanity' ? vanityTop(f.h) : f.h);
+
+const EDGE = 0.01;
+
+/** 이 점이 가구의 상판 위인지 (원형 테이블은 원, ㄱ자 책상은 ㄱ자) */
+export function overTop(table: Furniture, { x, y }: Point): boolean {
+  if (isRoundType(table.type)) return Math.hypot(x - table.x, y - table.y) <= table.w / 2 + EDGE;
+  return footprintParts(table).some((r) => x >= r.x - EDGE && x <= r.x + r.w + EDGE && y >= r.y - EDGE && y <= r.y + r.h + EDGE);
+}
+
+/**
+ * 책상 스탠드를 받치는 가구: 스탠드의 중심이 상판 위에 있는 것. 여럿이 겹쳐 있으면 가장 높은 상판, 바닥에 놓였으면 null.
+ * 어느 가구 위인지는 저장하지 않고 늘 지금 자리에서 구하므로, 가구를 옮기거나 높이를 바꿔도 어긋나지 않는다.
+ */
+export function tableUnder(item: Furniture, furniture: readonly Furniture[]): Furniture | null {
+  if (!isTabletop(item.type)) return null;
+  let best: Furniture | null = null;
+  for (const f of furniture) if (isTable(f.type) && (!best || topOf(f) > topOf(best)) && overTop(f, item)) best = f;
+  return best;
+}
+
+/** 책상 스탠드의 바닥이 놓이는 높이 (cm) */
+export function restHeight(item: Furniture, furniture: readonly Furniture[]): number {
+  const table = tableUnder(item, furniture);
+  return table ? topOf(table) : 0;
+}
+
+/** 가구 위에 올라가 있는 스탠드를 뺀 목록. 없으면 받은 배열 그대로 */
+export function withoutRiders(furniture: Furniture[]): Furniture[] {
+  return furniture.some((f) => tableUnder(f, furniture)) ? furniture.filter((f) => !tableUnder(f, furniture)) : furniture;
+}
+
 /** 미니 화분을 올려 둘 수 있는 가구 */
 const SURFACES: FurnitureType[] = ['desk', 'cornerDesk', 'nightstand', 'drawers', 'tvStand', 'cafeTable', 'floorTable', 'bookshelf'];
 
 const contains = (o: Rect, r: Rect) => r.x >= o.x - 1 && r.y >= o.y - 1 && r.x + r.w <= o.x + o.w + 1 && r.y + r.h <= o.y + o.h + 1;
 
-/** 미니 화분이 책상·협탁 상판 안에 완전히 들어와 있으면 그 가구 (화분은 상판 위에 놓인 것으로 봄) */
+/** 상판 위에 올린 소품을 받치는 가구. 책상 스탠드는 중심이 상판 위에 있을 때, 미니 화분은 상판 안에 완전히 들어왔을 때 */
 export function surfaceUnder(f: Furniture, furniture: Furniture[]): Furniture | null {
+  if (isTabletop(f.type)) return tableUnder(f, furniture);
   if (f.type !== 'plant' || f.plantStyle !== 'mini') return null;
   const me = footprint(f);
   return furniture.find((o) => SURFACES.includes(o.type) && footprintParts(o).some((r) => contains(r, me))) ?? null;

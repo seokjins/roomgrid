@@ -2,7 +2,7 @@ import type { WallPattern } from '../data/interiorCatalog';
 import { takesFloor } from '../data/furnitureCatalog';
 import type { DoorOpening, Furniture, Opening, Room, Wall, WallFrame } from '../types/layout';
 import { wallSpan } from './wallSpan';
-import { footprintParts } from './footprints';
+import { footprintParts, withoutRiders } from './footprints';
 import { hingeAtStart } from './geometry';
 import { treatmentOf, wallLength } from './openings';
 import { isCurtain } from './treatments';
@@ -130,9 +130,10 @@ function coveredBy(f: Fixture, item: Furniture, room: Room): boolean {
 
 /** 지금 보여 줄 설비: 가구나 액자가 가리는 것만 빠지고, 치우면 제자리에 다시 나타남 */
 export function pickFixtures(room: Room, openings: Opening[], furniture: Furniture[], frames: WallFrame[], patternOf: (wall: Wall) => WallPattern): Fixture[] {
+  const items = withoutRiders(furniture);
   return plan(room, openings, patternOf).filter((f) => {
     const r = plateRect(f);
     if (frames.some((p) => p.wall === f.wall && overlaps(r, { u0: p.offset, u1: p.offset + p.width, v0: p.mountHeight, v1: p.mountHeight + p.height }, 3))) return false;
-    return !furniture.some((item) => coveredBy(f, item, room));
+    return !items.some((item) => coveredBy(f, item, room));
   });
 }

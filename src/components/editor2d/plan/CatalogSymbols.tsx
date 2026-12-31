@@ -1,7 +1,8 @@
 import { FURNITURE_CATALOG } from '../../../data/furnitureCatalog';
 import { cornerDeskParts, drawerColumns, flutedPanes, isRoundRug, mirrorLeans, sinkLayout, slatLayout, sofaSeats, wallMode } from '../../../lib/furnitureSize';
 import { doorPillars, doorSpan, slidePanels, swingLeaves, type DoorSpan } from '../../../lib/innerDoor';
-import type { Furniture, FurnitureType, InnerDoor, PlantStyle, Rect } from '../../../types/layout';
+import { isBarLamp } from '../../../lib/tabletop';
+import type { Furniture, FurnitureType, InnerDoor, LightTone, PlantStyle, Rect } from '../../../types/layout';
 import { DiningTable, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeSymbols';
 import { Armchair, Beanbag, DiningChair, RAIL, RoundStool, SquareStool, armOf, backOf } from './SeatSymbols';
 import { DANGER, INK, LINE, PLAN_ID, THIN } from './planStyle';
@@ -26,6 +27,9 @@ export interface SymbolProps {
   /** 내부 벽의 방문·개구부와, 여닫이가 도는 자리를 가구가 막고 있는지 */
   door?: InnerDoor;
   doorBlocked?: boolean;
+  /** 책상 스탠드의 전원·빛 색 */
+  isOn?: boolean;
+  lightTone?: LightTone;
 }
 
 const LEAF = '#a9c79a';
@@ -297,6 +301,46 @@ function DryingRack({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   );
 }
 
+/** 켜진 스탠드의 불빛: 전구색은 노란빛, 주백색은 하얀빛 */
+const GLOW: Record<LightTone, { fill: string; ring: string }> = { warm: { fill: '#fde68a', ring: '#f59e0b' }, cool: { fill: '#f0f9ff', ring: '#38bdf8' } };
+
+/** 책상 스탠드: 켜면 둘레에 은은한 빛 고리, 끄면 회색 */
+function DeskLamp({ w, d, fill, stroke, strokeWidth, thin, isOn = true, lightTone = 'warm' }: SymbolProps) {
+  const glow = GLOW[lightTone];
+  const line = isOn ? LINE : '#94a3b8';
+  const face = isOn ? glow.fill : '#e2e8f0';
+  const halo = (r: number, y = 0) =>
+    isOn && (
+      <g pointerEvents="none" data-lamp-glow={lightTone}>
+        <circle cy={y} r={r * 1.7} fill={glow.fill} fillOpacity={0.35} />
+        <circle cy={y} r={r * 1.35} fill={glow.fill} fillOpacity={0.55} />
+        <circle cy={y} r={r * 1.35} fill="none" stroke={glow.ring} strokeWidth={thin * 1.2} strokeOpacity={0.75} />
+      </g>
+    );
+  if (isBarLamp({ w, d })) {
+    const base = -d / 2 + 8.5;
+    const head = d / 2 - 2.8;
+    return (
+      <>
+        {halo(9, head - 3)}
+        <circle cy={base} r={7.5} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
+        <path d={`M 0 ${base} V ${head}`} stroke={line} strokeWidth={thin * 2} strokeLinecap="round" />
+        <circle cy={base} r={1.8} fill={line} />
+        <rect x={-w / 2} y={head - 2.8} width={w} height={5.6} rx={2.2} fill={face} stroke={stroke} strokeWidth={strokeWidth} />
+      </>
+    );
+  }
+  const r = w / 2;
+  return (
+    <>
+      {halo(r)}
+      <circle r={r} fill={isOn ? fill : '#f1f5f9'} stroke={stroke} strokeWidth={strokeWidth} />
+      <path d={`M ${-r * 0.66} 0 H ${r * 0.66} M 0 ${-r * 0.66} V ${r * 0.66}`} stroke={line} strokeWidth={thin} />
+      <circle r={r * 0.4} fill={face} stroke={line} strokeWidth={thin * 1.2} />
+    </>
+  );
+}
+
 function FloorLamp({ w, fill, stroke, strokeWidth, thin }: SymbolProps) {
   const r = w / 2;
   return (
@@ -509,6 +553,7 @@ export const CATALOG_SYMBOLS: Record<Exclude<FurnitureType, 'bed' | 'desk' | 'ch
   mirror: Mirror,
   dryingRack: DryingRack,
   floorLamp: FloorLamp,
+  deskLamp: DeskLamp,
   rug: Rug,
   plant: Plant,
   slatPartition: SlatPartition,

@@ -5,7 +5,7 @@ import { mixColor, toneColor } from '../../lib/colors';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
 import type { Sides } from '../../lib/treatments';
-import type { FurnitureType, PlantStyle } from '../../types/layout';
+import type { Furniture, FurnitureType, PlantStyle } from '../../types/layout';
 import { CATALOG_MODELS } from './CatalogModels';
 import { M } from './coords';
 import { boardMat, ceramicMat, fabricMat, gapMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
@@ -28,7 +28,7 @@ interface SizeProps {
   tint?: string;
 }
 
-interface ModelProps {
+interface ModelProps extends Pick<Furniture, 'isOn' | 'lightTone'> {
   type: FurnitureType;
   w: number;
   d: number;
@@ -548,17 +548,17 @@ function Bookshelf({ w, d, h, tint, seed }: SizeProps & { seed: string }) {
 }
 
 /** 타입별 모델. 종류·크기·색이 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
-export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle, curtain }: ModelProps) {
+export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle, isOn, lightTone, curtain }: ModelProps) {
   const size = { w: M(w), d: M(d), h: M(h), tint: color };
-  return <Merged>{modelOf(type, size, seed, curtain, plantStyle)}</Merged>;
+  return <Merged>{modelOf(type, size, seed, { curtain, plantStyle, isOn, lightTone })}</Merged>;
 });
 
-function modelOf(type: FurnitureType, size: SizeProps, seed: string, curtain: Sides, plantStyle?: PlantStyle) {
+function modelOf(type: FurnitureType, size: SizeProps, seed: string, more: Pick<ModelProps, 'curtain' | 'plantStyle' | 'isOn' | 'lightTone'>) {
   switch (type) {
     case 'bed':
       return <Bed {...size} />;
     case 'desk':
-      return <Desk {...size} curtain={curtain} />;
+      return <Desk {...size} curtain={more.curtain} />;
     case 'chair':
       return <Chair {...size} />;
     case 'wardrobe':
@@ -569,7 +569,7 @@ function modelOf(type: FurnitureType, size: SizeProps, seed: string, curtain: Si
       return <Bookshelf {...size} seed={seed} />;
     default: {
       const Model = CATALOG_MODELS[type];
-      return <Model {...size} plantStyle={plantStyle} curtain={curtain} />;
+      return <Model {...size} {...more} />;
     }
   }
 }

@@ -1,6 +1,6 @@
 import { isStructure, takesFloor } from '../data/furnitureCatalog';
 import type { CurtainState, Furniture, Opening, Room, Wall, WindowOpening, WindowTreatment } from '../types/layout';
-import { footprintParts, placeRect } from './footprints';
+import { footprintParts, placeRect, tableUnder, topOf } from './footprints';
 import { footprint, rectsOverlap, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 
@@ -153,6 +153,12 @@ const PLEAT: Record<Cloth, [number, number]> = { sheer: [8.8, 2.6], blackout: [1
 /** 매트리스보다 높이 솟은 침대 헤드보드 (3D 침대와 같은 치수) */
 const headboard = (f: Furniture) => (f.type === 'bed' ? [{ r: placeRect({ x: -f.w / 2 - 1.5, y: -f.d / 2, w: f.w + 3, h: 10 }, f), h: f.h + 47 }] : []);
 
+/** 천이 비켜야 하는 높이. 상판 위의 스탠드는 가벼우므로 천을 옆으로 모으지 않고 스탠드 뒤로 내림 */
+const reachUp = (f: Furniture, furniture: Furniture[]) => {
+  const table = tableUnder(f, furniture);
+  return table ? Math.min(TALL_NEIGHBOR - 1, topOf(table) + f.h) : f.h;
+};
+
 function neighbors(win: WindowOpening, span: [number, number], reach: number, wallLength: number, flip: boolean, room: Room, furniture: Furniture[]): Neighbor[] {
   const { origin, dir, normal } = wallFrame(win.wall, room);
   const ends = flip ? [wallLength - span[1], wallLength - span[0]] : span;
@@ -162,7 +168,7 @@ function neighbors(win: WindowOpening, span: [number, number], reach: number, wa
   return furniture.flatMap((f) =>
     !takesFloor(f.type) || isStructure(f.type)
       ? []
-      : [...footprintParts(f).map((r) => ({ r, h: f.h })), ...headboard(f)]
+      : [...footprintParts(f).map((r) => ({ r, h: reachUp(f, furniture) })), ...headboard(f)]
           .filter(({ r }) => rectsOverlap(r, strip))
           .map(({ r, h }) => {
             const along = [r.x, r.x + r.w].flatMap((x) => [r.y, r.y + r.h].map((y) => (x - origin.x) * dir.x + (y - origin.y) * dir.y));

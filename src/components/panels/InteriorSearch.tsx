@@ -430,8 +430,8 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
         <label className="relative flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-amber-50 text-base">💡</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-slate-700">스탠드 조명</span>
-            <span className="block truncate text-[11px] text-slate-400">협탁(없으면 책상) 위 · 19시 이후 자동 점등</span>
+            <span className="block text-xs font-semibold text-slate-700">장스탠드 조명</span>
+            <span className="block truncate text-[11px] text-slate-400">19시 이후 자동 점등 · 책상 스탠드는 눌러서 켜고 끔</span>
           </span>
           <input type="checkbox" role="switch" checked={lampOn} onChange={(e) => setInterior({ lampOn: e.target.checked })} className="peer sr-only" />
           <span className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-300 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-[#fff] after:shadow after:transition peer-checked:after:translate-x-4" />

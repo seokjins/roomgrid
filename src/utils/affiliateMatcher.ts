@@ -89,7 +89,7 @@ export function colorName(hex: string): string {
 
 /** 품목마다 실제로 검색에 쓰는 치수: 러그·책상은 가로×세로, 거울·파티션은 가로×높이, 원형은 지름 */
 function searchSize(f: Furniture): string {
-  if (f.type === 'floorLamp' || f.type === 'plant') return `높이${f.h}cm`;
+  if (f.type === 'floorLamp' || f.type === 'deskLamp' || f.type === 'plant') return `높이${f.h}cm`;
   if (isRoundType(f.type) || (f.type === 'rug' && isRoundRug(f))) return `지름${f.w}cm`;
   if (f.type === 'mirror' || isPartition(f.type)) return `${f.w}x${f.h}`;
   return `${f.w}x${f.d}`;

@@ -17,10 +17,7 @@ import {
 import { pauseDay, playDay, useDayClock } from '../../store/dayClock';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
-import type { Facing, FurnitureType } from '../../types/layout';
-
-/** 스탠드·데스크 조명이 놓이는 가구 */
-const LAMP_HOSTS: FurnitureType[] = ['nightstand', 'desk', 'cornerDesk', 'floorLamp'];
+import type { Facing } from '../../types/layout';
 
 /** 방위·시각·재생 상태와 지금 방에 드는 빛. 넓은 화면의 도구 줄과 휴대폰의 한 줄 요약이 함께 씀 */
 function useEnv() {
@@ -28,7 +25,7 @@ function useEnv() {
   const hour = useLayoutStore((s) => s.hour);
   const openings = useLayoutStore(selectRoomOpenings);
   const lightPower = useLayoutStore((s) => s.interior.lightPower);
-  const hasLamp = useLayoutStore((s) => s.furniture.some((f) => LAMP_HOSTS.includes(f.type)));
+  const hasLamp = useLayoutStore((s) => s.furniture.some((f) => f.type === 'floorLamp' || (f.type === 'deskLamp' && f.isOn !== false)));
   const setFacing = useLayoutStore((s) => s.setFacing);
   const setHour = useLayoutStore((s) => s.setHour);
   const rendering = useUiStore((s) => s.rendering);

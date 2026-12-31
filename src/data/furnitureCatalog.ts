@@ -21,6 +21,8 @@ export interface CatalogItem {
   fill: string;
   /** 색을 바꾸면 달라지는 부위의 기본 색이 color 와 다를 때 (예: 침대는 이불) */
   tint?: string;
+  /** 가구 위에 올려 쓰는 소품: 아래에 상판이 있으면 그 위에, 없으면 바닥에 놓임 (lib/tabletop) */
+  isTabletop?: true;
 }
 
 /** 치수는 국내에서 흔히 쓰는 표준 규격 (cm) */
@@ -38,6 +40,7 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   roundStool: { type: 'roundStool', label: '원형 스툴', category: 'desk', also: ['living'], w: 35, d: 35, h: 45, color: '#e2d3c0', accent: '#b0804f', fill: '#f2e9dc' },
   squareStool: { type: 'squareStool', label: '사각 스툴', category: 'desk', also: ['living'], w: 38, d: 38, h: 45, color: '#c9cdc6', accent: '#b0804f', fill: '#e8ebe5' },
   trolley: { type: 'trolley', label: '3단 트롤리', category: 'desk', w: 45, d: 35, h: 78, color: '#e3e1db', accent: '#3a3f46', fill: '#ebeae6' },
+  deskLamp: { type: 'deskLamp', label: '책상 스탠드', planLabel: '스탠드', category: 'desk', also: ['bedroom', 'appliance'], w: 20, d: 20, h: 35, color: '#b08d57', accent: '#f3e9d8', fill: '#fdf1d8', isTabletop: true },
   // 수납·의류
   wardrobe: { type: 'wardrobe', label: '옷장', category: 'storage', w: 90, d: 60, h: 200, color: '#e7e1d7', accent: '#9ca3af', fill: '#ece8e1' },
   bookshelf: { type: 'bookshelf', label: '책장', category: 'storage', w: 80, d: 30, h: 180, color: '#d6c3a5', accent: '#6b7280', fill: '#efe5d6' },
@@ -90,6 +93,9 @@ export const CATALOG_ORDER = Object.keys(FURNITURE_CATALOG) as FurnitureType[];
 /** 바닥 장식(러그): 가구 겹침·문 열림·통로 계산에서 빼고 다른 가구 아래에 그림 */
 export const isFloorDecor = (type: FurnitureType) => type === 'rug';
 
+/** 가구 위에 올려 쓰는 소품 (책상 스탠드) */
+export const isTabletop = (type: FurnitureType) => FURNITURE_CATALOG[type].isTabletop === true;
+
 /** 벽 위쪽에 거는 가전(벽걸이 에어컨): 늘 벽에 붙고, 바닥은 차지하지 않음 */
 export const isWallMounted = (type: FurnitureType) => type === 'wallAC';
 
@@ -109,12 +115,16 @@ export const inCategory = (type: FurnitureType, tab: CategoryId | 'all') => {
 export const WASHER_TOWER_H = 140;
 export const BAR_TABLE_H = 90;
 
+/** 이보다 높으면 LED 관절 스탠드, 낮으면 무드등형 (cm) */
+export const BAR_LAMP_H = 40;
+
 /** 내부 벽 높이 (cm): 반가벽 · 파티션. 이보다 높으면 천장까지 닿는 완전 가벽 */
 export const HALF_WALL_H = 110;
 export const SCREEN_WALL_H = 180;
 
 /** 놓인 가구의 이름: 같은 종류라도 규격에 따라 부르는 이름이 다른 것을 구분 */
 export function furnitureName({ type, h }: Pick<Furniture, 'type' | 'h'>): string {
+  if (type === 'deskLamp') return h >= BAR_LAMP_H ? 'LED 책상 스탠드' : '책상 스탠드';
   if (type === 'washer') return h >= WASHER_TOWER_H ? '세탁·건조 타워' : '드럼 세탁기';
   if (type === 'diningTable') return h >= BAR_TABLE_H ? '바 테이블' : '식탁';
   if (type === 'innerWall') return h <= HALF_WALL_H ? '반가벽' : h <= SCREEN_WALL_H ? '파티션 벽' : '내부 벽';

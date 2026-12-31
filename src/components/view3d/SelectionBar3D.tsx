@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { furnitureName, isBathroom } from '../../data/furnitureCatalog';
+import { furnitureName, isBathroom, isTabletop } from '../../data/furnitureCatalog';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
@@ -49,7 +49,7 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
       } ${className}`}
     >
       {sizable ? (
-        <button type="button" onClick={() => setSizeFor(target.id)} aria-label={`${name} ${item && isBathroom(item.type) ? '크기·문' : '크기·색'} 편집`} className={`${BTN} font-bold text-slate-800`}>
+        <button type="button" onClick={() => setSizeFor(target.id)} aria-label={`${name} ${item && isBathroom(item.type) ? '크기·문' : item && isTabletop(item.type) ? '전원·빛' : '크기·색'} 편집`} className={`${BTN} font-bold text-slate-800`}>
           {label}
           <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M2 6.5 5 3.5l3 3" />

@@ -1,156 +1,110 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
-  DoubleSide,
   MathUtils,
   Object3D,
   type AmbientLight,
   type DirectionalLight,
   type HemisphereLight,
-  type MeshStandardMaterial,
   type PointLight,
   type RectAreaLight,
   type SpotLight,
 } from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { floorShownColor, wallShownColor } from '../../data/interiorCatalog';
-import { ceilingPlan, lightSlots } from '../../lib/ceiling';
+import { ceilingPlan, deskLampLevel, lightSlots } from '../../lib/ceiling';
 import { lightness } from '../../lib/colors';
+import { entrywayPlace } from '../../lib/entryway';
+import { tableUnder } from '../../lib/footprints';
 import { floorLampShade } from '../../lib/furnitureSize';
 import { wallBoxes } from '../../lib/innerWalls';
 import { roomLight } from '../../lib/roomLight';
 import { SUN_DISTANCE, sunFrame } from '../../lib/sunShadow';
-import { createTexture, lampShadeTexture } from '../../lib/textures';
+import { LAMP_LIGHTS, isBarLamp, lampLights } from '../../lib/tabletop';
 import type { TraceTag } from '../../lib/trace/tags';
-import { curtainOver } from '../../lib/treatments';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
-import type { Furniture, Room, WindowOpening } from '../../types/layout';
+import type { Room, WindowOpening } from '../../types/layout';
 import { useCeilingLight } from './ceilingLight';
 import { M, toWorld, wallSpan, wallTransform } from './coords';
-import { useDaylight } from './daylight';
+import { useDaylight, type Daylight } from './daylight';
+import { barHead } from './DeskLamp';
 import { useSceneEnvironment } from './environment';
-import { LAMP_COLOR } from './lampColor';
+import { LAMP_COLOR, LIGHT_TONE } from './lampColor';
 import { useLook } from './look';
-import { lampConeMat, metalMat } from './materials';
-import { RBox, type V3 } from './parts';
+import type { V3 } from './parts';
+import { restPose } from './restPose';
 import { DIFFUSE_ONLY } from './shaderTuning';
 import { requestShadowUpdate } from './shadowUpdate';
 import { fitShadowMap, freeShadowMaps, sunMapSize } from './sunMap';
 import { WALL_T } from './wallMarks';
+import { usePatternOf } from './wallPattern';
 
 RectAreaLightUniformsLib.init();
 
-/** 실사 렌더에 알려 주는 표시: 빛나는 갓 · 전구 · 아래만 비추는 등 */
-const SHADE: { trace: TraceTag } = { trace: 'shade' };
-const BULB: { trace: TraceTag } = { trace: 'bulb' };
+/** 실사 렌더에 알려 주는 표시: 아래만 비추는 등 */
 const DOWN: { trace: TraceTag } = { trace: 'down' };
 
-/** 스탠드가 켜진 정도에 맞춰 전구·갓·불빛의 밝기를 바꿈. [객체, 다 켰을 때의 밝기] */
-function useLampGlow() {
-  const parts = useRef(new Map<MeshStandardMaterial | PointLight, number>());
-  useDaylight(({ lamp }) => {
-    parts.current.forEach((power, part) => {
-      if ('emissiveIntensity' in part) part.emissiveIntensity = power * lamp;
-      else part.intensity = power * lamp;
-    });
-  }, []);
-  /** ref 에 넣어 두면 그 객체가 power 까지 밝아짐 */
-  return useMemo(() => {
-    const refs = new Map<number, (part: MeshStandardMaterial | PointLight | null) => void>();
-    return (power: number) => {
-      let ref = refs.get(power);
-      if (!ref) {
-        let mine: MeshStandardMaterial | PointLight | null = null;
-        ref = (part) => {
-          if (mine) parts.current.delete(mine);
-          if (part) parts.current.set(part, power);
-          mine = part;
-        };
-        refs.set(power, ref);
+const NO_TAG = {};
+const NOWHERE: V3 = [0, 1, 0];
+
+/** 스탠드 하나가 둘레를 비추는 불빛 (m). color·power(cd)·reach 는 켠 뒤의 색·세기·닿는 거리 */
+interface Glow {
+  at: V3;
+  color: string;
+  power: number;
+  reach: number;
+  /** 아래로만 비추는 등 */
+  down: boolean;
+  /** 지금 시각에 켜진 정도 */
+  level: (d: Daylight) => number;
+}
+
+/**
+ * 스탠드 불빛 하나의 자리. 모든 셰이더는 광원의 개수에 맞춰 만들어지므로 개수는 늘 그대로 두고(LAMP_LIGHTS), 비면 세기만 0 으로 둔다.
+ * 그림자를 만들지 않아 휴대폰에서도 가볍다.
+ */
+function LampLight({ glow }: { glow: Glow | undefined }) {
+  const ref = useRef<PointLight>(null);
+  useDaylight((d) => {
+    if (ref.current) ref.current.intensity = glow ? glow.power * glow.level(d) : 0;
+  }, [glow]);
+  return <pointLight ref={ref} position={glow?.at ?? NOWHERE} color={glow?.color ?? LAMP_COLOR} distance={glow?.reach ?? 5} decay={2} castShadow={false} userData={glow?.down ? DOWN : NO_TAG} />;
+}
+
+/** 장스탠드와 켜 둔 책상 스탠드의 불빛. 갓·전구의 발광은 가구 모델이 맡으므로, 자리를 얻지 못한 스탠드도 똑같이 빛나 보임 */
+function LampLights({ room }: { room: Room }) {
+  const furniture = useLayoutStore((s) => s.furniture);
+  const entryway = useLayoutStore((s) => s.entryway);
+  const openings = useLayoutStore((s) => s.openings);
+  const patternOf = usePatternOf();
+  const glows = useMemo(() => {
+    const place = entrywayPlace(entryway, room, openings);
+    return lampLights(furniture).map((f): Glow => {
+      const pose = restPose(f, tableUnder(f, furniture), room, place, patternOf);
+      const [x, z] = toWorld(pose.x, pose.y, room);
+      const y = M(pose.lift);
+      if (f.type === 'floorLamp') {
+        const shade = floorLampShade(M(f.w), M(f.h));
+        return { at: [x, y + shade.y - shade.height * 0.15, z], color: LAMP_COLOR, power: 3.2, reach: 6, down: false, level: (d) => d.lamp };
       }
-      return ref;
-    };
-  }, []);
-}
-
-/** 가구 위 로컬 좌표에 붙는 그룹 */
-function OnFurniture({ host, room, local, children }: { host: Furniture; room: Room; local: [number, number, number]; children: ReactNode }) {
-  const [x, z] = toWorld(host.x, host.y, room);
-  const rotY = (-host.rotation * Math.PI) / 180;
-  return (
-    <group position={[x, 0, z]} rotation={[0, rotY, 0]}>
-      <group position={local}>{children}</group>
-    </group>
-  );
-}
-
-/** 침대 옆 스탠드: 황동 받침 + 패브릭 드럼 갓(전구 높이가 가장 밝게 발광) */
-function StandLamp() {
-  const lit = useLampGlow();
-  const glow = useMemo(() => createTexture(lampShadeTexture()), []);
-  useEffect(() => () => glow.dispose(), [glow]);
-  const brass = metalMat('#b08d57');
+      const tone = f.lightTone ?? 'warm';
+      const color = LIGHT_TONE[tone];
+      // 하얀 빛은 같은 세기라도 더 밝아 보여 벽이 날아가므로 그만큼 낮춤
+      const dim = tone === 'cool' ? 0.74 : 1;
+      const level = (d: Daylight) => deskLampLevel(d.hour);
+      if (!isBarLamp(f)) return { at: [x, y + M(f.h) * 0.72, z], color, power: 1.15 * dim, reach: 4.5, down: false, level };
+      const head = barHead(M(f.d), M(f.h));
+      const turn = (-f.rotation * Math.PI) / 180;
+      return { at: [x + Math.sin(turn) * head.z, y + head.y - 0.05, z + Math.cos(turn) * head.z], color, power: 0.85 * dim, reach: 3.5, down: true, level };
+    });
+  }, [furniture, entryway, openings, room, patternOf]);
   return (
     <>
-      <mesh position={[0, 0.008, 0]} material={brass} castShadow receiveShadow>
-        <cylinderGeometry args={[0.065, 0.072, 0.016, 32]} />
-      </mesh>
-      <mesh position={[0, 0.15, 0]} material={brass} castShadow>
-        <cylinderGeometry args={[0.006, 0.006, 0.28, 10]} />
-      </mesh>
-      <mesh position={[0, 0.29, 0]}>
-        <sphereGeometry args={[0.026, 16, 12]} />
-        <meshStandardMaterial ref={lit(4)} color="#fff6e8" emissive={LAMP_COLOR} userData={BULB} />
-      </mesh>
-      <mesh position={[0, 0.32, 0]}>
-        <cylinderGeometry args={[0.09, 0.115, 0.16, 40, 1, true]} />
-        <meshStandardMaterial ref={lit(1.5)} color="#f3e9d8" emissive={LAMP_COLOR} emissiveMap={glow} roughness={0.95} side={DoubleSide} userData={SHADE} />
-      </mesh>
-      {/* 갓 위·아래 테두리 */}
-      {[
-        [0.4, 0.09],
-        [0.24, 0.115],
-      ].map(([y, r]) => (
-        <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]} material={brass}>
-          <torusGeometry args={[r, 0.0022, 6, 40]} />
-        </mesh>
+      {Array.from({ length: LAMP_LIGHTS }, (_, i) => (
+        <LampLight key={i} glow={glows[i]} />
       ))}
-      <pointLight ref={lit(2.6)} position={[0, 0.3, 0]} color={LAMP_COLOR} distance={5} decay={2} />
     </>
   );
-}
-
-/** 데스크 조명: 꺾인 금속 암 + 아래를 비추는 갓 */
-function DeskLamp() {
-  const lit = useLampGlow();
-  const arm = metalMat('#2f343b');
-  return (
-    <>
-      <mesh position={[0, 0.01, 0]} material={arm} castShadow receiveShadow>
-        <cylinderGeometry args={[0.06, 0.065, 0.02, 28]} />
-      </mesh>
-      <RBox args={[0.016, 0.34, 0.016]} radius={0.006} position={[0.03, 0.18, 0.02]} rotation={[0.12, 0, -0.18]} material={arm} />
-      <RBox args={[0.016, 0.24, 0.016]} radius={0.006} position={[0.12, 0.38, 0.06]} rotation={[0.35, 0, -1.05]} material={arm} />
-      <group position={[0.2, 0.37, 0.1]} rotation={[0.25, 0, -0.35]}>
-        <mesh position={[0, -0.02, 0]} material={lampConeMat('#2f343b')} castShadow>
-          <cylinderGeometry args={[0.025, 0.065, 0.09, 28, 1, true]} />
-        </mesh>
-        <mesh position={[0, -0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.058, 28]} />
-          <meshStandardMaterial ref={lit(3.2)} color="#fff6e8" emissive={LAMP_COLOR} userData={BULB} />
-        </mesh>
-        <pointLight ref={lit(1.5)} position={[0, -0.09, 0]} color={LAMP_COLOR} distance={3} decay={2} userData={DOWN} />
-      </group>
-    </>
-  );
-}
-
-/** 장스탠드 불빛 (갓·전구의 발광은 가구 모델이 맡음) */
-function FloorLampLight({ host, room }: { host: Furniture; room: Room }) {
-  const lit = useLampGlow();
-  const [x, z] = toWorld(host.x, host.y, room);
-  const shade = floorLampShade(M(host.w), M(host.h));
-  return <pointLight ref={lit(3.2)} position={[x, shade.y - shade.height * 0.15, z]} color={LAMP_COLOR} distance={6} decay={2} />;
 }
 
 /**
@@ -260,24 +214,10 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
   useEffect(() => requestShadowUpdate(), [inside, mapSize]);
   useEffect(() => freeShadowMaps, []);
 
-  const nightstand = furniture.find((f) => f.type === 'nightstand');
-  const desk = furniture.find((f) => f.type === 'desk') ?? furniture.find((f) => f.type === 'cornerDesk');
-  // 장스탠드 불빛 자리는 하나. 협탁·책상이 없어 비는 자리에는 두 번째·세 번째 장스탠드가 들어감
-  const floorLamps = furniture.filter((f) => f.type === 'floorLamp');
-  const lampSlot = () => {
-    const host = floorLamps.shift();
-    return host ? <FloorLampLight host={host} room={room} /> : <pointLight intensity={0} />;
-  };
   // 창 확산광은 가장 큰 창 하나만 계산 (면광원은 비싸서 개수를 늘리면 노트북·휴대폰 프레임이 크게 떨어짐)
   const mainWindow = openings
     .filter((o): o is WindowOpening => o.kind === 'window')
     .sort((a, b) => b.width * b.height - a.width * a.height)[0] as WindowOpening | undefined;
-  // 가구 위 스탠드 자리: 창가 커튼이 지나가면 그 앞으로 비켜 놓음 (r = 스탠드 반지름)
-  const lampSpot = (host: Furniture, x: number, z: number, r: number): V3 => {
-    const [back, right, front, left] = curtainOver(host, room, openings).map((v) => (v ? M(v) + r : 0));
-    const fit = (v: number, half: number, lo: number, hi: number) => Math.min(half - Math.max(0.07, hi), Math.max(v, Math.max(0.07, lo) - half));
-    return [fit(x, M(host.w) / 2, left, right), M(host.h), fit(z, M(host.d) / 2, back, front)];
-  };
   const keepSpot = useMemo(
     () =>
       slots.map(() => {
@@ -300,7 +240,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       <primitive object={sunTarget} />
       <directionalLight ref={sunRef} castShadow target={sunTarget} />
 
-      {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창·스탠드·책상·장스탠드가 없으면 밝기 0인 광원으로 개수를 유지 */}
+      {/* 광원 개수가 바뀌면 모든 셰이더를 다시 컴파일하므로, 창이나 스탠드가 없으면 밝기 0인 광원으로 개수를 유지 */}
       {mainWindow ? <WindowSkyLight win={mainWindow} room={room} light={windowRef} /> : <rectAreaLight intensity={0} />}
 
       {/* 천장등: 기구 모양과 발광면은 Ceiling, 여기서는 방으로 퍼지는 빛만. 벽 위쪽을 물들이는 간접광은 RoomShell */}
@@ -309,24 +249,7 @@ export function SceneLighting({ shadowSize }: { shadowSize: number }) {
       ))}
       <pointLight ref={bounceRef} distance={inside ? DIFFUSE_ONLY : 0} />
 
-      {lampSlot()}
-      {nightstand ? (
-        <OnFurniture host={nightstand} room={room} local={lampSpot(nightstand, -M(nightstand.w) * 0.18, -M(nightstand.d) * 0.12, 0.12)}>
-          <StandLamp />
-        </OnFurniture>
-      ) : (
-        lampSlot()
-      )}
-      {desk ? (
-        // ㄱ자 책상은 두 상판이 만나는 구석에 놓고 갓이 앉는 쪽을 향하게 함
-        <OnFurniture host={desk} room={room} local={lampSpot(desk, (desk.type === 'desk' ? -1 : 1) * (M(desk.w) / 2 - 0.12), -M(desk.d) / 2 + 0.12, 0.085)}>
-          <group rotation={[0, desk.type === 'desk' ? 0 : (-Math.PI * 3) / 4, 0]}>
-            <DeskLamp />
-          </group>
-        </OnFurniture>
-      ) : (
-        lampSlot()
-      )}
+      <LampLights room={room} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isBathroom, isBuilt, isFloorDecor, isPartition, isRoundType, isStructure } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isBathroom, isBuilt, isFloorDecor, isPartition, isRoundType, isStructure, isTabletop } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
 import { clamp, footprint, footprintSize } from './geometry';
 import { fitDoor } from './innerDoor';
@@ -28,8 +28,8 @@ export const SIZE_LABEL: Record<SizeKey, { name: string; short: string }> = {
   h: { name: '높이', short: 'H' },
 };
 
-/** 치수창에 보여 줄 칸: 원형 가구는 지름 하나, 러그는 두께를 바꾸지 않음 */
-export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) || isBuilt(type) ? ['w', 'd'] : SIZE_KEYS);
+/** 치수창에 보여 줄 칸: 원형 가구는 지름 하나, 러그는 두께를 바꾸지 않음. 책상 스탠드는 두 규격 중에서만 고름 */
+export const sizeKeysOf = (type: FurnitureType): SizeKey[] => (isTabletop(type) ? [] : isRoundType(type) ? ['w', 'h'] : isFloorDecor(type) || isBuilt(type) ? ['w', 'd'] : SIZE_KEYS);
 
 const WALL_LABEL: Record<SizeKey, { name: string; short: string }> = { w: { name: '길이', short: 'L' }, d: { name: '두께', short: 'T' }, h: SIZE_LABEL.h };
 
@@ -64,6 +64,7 @@ export const SIZE_LIMITS: Record<FurnitureType, Record<SizeKey, Omit<SizeRange, 
   mirror: { w: { min: 30, max: 90 }, d: { min: 5, max: 60 }, h: { min: 120, max: 200 } },
   dryingRack: { w: { min: 60, max: 180 }, d: { min: 40, max: 80 }, h: { min: 70, max: 140 } },
   floorLamp: { w: { min: 22, max: 50 }, d: { min: 22, max: 50 }, h: { min: 110, max: 190 } },
+  deskLamp: { w: { min: 18, max: 20 }, d: { min: 20, max: 35 }, h: { min: 35, max: 45 } },
   rug: { w: { min: 60, max: 300 }, d: { min: 60, max: 300 }, h: { min: 1, max: 1 } },
   plant: { w: { min: 20, max: 70 }, d: { min: 20, max: 70 }, h: { min: 30, max: 180 } },
   slatPartition: { w: { min: 40, max: 240 }, d: { min: 5, max: 20 }, h: { min: 100, max: 290 } },
@@ -222,6 +223,10 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'mini', label: '미니', w: 30, d: 30, h: 135 },
     { id: 'standard', label: '표준', w: 35, d: 35, h: 155 },
   ],
+  deskLamp: [
+    { id: 'mood', label: '무드등형', w: 20, d: 20, h: 35 },
+    { id: 'bar', label: 'LED 관절형', w: 18, d: 35, h: 45 },
+  ],
   rug: [
     { id: 'round', label: '원형', w: 120, d: 120 },
     { id: 'medium', label: '중형', w: 120, d: 170 },
@@ -349,6 +354,12 @@ export function sinkLayout(w: number, d: number) {
   return { cook, bowl, burners, faucet: { x: bowl.x + bowlW / 2, y: -d / 2 + 4.5 } };
 }
 
+/** 화장대 상판 높이 (cm): 앉아서 쓰는 높이(66~76cm). 나머지 높이는 거울이 채움 */
+export const vanityTop = (h: number) => clamp(h * 0.56, 66, 76);
+/** 화장대 거울과 거실장 TV 의 폭 (cm) */
+export const vanityMirror = (w: number, h: number) => Math.min(w * 0.72, 70, (h - vanityTop(h) - 1.2) * 1.1);
+export const tvWidth = (w: number) => Math.min(124, w * 0.8);
+
 /** 장스탠드 갓: 아래 지름은 가구 폭과 같고 높이는 전체의 1/6 안팎. 단위는 넣은 값 그대로 */
 export function floorLampShade(w: number, h: number) {
   const height = Math.min(h * 0.18, w * 0.8);
@@ -391,6 +402,11 @@ export function clampSize(type: FurnitureType, key: SizeKey, value: number, rota
 
 /** 세 치수를 모두 범위 안으로 (바뀐 게 없으면 같은 객체 반환) */
 export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'rotation'> & { door?: Furniture['door'] }>(f: T, room: Room): T {
+  if (isTabletop(f.type)) {
+    // 두 규격뿐이라 가까운 쪽으로 맞춤
+    const { w, d, h } = SIZE_PRESETS.deskLamp[f.d >= 28 ? 1 : 0] as FurnitureSize;
+    return w === f.w && d === f.d && h === f.h ? f : { ...f, w, d, h };
+  }
   const w = clampSize(f.type, 'w', f.w, f.rotation, room);
   const d = isRoundType(f.type) ? w : clampSize(f.type, 'd', f.d, f.rotation, room);
   const h = clampSize(f.type, 'h', f.h, f.rotation, room);

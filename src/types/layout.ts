@@ -28,6 +28,7 @@ export type FurnitureType =
   | 'mirror'
   | 'dryingRack'
   | 'floorLamp'
+  | 'deskLamp'
   | 'rug'
   | 'plant'
   | 'slatPartition'
@@ -41,6 +42,9 @@ export type FurnitureType =
   | 'shoeRack'
   | 'innerWall'
   | 'bathroom';
+
+/** 책상 스탠드의 빛 색: 전구색(따뜻한 빛) · 주백색(하얀 공부빛) */
+export type LightTone = 'warm' | 'cool';
 
 /** 화분 종류: 미니(테이블·선반형) · 중형(몬스테라·고무나무) · 대형(여인초·올리브) */
 export type PlantStyle = 'mini' | 'medium' | 'large';
@@ -110,6 +114,10 @@ export interface Furniture {
   finish?: WallFinish;
   /** 내부 벽의 방문·개구부 (type 이 innerWall 일 때만). 없으면 막힌 벽 */
   door?: InnerDoor;
+  /** 전원 (type 이 deskLamp 일 때만). 없으면 켜짐 */
+  isOn?: boolean;
+  /** 빛 색 (type 이 deskLamp 일 때만). 없으면 전구색 */
+  lightTone?: LightTone;
   /** 화장실 문 (type 이 bathroom 일 때만) */
   bath?: BathDoor;
 }
@@ -284,7 +292,7 @@ export interface InteriorSettings {
   lightPower: LightPower;
   /** 커튼박스 간접조명. 천장 조명이 켜질 때 함께 켜짐 */
   coveOn: boolean;
-  /** 스탠드 조명 */
+  /** 장스탠드 조명 (책상 스탠드는 저마다 전원이 있음) */
   lampOn: boolean;
   /** 직접 고른 바닥·벽 색 (#rrggbb). 없으면 마감재 기본 색 */
   floorColor?: string;
