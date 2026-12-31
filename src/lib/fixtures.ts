@@ -5,6 +5,7 @@ import { wallSpan } from './wallSpan';
 import { footprintParts } from './footprints';
 import { hingeAtStart } from './geometry';
 import { treatmentOf, wallLength } from './openings';
+import { isCurtain } from './treatments';
 import { CASING, WAINSCOT, wainscotPlan, type WallRect } from './wallRelief';
 
 /**
@@ -49,8 +50,8 @@ const plateRect = ({ kind, along, height }: Fixture): WallRect => {
 const overlaps = (a: WallRect, b: WallRect, pad = 0) => a.u0 < b.u1 + pad && a.u1 > b.u0 - pad && a.v0 < b.v1 + pad && a.v1 > b.v0 - pad;
 
 const openingRect = (o: Opening): WallRect => {
-  // 활짝 연 커튼은 창 바깥까지 바닥 가까이 드리움
-  if (o.kind === 'window' && treatmentOf(o) === 'chiffon') return { u0: o.offset - 20, u1: o.offset + o.width + 20, v0: 0, v1: 400 };
+  // 커튼은 창 바깥까지 바닥 가까이 드리움
+  if (o.kind === 'window' && isCurtain(treatmentOf(o))) return { u0: o.offset - 20, u1: o.offset + o.width + 20, v0: 0, v1: 400 };
   return o.kind === 'door' ? { u0: o.offset, u1: o.offset + o.width, v0: 0, v1: o.height } : { u0: o.offset, u1: o.offset + o.width, v0: o.sillHeight, v1: o.sillHeight + o.height };
 };
 

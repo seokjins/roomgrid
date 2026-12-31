@@ -3,7 +3,7 @@ import { mixColor } from './colors';
 import { wallHit, type WallBox } from './innerWalls';
 import { offWall } from './interiorView';
 import { MIN_INCIDENCE, mainWindow, sunOnWall, type SunState } from './sun';
-import { coverOf } from './treatments';
+import { coverOf, roomDimming } from './treatments';
 import { sunWindows, verandaDim } from './veranda';
 
 /**
@@ -108,13 +108,16 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
   const warm = mixColor('#fff3e4', sun.sunColor, 0.4);
   // 밤에 불을 끄면 간접광도 함께 어두워짐
   const dim = mix(1, 0.4 + 0.6 * level, night);
-  const environment = sun.envIntensity * dim;
+  // 암막 커튼을 친 낮: 사방에서 밀어 주는 빛도 함께 줄임. 밤이거나 불을 켜면 커튼과 상관없는 밝기로
+  const shade = mix(roomDimming(openings), 1, Math.max(night, 0.75 * level));
+  const airy = mix(1, shade, 0.5);
+  const environment = sun.envIntensity * dim * airy;
   const spot = 1.45 * scale * level * (coveOn ? 0.9 : 1);
 
   if (!inside) {
     return {
-      hemi: { sky: sun.sky, ground: mixColor(sun.ground, mixColor(floor, '#ffffff', 0.4), 0.45 * (1 - night)), intensity: sun.hemiIntensity },
-      ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity },
+      hemi: { sky: sun.sky, ground: mixColor(sun.ground, mixColor(floor, '#ffffff', 0.4), 0.45 * (1 - night)), intensity: sun.hemiIntensity * airy },
+      ambient: { color: mixColor(warm, mixColor(MOON, cove, level), night), intensity: sun.ambientIntensity * airy },
       environment,
       spot,
       // 낮에는 은은한 보조광, 불을 켜면 천장 가까이에서 벽으로 퍼지는 빛
@@ -148,18 +151,18 @@ export function roomLight({ sun, room, openings, light, cove, floor, wall = '#f4
     hemi: {
       sky: mixColor(sun.sky, light, 0.75 * lit),
       ground: mixColor(mixColor(sun.ground, floorGlow, day), lampGlow, 0.85 * lit),
-      intensity: sun.hemiIntensity * mix(0.4, 0.7, night) + 0.3 * lit,
+      intensity: sun.hemiIntensity * mix(0.4, 0.7, night) * shade + 0.3 * lit,
     },
     ambient: {
       color: mixColor(mixColor(warm, MOON, night), light, 0.8 * lit),
-      intensity: sun.ambientIntensity * mix(0.35, 0.9, night) + 0.06 * lit,
+      intensity: sun.ambientIntensity * mix(0.35, 0.9, night) * shade + 0.06 * lit,
     },
     // 방을 본떠 구운 환경은 그 안의 밝기가 이미 시간·조명에 맞춰져 있음
-    environment: ROOM_PROBE,
+    environment: ROOM_PROBE * shade,
     spot,
     bounce: {
       color: mixColor(mixColor(sun.sky, mixColor(mixColor(floorGlow, wallGlow, patch.up), sun.sunColor, 0.5 * tint), patch.amount), lampGlow, lit),
-      intensity: mix(mix(0.7 * day, (2.2 * sun.sunIntensity) / 4.4, patch.amount), 1.2 * scale, lit),
+      intensity: mix(mix(0.7 * day * shade, (2.2 * sun.sunIntensity) / 4.4, patch.amount), 1.2 * scale, lit),
       decay: 2,
       // 햇살이 닿은 바로 그 자리에서 퍼져, 책상 밑과 흰 벽이 햇살을 따라 따뜻하게 물듦
       position: [place(near.x, px, 0), place(0.6, py, 1), place(near.z, pz, 0)],

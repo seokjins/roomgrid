@@ -2,9 +2,9 @@ import { isStructure, isWallMounted, takesFloor } from '../data/furnitureCatalog
 import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDoorAlign, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
-import { EDGE_MARGIN, HEAD_MARGIN, WALLS, isHorizontalWall, treatmentOf, wallLength } from './openings';
+import { EDGE_MARGIN, HEAD_MARGIN, WALLS, dressingOf, isHorizontalWall, sanitizeDressing, wallLength } from './openings';
 import { mainWindow } from './sun';
-import { clearWindow } from './treatments';
+import { clearWindow, coverOf } from './treatments';
 import { isVerandaFloor } from './verandaFloors';
 
 /**
@@ -52,7 +52,7 @@ export function fitDoor(v: Veranda, room: Room): Veranda {
 }
 
 /** 사용자가 바꾸는 값이 모두 같은지 (바닥재 제외) */
-export const sameVeranda = (a: Veranda, b: Veranda) => a.wall === b.wall && a.depth === b.depth && a.doorWidth === b.doorWidth && a.doorAlign === b.doorAlign;
+export const sameVeranda = (a: Veranda, b: Veranda) => a.wall === b.wall && a.depth === b.depth && a.doorWidth === b.doorWidth && a.doorAlign === b.doorAlign && a.treatment === b.treatment && a.curtainColor === b.curtainColor && a.curtainState === b.curtainState;
 
 /** 베란다를 붙일 수 있는 벽: 드나드는 문이 없는 벽 */
 export const canAttach = (wall: Wall, openings: Opening[]) => !openings.some((o) => o.kind === 'door' && o.wall === wall);
@@ -77,6 +77,7 @@ export function sanitizeVeranda(v: unknown, openings: Opening[], room: Room): Ve
     ...(isVerandaFloor(floorMaterial) && floorMaterial !== 'lightGray' && { floorMaterial }),
     ...(typeof doorWidth === 'number' && Number.isFinite(doorWidth) && { doorWidth }),
     ...(DOOR_ALIGNS.includes(doorAlign as VerandaDoorAlign) && { doorAlign }),
+    ...sanitizeDressing(v as Partial<Veranda>),
   };
   return fitDoor(made, room);
 }
@@ -89,7 +90,8 @@ function plainWindow(wall: Wall, room: Room): WindowOpening {
 }
 
 /** 베란다 벽에 난 유리 중문: 정한 폭과 자리로, 정하지 않았으면 창문들을 모두 품는 폭으로. 바닥부터 */
-function glassDoor({ wall, depth, doorWidth, doorAlign }: Veranda, room: Room, openings: Opening[]): WindowOpening {
+function glassDoor(veranda: Veranda, room: Room, openings: Opening[]): WindowOpening {
+  const { wall, depth, doorWidth, doorAlign } = veranda;
   const L = wallLength(wall, room);
   const own = openings.filter((o): o is WindowOpening => o.kind === 'window' && o.wall === wall);
   const outer = own.length ? own : [plainWindow(wall, room)];
@@ -98,8 +100,7 @@ function glassDoor({ wall, depth, doorWidth, doorAlign }: Veranda, room: Room, o
   const width = doorWidth === undefined ? Math.min(Math.max(DOOR_WIDTH, own.length ? to - from : 0), L - EDGE_MARGIN * 2) : Math.min(doorWidth, L);
   const offset = doorWidth === undefined && !doorAlign ? clamp((from + to - width) / 2, EDGE_MARGIN, L - EDGE_MARGIN - width) : doorOffset(doorAlign ?? 'center', width, L);
   const height = Math.min(Math.max(DOOR_HEIGHT, ...outer.map((o) => o.sillHeight + o.height)), room.wallHeight - HEAD_MARGIN);
-  const main = mainWindow(own);
-  return { id: VERANDA_ID, kind: 'window', wall, offset, width, sillHeight: 0, height, treatment: main ? treatmentOf(main) : 'none', veranda: { depth, outer, ...(doorWidth !== undefined && { panes: doorPanes(width) }) } };
+  return { id: VERANDA_ID, kind: 'window', wall, offset, width, sillHeight: 0, height, treatment: 'none', ...dressingOf(mainWindow(own) ?? veranda), veranda: { depth, outer, ...(doorWidth !== undefined && { panes: doorPanes(width) }) } };
 }
 
 interface Spaced {
@@ -353,8 +354,8 @@ export function verandaDim(o: Opening): number {
   return clamp((0.9 * outside) / (o.width * o.height), 0.35, 0.8);
 }
 
-/** 햇살이 방 벽을 지나는 구멍. share = 바깥창으로 든 햇살 가운데 방까지 들어오는 몫 */
-export type SunWindow = WindowOpening & { share?: number };
+/** 햇살이 방 벽을 지나는 구멍. share = 창으로 든 햇살 가운데 방까지 들어오는 몫 · beam = 빛줄기의 진하기 (둘 다 없으면 1) */
+export type SunWindow = WindowOpening & { share?: number; beam?: number };
 
 /**
  * 지금 해의 방향에서 햇살이 방 벽을 지나는 구멍들 (커튼에 가린 부분 제외).
@@ -365,7 +366,8 @@ export function sunWindows(openings: Opening[], dir: readonly [number, number, n
   return openings.flatMap((o): SunWindow[] => {
     if (o.kind !== 'window') return [];
     const door = clearWindow(o);
-    if (!o.veranda) return [door];
+    const { sun, beam } = coverOf(o);
+    if (!o.veranda) return [sun === 1 && beam === 1 ? door : { ...door, share: sun, beam }];
     const { normal, dir: side } = wallFrame(o.wall, { width: 0, depth: 0, wallHeight: 0 });
     const out = -(dir[0] * normal.x + dir[2] * normal.y);
     if (out <= 1e-3) return [];
@@ -377,7 +379,7 @@ export function sunWindows(openings: Opening[], dir: readonly [number, number, n
       const sillHeight = Math.max(door.sillHeight, w.sillHeight - dir[1] * k);
       const height = Math.min(door.sillHeight + door.height, w.sillHeight + w.height - dir[1] * k) - sillHeight;
       if (width < 2 || height < 2) return [];
-      return [{ id: `${o.id}-${w.id}`, kind: 'window', wall: o.wall, offset, width, sillHeight, height, share: (width * height) / (w.width * w.height) }];
+      return [{ id: `${o.id}-${w.id}`, kind: 'window', wall: o.wall, offset, width, sillHeight, height, share: ((width * height) / (w.width * w.height)) * sun, beam }];
     });
   });
 }

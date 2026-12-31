@@ -1,7 +1,9 @@
 import { memo } from 'react';
 import { openingSegment, wallFrame } from '../../../lib/geometry';
 import { wallShades } from '../../../lib/innerWalls';
+import { treatmentOf } from '../../../lib/openings';
 import { computeSun, sunHitsWall } from '../../../lib/sun';
+import { clearWindow, curtainStateOf, hasBlackout } from '../../../lib/treatments';
 import { useLayoutStore } from '../../../store/layoutStore';
 import { beyond, sunWindows, verandaZone } from '../../../lib/veranda';
 import type { Facing, Furniture, Opening, Point, Room, WindowOpening } from '../../../types/layout';
@@ -101,7 +103,14 @@ export const SunOverlay = memo(function SunOverlay({
   // 유리 중문은 베란다 바깥창을 지난 햇살이 겹치는 부분만큼
   const door = beyond(openings);
   const zone = door && verandaZone(room, { wall: door.wall, depth: door.veranda.depth });
-  const lights = openings.flatMap((op) => (op.kind !== 'window' || !sunHitsWall(sun, op.wall) ? [] : op.veranda ? sunWindows([{ ...op, treatment: 'none' }], sun.direction) : [op]));
+  // 암막 커튼은 친 만큼 빛 띠를 좁히고, 다 닫으면 그리지 않음 (쉬폰·블라인드는 빛이 드는 자리를 그대로 보여 줌)
+  const lights = openings.flatMap((op) => {
+    if (op.kind !== 'window' || !sunHitsWall(sun, op.wall)) return [];
+    const shaded = hasBlackout(treatmentOf(op));
+    if (shaded && curtainStateOf(op) === 'closed') return [];
+    const seen: WindowOpening = shaded ? { ...op, treatment: 'blackout' } : { ...op, treatment: 'none' };
+    return op.veranda ? sunWindows([seen], sun.direction) : [shaded ? clearWindow(seen) : op];
+  });
 
   return (
     <>

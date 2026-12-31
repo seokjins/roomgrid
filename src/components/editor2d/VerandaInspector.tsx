@@ -11,6 +11,7 @@ import { Choices, twoLines } from './InnerWallOptions';
 import { FloorMarks } from './plan/FloorMarks';
 import { NumberStepper, type StepperRange } from './NumberStepper';
 import { SpaceSection } from './SpaceSection';
+import { TreatmentPicker } from '../panels/StylePickers';
 import { WallPicker } from './WallControls';
 
 export const VERANDA_COLOR = '#94a3b8';
@@ -187,6 +188,10 @@ export function VerandaInspector({ variant, className }: { variant: 'panel' | 's
         </div>
         <DepthControl depth={veranda.depth} line={variant !== 'panel'} />
         <DoorControl veranda={veranda} line={variant !== 'panel'} />
+        <div>
+          <p className="mb-1 text-[10px] font-semibold text-slate-400">중문 커튼</p>
+          <TreatmentPicker id={VERANDA_ID} columns="grid-cols-3" />
+        </div>
         <div>
           <p className="mb-1 text-[10px] font-semibold text-slate-400">바닥재</p>
           <div role="radiogroup" aria-label="베란다 바닥재" className="grid grid-cols-3 gap-1.5">

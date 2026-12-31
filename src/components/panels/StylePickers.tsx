@@ -8,9 +8,11 @@ import {
   getTreatment,
   type LightPreset,
 } from '../../data/interiorCatalog';
+import { dressingsOf } from '../../lib/dressing';
 import { treatmentOf } from '../../lib/openings';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { CeilingLightType, WindowTreatment } from '../../types/layout';
+import { CurtainOptions } from './CurtainOptions';
 
 /**
  * 천장 조명·색온도·창문 스타일을 고르는 버튼 묶음.
@@ -100,6 +102,20 @@ function TreatmentIcon({ type }: { type: WindowTreatment }) {
         <>
           <path d="M5 3h8.5c-.4 7-1.4 13-2.6 19H5zM31 3h-8.5c.4 7 1.4 13 2.6 19H31z" fill="#ffffff" stroke="none" />
           <path d="M3.5 2.5h29M5.5 3.2v18.6M8.3 3.2c.2 7-.1 13-.5 18.6M11 3.2c0 7-.6 13-1.2 18.6M30.5 3.2v18.6M27.7 3.2c-.2 7 .1 13 .5 18.6M25 3.2c0 7 .6 13 1.2 18.6" strokeWidth="1.1" />
+        </>
+      )}
+      {type === 'blackout' && (
+        <>
+          <path d="M5 3h7.5c-.3 7-.9 13-1.8 19H5zM31 3h-7.5c.3 7 .9 13 1.8 19H31z" fill="#8f9e8b" stroke="none" />
+          <path d="M3.5 2.5h29M5.5 3.2v18.6M8.2 3.2v18.6M10.8 3.2v18.6M30.5 3.2v18.6M27.8 3.2v18.6M25.2 3.2v18.6" strokeWidth="1.1" />
+        </>
+      )}
+      {type === 'double' && (
+        <>
+          <path d="M9 3h7.5v19H9zM27 3h-7.5v19H27z" fill="#ffffff" stroke="none" />
+          <path d="M12.6 3.2v18.6M15.4 3.2v18.6M23.4 3.2v18.6M20.6 3.2v18.6" strokeWidth="0.9" opacity="0.6" />
+          <path d="M4.5 3H10v19H4.5zM31.5 3H26v19h5.5z" fill="#7d6756" stroke="none" />
+          <path d="M3.5 2.5h29M5 3.2v18.6M7.4 3.2v18.6M9.8 3.2v18.6M31 3.2v18.6M28.6 3.2v18.6M26.2 3.2v18.6" strokeWidth="1.1" />
         </>
       )}
       {type === 'blind' && (
@@ -207,16 +223,21 @@ export function LightColorPicker({ items = LIGHT_PRESETS }: { items?: LightPrese
 }
 
 /**
- * 창문 스타일 4가지. id 를 주면 그 창문만, 없으면 방의 모든 창문에 적용.
+ * 창문 스타일 6가지와, 커튼이면 개폐·암막 색. id 를 주면 그 창문만(베란다 id 면 유리 중문), 없으면 방의 모든 창문에 적용.
  * 창마다 스타일이 다르면 아무것도 고르지 않은 상태로 보인다.
  */
 export function TreatmentPicker({ id, columns }: { id?: string; columns: string }) {
   const value = useLayoutStore((s) => {
-    const styles = new Set(s.openings.flatMap((o) => (o.kind === 'window' && (!id || o.id === id) ? [treatmentOf(o)] : [])));
+    const styles = new Set(dressingsOf(s, id).map(treatmentOf));
     return styles.size === 1 ? [...styles][0] : null;
   });
-  const setTreatment = useLayoutStore((s) => s.setTreatment);
-  return <Choices label="창문 스타일" value={value} options={TREATMENT_CHOICES} columns={columns} onChange={(t) => setTreatment(t, id)} />;
+  const setDressing = useLayoutStore((s) => s.setDressing);
+  return (
+    <div>
+      <Choices label="창문 스타일" value={value} options={TREATMENT_CHOICES} columns={columns} onChange={(treatment) => setDressing({ treatment }, id)} />
+      <CurtainOptions id={id} />
+    </div>
+  );
 }
 
 /** 지금 고른 천장 조명·창문 스타일 설명 한 줄 */
@@ -227,7 +248,7 @@ export function CeilingCaption() {
 
 export function TreatmentCaption() {
   const treatment = useLayoutStore((s) => {
-    const styles = new Set(s.openings.flatMap((o) => (o.kind === 'window' ? [treatmentOf(o)] : [])));
+    const styles = new Set(dressingsOf(s).map(treatmentOf));
     return styles.size > 1 ? null : getTreatment([...styles][0] ?? 'none');
   });
   if (!treatment) return <Caption name="창마다 다름" text="하나를 고르면 모든 창문에 적용돼요" />;

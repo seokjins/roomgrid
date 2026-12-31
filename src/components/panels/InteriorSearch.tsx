@@ -342,7 +342,7 @@ function WindowSection({ wide }: { wide: boolean }) {
   return (
     <section className="flex flex-col gap-1.5">
       <SectionTitle category="window" count={WINDOW_TREATMENTS.length} now={windows > 1 ? `창문 ${windows}개 모두 적용` : undefined} />
-      <TreatmentPicker columns={wide ? 'grid-cols-4' : 'grid-cols-2'} />
+      <TreatmentPicker columns={wide ? 'grid-cols-6' : 'grid-cols-3'} />
       <TreatmentCaption />
     </section>
   );

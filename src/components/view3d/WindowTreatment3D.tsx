@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
   BufferGeometry,
@@ -16,8 +16,12 @@ import {
 import { sunEntering } from '../../lib/roomLight';
 import { createTexture, edgeFadeTexture, paneGlowTexture } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
-import { BLIND_DROP, ROLLER_DROP, curtainBottom, curtainPanels } from '../../lib/treatments';
+import { toneColor } from '../../lib/colors';
+import { BLIND_DROP, ROLLER_DROP, TUCK_RISE, drapesOf, frontOf, isCurtain, railOf, tuckAt, type Cloth, type Drape } from '../../lib/treatments';
+import { treatmentOf } from '../../lib/openings';
 import { useLayoutStore } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
+import { DEFAULT_CURTAIN } from '../../data/interiorCatalog';
 import type { Room, WindowOpening } from '../../types/layout';
 import { M } from './coords';
 import { useDaylight } from './daylight';
@@ -28,15 +32,11 @@ import { useGeometry } from './pieces';
 import type { Hole } from './wallMarks';
 
 /**
- * 창문 스타일: 쉬폰 커튼 · 우드 블라인드 · 롤스크린.
+ * 창문 스타일: 쉬폰·암막·이중 커튼 · 우드 블라인드 · 롤스크린.
  * 모두 창의 위치·폭·높이·창대에서 매번 다시 계산하므로(늘려 쓰지 않음) 창을 옮기거나 키우면 그대로 따라간다.
  * 좌표는 벽 로컬 (m): +x 벽을 따라, +y 위, +z 방 안쪽.
  */
 
-/** 커튼 주름 간격 · 주름 깊이 · 벽에서 띄운 거리 (앞으로 나온 창대를 건드리지 않게) */
-const PLEAT = 0.088;
-const FOLD = 0.028;
-const CURTAIN_Z = 0.15;
 /** 블라인드 살: 폭 · 두께 · 간격 · 기울기 */
 const SLAT = { depth: 0.036, thick: 0.0028, pitch: 0.031, tilt: 0.62 };
 /** 블라인드·롤스크린이 창 몰딩 앞에 달리는 깊이 */
@@ -59,12 +59,10 @@ interface Props {
   flip: boolean;
 }
 
-/** 커튼 아랫단 (cm): 그 자리에 놓인 가구에 맞춤. 값이 달라질 때만 다시 그림 */
-function useCurtainBottoms({ win, hole, room, length, flip }: Props) {
-  const panels = curtainPanels(hole.u0, hole.u1, length);
-  const left = useLayoutStore((s) => curtainBottom(win, panels[0], length, flip, room, s.furniture));
-  const right = useLayoutStore((s) => curtainBottom(win, panels[1], length, flip, room, s.furniture));
-  return { panels, bottoms: [left, right] };
+/** 이 창에 드리운 천들. 앞에 놓인 가구에 맞추고, 모양이 실제로 달라질 때만 새 값을 돌려줌 */
+function useDrapes({ win, hole, room, length, flip }: Props): Drape[] {
+  const key = useLayoutStore((s) => JSON.stringify(drapesOf(win, hole, length, flip, room, s.furniture)));
+  return useMemo(() => JSON.parse(key) as Drape[], [key]);
 }
 
 interface ClothBuffers {
@@ -80,35 +78,61 @@ interface ClothBuffers {
 /** 얇은 쉬폰 한 겹의 불투명도와, 천이 겹칠수록 햇빛이 줄어드는 정도 */
 const SHEER = { veil: 0.7, absorb: 0.42 };
 
+/** 바닥에서 띄운 아랫단 (m) */
+const HEM = 0.015;
+
+/** 천을 가로로 자르는 높이들 (위 → 아래). 가구 뒤로 눕는 자리만 촘촘하게 */
+function rowsOf(top: number, behind: Drape['behind']): number[] {
+  const ys = Array.from({ length: 13 }, (_, i) => top + ((HEM - top) * i) / 12);
+  for (const n of behind) for (const up of [0, 0.25, 0.5, 0.75, 1]) ys.push(M(n.h + 0.5 + (TUCK_RISE - 0.5) * up));
+  return ys
+    .filter((y) => y <= top && y >= HEM)
+    .sort((a, b) => b - a)
+    .filter((y, i, all) => i === 0 || all[i - 1] - y > 0.004);
+}
+
 /** 주름진 커튼 한 폭의 꼭짓점을 채움. 위는 레일에 촘촘히 모이고 아래로 갈수록 자연스럽게 퍼짐 */
-function pleated([a, b]: [number, number], bottom: number, top: number, hole: Hole, seed: number, out: ClothBuffers) {
+function pleated(drape: Drape, front: number, top: number, hole: Hole, seed: number, out: ClothBuffers) {
+  const { pleats, behind, cloth } = drape;
+  const [a, b] = [M(drape.from), M(drape.to)];
   const width = b - a;
-  const pleats = Math.max(3, Math.round(width / PLEAT));
-  const cols = pleats * 12;
-  const rows = 18;
+  const cols = pleats * 10;
+  const rows = rowsOf(top, behind);
   const base = out.p.length / 3;
   // 주름마다 자리와 깊이가 조금씩 다르게 (아래쪽일수록 더)
   const wave = (k: number, t: number) =>
     Math.sin(k + 0.7 * t * Math.sin(k * 0.31 + seed)) * (1 + 0.3 * t * Math.sin(k * 0.17 + seed * 2.3)) + 0.26 * t * Math.sin(k * 0.5 + seed);
-  for (let r = 0; r <= rows; r++) {
-    const t = r / rows; // 0 = 위, 1 = 아래
-    const y = top + (bottom - top) * t;
-    const depth = FOLD * (0.72 + 0.4 * t);
-    // 허리에서 살짝 모였다가 밑단에서 다시 퍼짐
-    const waist = 1 - 0.035 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+  const turn = pleats * Math.PI * 2;
+  for (const y of rows) {
+    const t = (top - y) / (top - HEM); // 0 = 위, 1 = 아래
+    const depth = M(drape.fold) * (0.72 + 0.3 * t);
+    // 모아 둔 천은 허리에서 살짝 모였다가 밑단에서 다시 퍼짐
+    const waist = drape.spread ? 1 : 1 - 0.035 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
     for (let c = 0; c <= cols; c++) {
       const s = c / cols;
-      const k = s * pleats * Math.PI * 2;
+      const k = s * turn;
       const x = a + width * (0.5 + (s - 0.5) * waist);
-      const z = CURTAIN_Z + wave(k, t) * depth;
+      // 가구 뒤로 내려가는 자리에서는 겹 순서를 지키며 벽 쪽으로 눕음
+      const keep = behind.length ? tuckAt(x * 100, y * 100, behind, front) : 1;
+      const bend = behind.length ? (tuckAt(x * 100, y * 100 + 0.5, behind, front) - keep) / 0.005 : 0;
+      const w = wave(k, t);
+      const flat = M(drape.z) + w * depth;
       const e = 0.05;
-      const slope = ((wave(k + e, t) - wave(k - e, t)) * depth * pleats * Math.PI * 2) / (2 * e * width);
+      const slope = ((wave(k + e, t) - wave(k - e, t)) * depth * keep * turn) / (2 * e * width);
+      const rise = flat * bend;
       const len = Math.hypot(slope, 1);
-      out.p.push(x, y, z);
-      out.n.push(-slope / len, 0, 1 / len);
-      // 비스듬히 선 주름 옆면은 빛이 지나는 천이 두꺼워져 어둡고 덜 비침 → 창빛을 등지면 세로 결이 또렷해짐
-      const light = Math.exp(-SHEER.absorb * (len - 1));
-      out.c.push(light, light, light, 1 - (1 - SHEER.veil) ** len);
+      const size = Math.hypot(slope, rise, 1);
+      out.p.push(x, y, flat * keep);
+      out.n.push(-slope / size, -rise / size, 1 / size);
+      if (cloth === 'sheer') {
+        // 비스듬히 선 주름 옆면은 빛이 지나는 천이 두꺼워져 어둡고 덜 비침 → 창빛을 등지면 세로 결이 또렷해짐
+        const light = Math.exp(-SHEER.absorb * (len - 1));
+        out.c.push(light, light, light, 1 - (1 - SHEER.veil) ** len);
+      } else {
+        // 두꺼운 천: 벽 쪽으로 접혀 들어간 골에 은은한 그늘
+        const shade = 0.72 + 0.28 * Math.min(1, Math.max(0, 0.5 + 0.55 * w)) ** 0.8;
+        out.c.push(shade, shade, shade, 1);
+      }
       // 발광맵: 창 구멍이 그림 가운데 60% 에 오도록
       out.uv.push(0.2 + (0.6 * (x - M(hole.u0))) / M(hole.u1 - hole.u0), 0.2 + (0.6 * (y - M(hole.v0))) / M(hole.v1 - hole.v0));
       // 간접등 번짐: 바닥부터의 높이 (m) 그대로
@@ -116,7 +140,7 @@ function pleated([a, b]: [number, number], bottom: number, top: number, hole: Ho
     }
   }
   const w = cols + 1;
-  for (let r = 0; r < rows; r++) {
+  for (let r = 0; r < rows.length - 1; r++) {
     for (let c = 0; c < cols; c++) {
       const q = base + r * w + c;
       out.i.push(q, q + w, q + w + 1, q, q + w + 1, q + 1);
@@ -124,9 +148,9 @@ function pleated([a, b]: [number, number], bottom: number, top: number, hole: Ho
   }
 }
 
-function curtainGeometry(panels: [number, number][], bottoms: number[], top: number, hole: Hole) {
+function curtainGeometry(drapes: Drape[], front: number, top: number, hole: Hole) {
   const out: ClothBuffers = { p: [], n: [], uv: [], uv1: [], c: [], i: [] };
-  panels.forEach(([a, b], k) => pleated([M(a), M(b)], M(bottoms[k]), top, hole, k + 1, out));
+  drapes.forEach((d, k) => pleated(d, front, top, hole, k + 1, out));
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(out.p, 3));
   g.setAttribute('normal', new Float32BufferAttribute(out.n, 3));
@@ -143,24 +167,33 @@ export function plainCloth(g: BufferGeometry) {
   return g;
 }
 
-/** 커튼·롤스크린의 반투명 천 재질. 햇빛이 비친 밝기(emissive)도 천 두께(정점 색)를 따라 밝고 어두워짐 */
-export function sheerMaterial(kind: 'chiffon' | 'roller') {
+/** 암막 천의 색을 바꿈. 재질의 값만 고치므로 형상·셰이더·텍스처는 그대로 */
+function dye(material: MeshPhysicalMaterial, color: string) {
+  material.color.set(color);
+  material.sheenColor.set(toneColor(color, 0.35));
+}
+
+/**
+ * 커튼·롤스크린의 천 재질. 햇빛이 비친 밝기(emissive)도 천 두께(정점 색)를 따라 밝고 어두워짐.
+ * 암막 천은 빛나지 않고 비치지도 않지만, 셰이더를 하나 더 만들지 않도록 같은 구성에 값만 다르게 씀
+ */
+export function sheerMaterial(kind: 'chiffon' | 'roller' | 'blackout') {
   const map = createTexture(paneGlowTexture());
   map.wrapS = map.wrapT = ClampToEdgeWrapping;
   const material = new MeshPhysicalMaterial({
-    color: kind === 'chiffon' ? '#fdfaf4' : '#f4f1ea',
+    color: kind === 'roller' ? '#f4f1ea' : '#fdfaf4',
     roughness: 0.92,
-    specularIntensity: 0.4,
+    specularIntensity: kind === 'blackout' ? 0.25 : 0.4,
     // 비스듬히 볼 때 천 가장자리에 도는 보풀 빛
-    sheen: 0.45,
-    sheenRoughness: 0.5,
+    sheen: kind === 'blackout' ? 0.3 : 0.45,
+    sheenRoughness: kind === 'blackout' ? 0.8 : 0.5,
     sheenColor: new Color('#fffaf2'),
     side: DoubleSide,
     emissiveMap: map,
     vertexColors: true,
     transparent: true,
-    opacity: kind === 'chiffon' ? 1 : 0.93,
-    userData: { trace: 'cloth' satisfies TraceTag },
+    opacity: kind === 'roller' ? 0.93 : 1,
+    userData: { trace: (kind === 'blackout' ? 'drape' : 'cloth') satisfies TraceTag },
   });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
@@ -235,27 +268,79 @@ function CurtainWash({ geometry, glow, height }: { geometry: BufferGeometry; glo
   );
 }
 
-/** 쉬폰 커튼: 사인파 주름의 얇은 천 두 폭 + 천장 레일. top = 레일 높이 (m), glow = 커튼을 물들이는 간접등 */
-export function ChiffonCurtain({ top, glow, ...props }: Props & { top: number; glow: Glow | null }) {
-  const { win, hole, length, room } = props;
-  const { panels, bottoms } = useCurtainBottoms(props);
-  const material = useSheer(win, 'chiffon');
-  const geometry = useGeometry(
-    () => curtainGeometry(panels, bottoms, top, hole),
-    [...panels.flat(), ...bottoms, top, hole.u0, hole.u1, hole.v0, hole.v1],
+/** 암막 천. 색을 끌어서 고르는 동안에는 저장 없이 이 재질의 색만 바로 바꿈 */
+function useBlackout(win: WindowOpening) {
+  const material = useMemo(() => sheerMaterial('blackout'), []);
+  useEffect(
+    () => () => {
+      material.emissiveMap?.dispose();
+      material.dispose();
+    },
+    [material],
   );
-  const x0 = Math.max(0.02, M(panels[0][0]) - 0.03);
-  const x1 = Math.min(M(length) - 0.02, M(panels[1][1]) + 0.03);
+  const color = win.curtainColor ?? DEFAULT_CURTAIN;
+  useLayoutEffect(() => {
+    const paint = () => {
+      const { curtainDraft } = useUiStore.getState();
+      dye(material, curtainDraft?.ids.includes(win.id) ? curtainDraft.color : color);
+    };
+    paint();
+    return useUiStore.subscribe((s, before) => s.curtainDraft !== before.curtainDraft && paint());
+  }, [material, color, win.id]);
+  return material;
+}
+
+interface CurtainProps extends Props {
+  /** 레일 높이 (m) */
+  top: number;
+  /** 커튼을 물들이는 간접등 */
+  glow: Glow | null;
+}
+
+/** 한 겹(왼쪽·오른쪽 두 폭) */
+function ClothLayer({ drapes, material, order, top, glow, win, hole, room }: CurtainProps & { drapes: Drape[]; material: MeshPhysicalMaterial; order: number }) {
+  const front = frontOf(win);
+  const geometry = useGeometry(() => curtainGeometry(drapes, front, top, hole), [drapes, front, top, hole.u0, hole.u1, hole.v0, hole.v1]);
+  return (
+    <>
+      <mesh geometry={geometry} material={material} renderOrder={order} />
+      {glow && <CurtainWash geometry={geometry} glow={glow} height={M(room.wallHeight)} />}
+    </>
+  );
+}
+
+function SheerLayer(props: CurtainProps & { drapes: Drape[] }) {
+  return <ClothLayer {...props} material={useSheer(props.win, 'chiffon')} order={3} />;
+}
+/** 비치는 천과 겹쳐 보일 때 뒤가 비치도록 먼저 그림 */
+function BlackoutLayer(props: CurtainProps & { drapes: Drape[] }) {
+  return <ClothLayer {...props} material={useBlackout(props.win)} order={2} />;
+}
+
+/** 커튼: 천장 레일 + 사인파 주름의 천 두 폭 (이중 커튼은 두 겹) */
+export function Curtain(props: CurtainProps) {
+  const { hole, length, top } = props;
+  const drapes = useDrapes(props);
+  const layers = useMemo(() => (['sheer', 'blackout'] as Cloth[]).map((cloth) => drapes.filter((d) => d.cloth === cloth)), [drapes]);
+  const [from, to] = railOf(hole, length);
+  const x0 = Math.max(0.02, M(from) - 0.03);
+  const x1 = Math.min(M(length) - 0.02, M(to) + 0.03);
   const white = paintMat('#f4f2ee', 0.4);
   return (
     <>
-      <mesh geometry={geometry} material={material} renderOrder={3} />
-      {glow && <CurtainWash geometry={geometry} glow={glow} height={M(room.wallHeight)} />}
+      {layers[0].length > 0 && <SheerLayer {...props} drapes={layers[0]} />}
+      {layers[1].length > 0 && <BlackoutLayer {...props} drapes={layers[1]} />}
       <Merged>
-        <RBox args={[x1 - x0, 0.018, 0.03]} radius={0.003} position={[(x0 + x1) / 2, top + 0.009, CURTAIN_Z]} material={white} castShadow={false} />
-        {[x0, x1].map((x) => (
-          <RBox key={x} args={[0.012, 0.024, 0.036]} radius={0.003} position={[x, top + 0.008, CURTAIN_Z]} material={white} castShadow={false} />
-        ))}
+        {layers.map(([d]) =>
+          d ? (
+            <group key={d.cloth}>
+              <RBox args={[x1 - x0, 0.018, 0.026]} radius={0.003} position={[(x0 + x1) / 2, top + 0.009, M(d.z)]} material={white} castShadow={false} />
+              {[x0, x1].map((x) => (
+                <RBox key={x} args={[0.012, 0.024, 0.032]} radius={0.003} position={[x, top + 0.008, M(d.z)]} material={white} castShadow={false} />
+              ))}
+            </group>
+          ) : null,
+        )}
       </Merged>
     </>
   );
@@ -355,40 +440,49 @@ export function RollerParts({ hole, room }: { hole: Hole; room: Room }) {
 }
 
 /**
- * 얇은 천의 그림자 재질. 그림자 맵의 칸을 바둑판처럼 걸러 햇빛이 절반쯤 새게 한다.
+ * 천의 그림자 재질. 그림자 맵의 칸을 걸러 햇빛이 일부만 새게 한다. 가로 uv 는 주름 번호.
  * 그림자를 읽는 셰이더(sunShadowGlsl)가 늘 2×2 칸을 함께 읽으므로, 무늬가 보이지 않고 고르게 옅은 그늘이 된다.
  */
-const sheerShadow = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-sheerShadow.onBeforeCompile = (shader) => {
-  shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vPleat;\nvoid main() {\n  vPleat = uv.x;');
-  shader.fragmentShader = shader.fragmentShader.replace(
-    'void main() {',
-    `varying float vPleat;
+function clothShadow(name: string, discard: string) {
+  const m = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vPleat;\nvoid main() {\n  vPleat = uv.x;');
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'void main() {',
+      `varying float vPleat;
 void main() {
   ivec2 cell = ivec2( gl_FragCoord.xy ) & 1;
-  // 주름이 접힌 자리는 천이 겹쳐 조금 더 짙음 (3/4), 나머지는 절반
-  bool fold = abs( fract( vPleat ) - 0.5 ) < 0.17;
-  if ( cell.x + cell.y == ( fold ? 2 : 1 ) ) discard;`,
-  );
+  float off = abs( fract( vPleat ) - 0.5 );
+  ${discard}`,
+    );
+  };
+  m.customProgramCacheKey = () => name;
+  return m;
+}
+const SHADOW: Record<Cloth, MeshDepthMaterial> = {
+  // 얇은 천: 햇빛의 3/4 이 지나고, 주름이 접힌 자리는 절반
+  sheer: clothShadow('sheer-shadow', 'if ( cell.x + cell.y == 1 || ( off > 0.06 && cell.x + cell.y == 2 ) ) discard;'),
+  // 암막: 여덟 칸 가운데 한 칸만 새어 1/8 쯤
+  blackout: clothShadow('blackout-shadow', 'ivec2 pair = ( ivec2( gl_FragCoord.xy ) >> 1 ) & 1; if ( pair.x == pair.y && cell.x + cell.y == 2 ) discard;'),
 };
-sheerShadow.customProgramCacheKey = () => 'sheer-shadow';
 
-/** 커튼 한 폭의 그림자 (가로 uv 가 주름 번호) */
-function SheerShadow({ from, to, bottom, top }: { from: number; to: number; bottom: number; top: number }) {
+/** 커튼 한 폭의 그림자 */
+function DrapeShadow({ drape, top }: { drape: Drape; top: number }) {
+  const { from, to, pleats, z, cloth } = drape;
+  const [a, b] = [M(from), M(to)];
   const geometry = useGeometry(() => {
-    const g = new PlaneGeometry(to - from, top - bottom);
-    const pleats = Math.max(3, Math.round((to - from) / PLEAT));
+    const g = new PlaneGeometry(b - a, top - HEM);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * pleats);
     return g;
-  }, [from, to, bottom, top]);
-  return <mesh geometry={geometry} position={[(from + to) / 2, (top + bottom) / 2, CURTAIN_Z]} material={shadowOnlyMat()} customDepthMaterial={sheerShadow} castShadow />;
+  }, [a, b, top, pleats]);
+  return <mesh geometry={geometry} position={[(a + b) / 2, (top + HEM) / 2, M(z)]} material={shadowOnlyMat()} customDepthMaterial={SHADOW[cloth]} castShadow />;
 }
 
 /** 햇빛 그림자 전용: 벽이 잘려 커튼이 안 보여도 바닥에 커튼·살 그림자가 생김 */
 export function TreatmentShadow(props: Props) {
   const { win, hole, room } = props;
-  const { panels, bottoms } = useCurtainBottoms(props);
+  const drapes = useDrapes(props);
   const mat = shadowOnlyMat();
   const box = (key: string, position: V3, size: V3, tilt = 0) => (
     <mesh key={key} position={position} rotation={[tilt, 0, 0]} material={mat} castShadow>
@@ -397,16 +491,18 @@ export function TreatmentShadow(props: Props) {
   );
   // 천의 바깥 옆면: 해가 벽과 나란할 때 천과 벽 사이로 샌 빛이 옆 벽에 가는 줄로 맺히지 않게 막음
   const side = (x: number, y0: number, y1: number, z: number) => box(`side-${x}`, [x, (y0 + y1) / 2, z / 2], [0.006, y1 - y0, z]);
-  if (win.treatment === 'chiffon') {
+  if (isCurtain(treatmentOf(win))) {
     const top = M(room.wallHeight) - 0.02;
+    // 두 겹이면 앞쪽 천의 옆을 막음
+    const [left, right] = drapes.slice(-2);
     return (
       <>
         <Merged>
-          {side(M(panels[0][0]), M(bottoms[0]), top, CURTAIN_Z)}
-          {side(M(panels[1][1]), M(bottoms[1]), top, CURTAIN_Z)}
+          {side(M(left.from), HEM, top, M(left.z))}
+          {side(M(right.to), HEM, top, M(right.z))}
         </Merged>
-        {panels.map(([a, b], k) => (
-          <SheerShadow key={k} from={M(a)} to={M(b)} bottom={M(bottoms[k])} top={top} />
+        {drapes.map((d, k) => (
+          <DrapeShadow key={k} drape={d} top={top} />
         ))}
       </>
     );

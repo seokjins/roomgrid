@@ -197,7 +197,7 @@ export function OpeningInspector({ variant, className = '' }: { variant: Variant
   const styleControls = op.kind === 'window' && (
     <div>
       <p className="mb-1 text-[10px] font-semibold text-slate-400">창문 스타일</p>
-      <TreatmentPicker id={op.id} columns={sheet ? 'grid-cols-4' : 'grid-cols-2'} />
+      <TreatmentPicker id={op.id} columns="grid-cols-3" />
     </div>
   );
 

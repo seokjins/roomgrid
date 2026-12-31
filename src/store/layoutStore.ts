@@ -17,7 +17,8 @@ import { FRAME_DEFAULT, clampFrame, findFrameSpot, frameOpeningOverlaps, placeFr
 import { findUnitSpot, moveOnWall, rehang, turnToNextWall, wallSpot } from '../lib/wallUnits';
 import { beyond, canAttach, fitDoor, sameVeranda, carryItems, fromZone, inVeranda, newVeranda, roomItems, roomOpenings, sanitizeVeranda, clampDepth, seatOut, seatsOut, toZone, VERANDA_ID, verandaSpot, zoneAt, zoneOf } from '../lib/veranda';
 import { ENTRYWAY_ID, newEntryway, sanitizeEntryway } from '../lib/entryway';
-import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, treatmentOf, widthRange } from '../lib/openings';
+import { MAX_OPENINGS, clampOpeningSize, defaultOpening, placeOpening, resizedOffset, widthRange } from '../lib/openings';
+import { dressWindows } from '../lib/dressing';
 import { findOpeningSpot } from '../lib/openingSpot';
 import type {
   DoorHinge,
@@ -39,7 +40,7 @@ import type {
   Wall,
   WallFinish,
   WallFrame,
-  WindowTreatment,
+  WindowDressing,
 } from '../types/layout';
 
 export type OpeningPatch = Partial<{
@@ -123,8 +124,8 @@ export interface LayoutState {
   moveOpening: (id: string, wall: Wall, offset: number) => boolean;
   /** 문·창문 치수·경첩·열림 방향 변경 (방·벽 범위로 보정, 폭은 가운데/붙은 모서리 기준으로 조정) */
   updateOpening: (id: string, patch: OpeningPatch) => void;
-  /** 창문 스타일(커튼·블라인드) 변경. id 를 주지 않으면 모든 창문에 */
-  setTreatment: (treatment: WindowTreatment, id?: string) => void;
+  /** 창문 스타일(커튼·블라인드)·암막 색·개폐 변경. id 를 주지 않으면 모든 창문에, 베란다 id 면 유리 중문에 */
+  setDressing: (patch: WindowDressing, id?: string) => void;
   /** 벽걸이 액자 추가. 네 벽 모두 자리가 없으면 false */
   addWallFrame: () => boolean;
   /** 액자를 벽 위 원하는 위치로 (문·창문·다른 액자를 피한 가장 가까운 자리). 자리가 없으면 false */
@@ -683,15 +684,10 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     });
   },
 
-  setTreatment: (treatment, id) => {
+  setDressing: (patch, id) => {
     const s = get();
-    const differs = (o: Opening) => o.kind === 'window' && (!id || o.id === id) && treatmentOf(o) !== treatment;
-    if (!s.openings.some(differs)) return;
-    set({
-      openings: s.openings.map((o) => (differs(o) ? ({ ...o, treatment } as Opening) : o)),
-      dirty: true,
-      ...recordHistory(s, null),
-    });
+    const next = dressWindows(s, patch, id);
+    if (next) set({ ...next, dirty: true, ...recordHistory(s, null) });
   },
 
   resetOpening: (id) => {

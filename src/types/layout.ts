@@ -101,17 +101,28 @@ interface OpeningBase {
   width: number;
 }
 
-/** 창문 스타일: 없음 · 화이트 쉬폰 커튼 · 우드 블라인드 · 화이트 롤스크린 */
-export type WindowTreatment = 'none' | 'chiffon' | 'blind' | 'roller';
+/** 창문 스타일: 없음 · 쉬폰 커튼 · 암막 커튼 · 이중 커튼(쉬폰 + 암막) · 우드 블라인드 · 화이트 롤스크린 */
+export type WindowTreatment = 'none' | 'chiffon' | 'blackout' | 'double' | 'blind' | 'roller';
 
-export interface WindowOpening extends OpeningBase {
+/** 커튼 개폐: 열림(양옆 모음) · 반열림 · 닫힘 */
+export type CurtainState = 'open' | 'half' | 'closed';
+
+/** 창에 단 커튼·블라인드. 셋 모두 이전 저장본에는 없을 수 있음 */
+export interface WindowDressing {
+  /** 없으면 없음(none)으로 봄 */
+  treatment?: WindowTreatment;
+  /** 암막 커튼의 색 (#RRGGBB). 없으면 웜 베이지 */
+  curtainColor?: string;
+  /** 없으면 열림 */
+  curtainState?: CurtainState;
+}
+
+export interface WindowOpening extends OpeningBase, WindowDressing {
   kind: 'window';
   /** 바닥에서 창문 하단까지 높이 (cm). 10cm 이하면 바닥까지 닿는 통창 */
   sillHeight: number;
   /** 창 높이 (cm) */
   height: number;
-  /** 커튼·블라인드. 이전 저장본에는 없음 → 없음(none)으로 봄 */
-  treatment?: WindowTreatment;
   /** 베란다와 방 사이의 유리 중문이면 그 너머의 베란다. 화면을 그릴 때만 계산해 붙이고 저장하지 않음 (lib/veranda) */
   veranda?: BeyondDoor;
 }
@@ -166,7 +177,8 @@ export type VerandaDoorAlign = 'left' | 'center' | 'right';
 export type VerandaFloor = 'lightGray' | 'beige' | 'terrazzo' | 'deck' | 'grass' | 'slate';
 
 /** 외벽 바깥에 붙는 베란다. 방마다 하나 */
-export interface Veranda {
+/** 커튼 값은 창문이 없는 벽에 붙인 베란다의 중문에만 씀. 창문이 있으면 중문이 그 창문의 커튼을 따름 */
+export interface Veranda extends WindowDressing {
   /** 선택할 때 가구·창문과 같은 방식으로 쓰는 고정 id */
   id: 'veranda';
   /** 붙은 벽 */

@@ -18,6 +18,7 @@ import { COVE_RISE, coveWalls } from '../../lib/ceiling';
 import { mixColor, skirtingColor } from '../../lib/colors';
 import { FLOOR_GLOSS, finishSpec, readyFine, type FinishSpec } from '../../lib/finishes';
 import { loadFine } from '../../lib/finishLoader';
+import { isCurtain } from '../../lib/treatments';
 import { BASEBOARD, CASING, wallLift } from '../../lib/wallRelief';
 import { doorSwing, hingeAtStart, type DoorSwing } from '../../lib/geometry';
 import { FLOOR_WINDOW_SILL, treatmentOf } from '../../lib/openings';
@@ -44,7 +45,7 @@ import { useMeterPlane } from './soft';
 import { Veranda3D } from './Veranda3D';
 import { Louvers, Wainscot, asLouver, useLouverCleanup } from './WallRelief';
 import { SelectedOutline, WALL_T, WallGuide, WallPick, type Hole } from './wallMarks';
-import { ChiffonCurtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, showGlow, type Glow } from './WindowTreatment3D';
+import { Curtain, RollerParts, RollerScreen, TreatmentShadow, WoodBlind, showGlow, type Glow } from './WindowTreatment3D';
 
 const WALLS: Wall[] = ['N', 'E', 'S', 'W'];
 const T = WALL_T;
@@ -845,10 +846,10 @@ function WallMesh({ wall, room, openings, finish, selectedId, onSelect, showGuid
           {windows.map(({ op, hole }) => {
             const style = treatmentOf(op);
             if (style === 'roller') return <RollerScreen key={op.id} win={op} hole={hole} room={room} />;
-            if (style !== 'chiffon') return null;
+            if (!isCurtain(style)) return null;
             // 커튼박스 간접등은 벽보다 앞에 있는 커튼도 물들임
             const wash = grooved && coveOn ? { ...glow, opacity: glow.opacity * 0.8 } : null;
-            return <ChiffonCurtain key={op.id} win={op} hole={hole} room={room} length={t.length} flip={t.flip} top={railTop} glow={wash} />;
+            return <Curtain key={op.id} win={op} hole={hole} room={room} length={t.length} flip={t.flip} top={railTop} glow={wash} />;
           })}
         </DecorLayer>
       </WallSide>

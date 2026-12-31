@@ -1,5 +1,6 @@
 import { DEFAULT_OPENINGS } from '../data/mockLayout';
-import type { DoorHinge, DoorOpening, DoorSwingDir, Opening, Room, Wall, WindowOpening, WindowTreatment } from '../types/layout';
+import type { CurtainState, DoorHinge, DoorOpening, DoorSwingDir, Opening, Room, Wall, WindowDressing, WindowOpening, WindowTreatment } from '../types/layout';
+import { normalizeColor } from './colors';
 import { clamp, hingeAtStart, snap } from './geometry';
 
 /**
@@ -84,10 +85,18 @@ export function hingeFor(wall: Wall, atStart: boolean): DoorHinge {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-const TREATMENTS: WindowTreatment[] = ['none', 'chiffon', 'blind', 'roller'];
+const TREATMENTS: WindowTreatment[] = ['none', 'chiffon', 'blackout', 'double', 'blind', 'roller'];
+const CURTAIN_STATES: CurtainState[] = ['open', 'half', 'closed'];
 
 /** 창문 스타일 (이전 저장본처럼 값이 없으면 없음) */
 export const treatmentOf = (win: Pick<WindowOpening, 'treatment'>): WindowTreatment => win.treatment ?? 'none';
+
+/** 커튼·블라인드 값만 골라 담음. 없는 값은 넣지 않음 */
+export const dressingOf = ({ treatment, curtainColor, curtainState }: WindowDressing): WindowDressing => ({ ...(treatment && { treatment }), ...(curtainColor && { curtainColor }), ...(curtainState && { curtainState }) });
+
+/** 저장본의 커튼 값에서 모르는 값과 기본값(열림)을 뺌 */
+export const sanitizeDressing = (v: WindowDressing): WindowDressing =>
+  dressingOf({ treatment: TREATMENTS.find((t) => t === v.treatment), curtainColor: normalizeColor(v.curtainColor), curtainState: CURTAIN_STATES.find((c) => c === v.curtainState && c !== 'open') });
 
 /**
  * 저장본 호환: 이전 버전에 없던 필드(문 높이·열림 방향, 'start'/'end' 경첩, 창 높이·창대 높이)를 기본값으로 채움.
@@ -99,10 +108,10 @@ export function sanitizeOpening(op: Opening): Opening {
   if (op.kind === 'window') {
     const sillHeight = isNum(raw.sillHeight) ? raw.sillHeight : WINDOW_DEFAULT.sillHeight;
     const height = isNum(raw.height) ? raw.height : WINDOW_DEFAULT.height;
-    const { treatment: saved, ...rest } = op;
-    const treatment = TREATMENTS.find((t) => t === saved);
-    if (sillHeight === op.sillHeight && height === op.height && treatment === saved) return op;
-    return { ...rest, sillHeight, height, ...(treatment && { treatment }) } satisfies WindowOpening;
+    const { treatment, curtainColor, curtainState, ...rest } = op;
+    const dressing = sanitizeDressing(op);
+    if (sillHeight === op.sillHeight && height === op.height && dressing.treatment === treatment && dressing.curtainColor === curtainColor && dressing.curtainState === curtainState) return op;
+    return { ...rest, sillHeight, height, ...dressing } satisfies WindowOpening;
   }
   let hinge: DoorHinge;
   if (raw.hinge === 'left' || raw.hinge === 'right') hinge = raw.hinge;
@@ -274,7 +283,7 @@ function shallowEqual(a: object, b: object) {
 /** 개구부의 기본 위치·크기 (같은 id 의 초기값, 없으면 종류별 기본 치수를 현재 벽 가운데에). 커튼·블라인드는 그대로 둠 */
 export function defaultOpening(op: Opening, room: Room): Opening {
   const base = DEFAULT_OPENINGS.find((o) => o.id === op.id && o.kind === op.kind);
-  if (base) return op.kind === 'window' && op.treatment ? ({ ...base, treatment: op.treatment } as WindowOpening) : base;
+  if (base) return op.kind === 'window' && op.treatment ? ({ ...base, ...dressingOf(op) } as WindowOpening) : base;
   if (op.kind === 'door') {
     return { ...op, ...DOOR_DEFAULT, offset: (wallLength(op.wall, room) - DOOR_DEFAULT.width) / 2 };
   }

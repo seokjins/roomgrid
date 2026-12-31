@@ -189,7 +189,7 @@ export function InsidePanel({ preset, onPreset, saving, onSave, onRender, above 
                 </div>
               </div>
             )}
-            {tool === 'window' && hasWindow && <TreatmentPicker columns="grid-cols-4" />}
+            {tool === 'window' && hasWindow && <TreatmentPicker columns="grid-cols-6" />}
             {tool === 'fov' && <FovSlider className="flex" />}
           </div>
         )}
@@ -266,7 +266,7 @@ export function InsideBar({ preset, onPreset, saving, onSave, onRender, above }:
               </div>
             </div>
           )}
-          {tool === 'window' && <TreatmentPicker columns="grid-cols-4" />}
+          {tool === 'window' && <TreatmentPicker columns="grid-cols-3" />}
           {tool === 'fov' && <FovSlider className="flex" />}
         </div>
       )}

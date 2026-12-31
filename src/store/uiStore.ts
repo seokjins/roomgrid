@@ -38,6 +38,8 @@ interface UiState {
   focusShowroomItem: (id: string) => void;
   /** 실사 렌더 창이 열려 있는지: 하루 재생을 멈춰 얼린 장면과 시각이 어긋나지 않게 함 (저장하지 않음) */
   rendering: boolean;
+  /** 색을 끌어서 고르는 중인 암막 커튼: 확정하기 전까지 3D 재질의 색만 바꿈. ids = 3D 창 id (저장하지 않음) */
+  curtainDraft: { ids: string[]; color: string } | null;
   setFov: (fov: number) => void;
   /** 휴대폰에서 치수·색 패널을 펼쳐 둔 가구·문·창·액자 id (다른 것을 고르면 저절로 접힘, 저장하지 않음) */
   sizeFor: string | null;
@@ -113,6 +115,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   showroomFocus: null,
   focusShowroomItem: (id) => set((s) => ({ showroomFocus: { id, nonce: (s.showroomFocus?.nonce ?? 0) + 1 } })),
   rendering: false,
+  curtainDraft: null,
   setFov: (fov) => set({ fov: Math.min(Math.max(fov, FOV.min), FOV.max) }),
   sizeFor: null,
   setSizeFor: (sizeFor) => set({ sizeFor }),

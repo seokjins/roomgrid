@@ -1,8 +1,10 @@
-import { accentShownColor, floorColorLabel, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallColors, wallShownColor } from '../data/interiorCatalog';
+import { DEFAULT_CURTAIN, accentShownColor, floorColorLabel, floorShownColor, getCeilingLight, getFloor, getLight, getTreatment, getWall, wallColors, wallShownColor } from '../data/interiorCatalog';
 import { getCoaching } from './coaching';
 import { colorLabel } from './colors';
 import { getConflicts } from './diagnostics';
 import { WALL_PLAN_LABEL, treatmentOf } from './openings';
+import { curtainStateOf, hasBlackout, isCurtain } from './treatments';
+import type { WindowOpening } from '../types/layout';
 import { spaceRect } from './veranda';
 import { PASSAGE_LEVEL_LABEL, minPassage } from './passage';
 import { loadAppIcon } from './appIcon';
@@ -38,6 +40,10 @@ function buildInfo(): SheetInfo {
   // 창마다 스타일이 다르면 모두 적음 (커튼이 없는 창은 빼고)
   const treatments = [...new Set(openings.map((o) => (o.kind === 'window' ? treatmentOf(o) : 'none')))].filter((t) => t !== 'none');
 
+  const curtains = openings.filter((o): o is WindowOpening => o.kind === 'window' && isCurtain(treatmentOf(o)));
+  const drawn = curtains.some((o) => curtainStateOf(o) === 'closed') ? '닫힘' : curtains.some((o) => curtainStateOf(o) === 'half') ? '반열림' : '';
+  const dyed = curtains.find((o) => hasBlackout(treatmentOf(o)));
+
   const windows = [...new Set(openings.flatMap((o) => (o.kind === 'window' ? [FACING_LABEL[wallFacing(o.wall, facing)]] : [])))];
 
   return {
@@ -49,7 +55,7 @@ function buildInfo(): SheetInfo {
         ? [{ text: `포인트월 ${WALL_PLAN_LABEL[accent.wall]} ${getWall(accent.wallId).name} (${colorLabel(accent.color, wallColors(accent.wallId))})`, color: accentShownColor(accent) }]
         : []),
       { text: `조명 ${getCeilingLight(interior.ceilingLight).short}${interior.coveOn ? '·간접등' : ''} ${getLight(interior.lightId).name}` },
-      ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}` }] : []),
+      ...(treatments.length ? [{ text: `창 ${treatments.map((t) => getTreatment(t).short).join('·')}${drawn ? ` (${drawn})` : ''}`, ...(dyed && { color: dyed.curtainColor ?? DEFAULT_CURTAIN }) }] : []),
     ],
     context: `${windows.length ? `창 ${windows.join('·')}` : '창 없음'} · ${formatHour(hour)} ${sun.phase.label} · ${s.title} · ${date} 저장`,
     diagnosis:

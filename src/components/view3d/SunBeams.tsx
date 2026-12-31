@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, BackSide, BoxGeometry, Color, Matrix3, NormalBlending, ShaderMaterial, Vector3, type Mesh } from 'three';
 import { wallBoxes, type WallBox } from '../../lib/innerWalls';
 import { sunHitsWall } from '../../lib/sun';
-import { sunWindows } from '../../lib/veranda';
+import { sunWindows, type SunWindow } from '../../lib/veranda';
 import type { Furniture, Opening, Room, WindowOpening } from '../../types/layout';
 import { M, wallSpan, wallTransform } from './coords';
 import { useDaylight } from './daylight';
@@ -136,7 +136,7 @@ const dustLevel = (hour: number) => Math.max(0, Math.min(1, (hour - DUST_HOURS[0
 const FX_STRENGTH = 0.3;
 
 /** 창 하나의 자리와 방향 (m) */
-function shapeOf(win: WindowOpening, room: Room) {
+function shapeOf(win: SunWindow, room: Room) {
   const t = wallTransform(win.wall, room);
   const [u0, u1] = wallSpan(win.offset, win.width, t.length, t.flip);
   const along = new Vector3(Math.cos(t.rotationY), 0, -Math.sin(t.rotationY));
@@ -144,7 +144,7 @@ function shapeOf(win: WindowOpening, room: Room) {
   const center = new Vector3(...t.position).addScaledVector(along, M((u0 + u1) / 2));
   center.y = M(win.sillHeight + win.height / 2);
   // 창틀 두께(5cm)만큼 안쪽 유리 면적으로
-  return { along, inward, center, halfW: M(win.width) / 2 - 0.05, halfH: M(win.height) / 2 - 0.05 };
+  return { along, inward, center, halfW: M(win.width) / 2 - 0.05, halfH: M(win.height) / 2 - 0.05, beam: win.beam };
 }
 
 function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: WallBox[] }) {
@@ -199,7 +199,7 @@ function Beam({ win, room, walls }: { win: WindowOpening; room: Room; walls: Wal
       // 창에 비스듬히 스칠수록 들어오는 빛이 줄어듦
       const facing = sunHitsWall(sun, win.wall) ? Math.max(0, travel.dot(inward)) : 0;
       const sunny = Math.min(1, sun.sunIntensity / 4) * Math.sqrt(facing);
-      const strength = sunny * (inside ? DUST[fx ? 1 : 0] * dustLevel(hour) : 0.7 * (fx ? FX_STRENGTH : 1));
+      const strength = sunny * (shape.beam ?? 1) * (inside ? DUST[fx ? 1 : 0] * dustLevel(hour) : 0.7 * (fx ? FX_STRENGTH : 1));
       if (mesh.current) mesh.current.visible = strength > 0.001;
       if (strength <= 0.001) return;
       const u = mat.uniforms;

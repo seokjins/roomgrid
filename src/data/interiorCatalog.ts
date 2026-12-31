@@ -303,14 +303,29 @@ export const LIGHT_POWERS: ChoiceOption<LightPower>[] = [
 
 export const WINDOW_TREATMENTS: ChoiceOption<WindowTreatment>[] = [
   { id: 'none', label: '없음', short: '없음', description: '깔끔한 창틀과 이중 유리' },
-  { id: 'chiffon', label: '화이트 쉬폰 커튼', short: '쉬폰 커튼', description: '햇빛이 은은하게 비치는 양쪽 커튼' },
+  { id: 'chiffon', label: '화이트 쉬폰 커튼', short: '쉬폰 커튼', description: '햇빛이 은은하게 비치는 속커튼' },
+  { id: 'blackout', label: '암막 커튼', short: '암막 커튼', description: '빛을 막는 두꺼운 패브릭 커튼' },
+  { id: 'double', label: '이중 커튼 (쉬폰 + 암막)', short: '이중 커튼', description: '안쪽 쉬폰과 바깥쪽 암막을 겹친 커튼' },
   { id: 'blind', label: '우드 블라인드', short: '우드 블라인드', description: '상단만 내린 수평 원목 슬랫' },
   { id: 'roller', label: '화이트 롤스크린', short: '롤스크린', description: '반투명 스크린과 알루미늄 바' },
 ];
 
+/** 암막 커튼 추천 색 */
+export const CURTAIN_COLORS: readonly ColorPreset[] = [
+  { label: '크림 아이보리', value: '#F3EFE6' },
+  { label: '웜 베이지', value: '#D8CBB8' },
+  { label: '오트밀 그레이', value: '#C8C4BC' },
+  { label: '쿨 라이트 그레이', value: '#B8BDC4' },
+  { label: '차콜 그레이', value: '#4A4E54' },
+  { label: '세이지 그린', value: '#8F9E8B' },
+  { label: '딥 네이비', value: '#2E3B4E' },
+  { label: '모카 브라운', value: '#7D6756' },
+];
+export const DEFAULT_CURTAIN = '#D8CBB8';
+
 /** 천장 조명·창문 스타일도 인테리어 검색에서 찾을 수 있도록 키워드 제공 */
 export const CEILING_KEYWORDS = ['조명', '천장', '매입등', '다운라이트', '라인등', '라인 조명', '간접등', '간접조명', '커튼박스', '코브', '실내등', '전원', 'downlight', 'linear', 'cove', 'led'];
-export const TREATMENT_KEYWORDS = ['창문', '커튼', '쉬폰', '시폰', '블라인드', '우드', '롤스크린', '스크린', '차광', '창', 'curtain', 'blind', 'roller'];
+export const TREATMENT_KEYWORDS = ['창문', '커튼', '쉬폰', '시폰', '블라인드', '우드', '롤스크린', '스크린', '차광', '암막', '이중', '창', 'curtain', 'blind', 'roller'];
 
 export const getCeilingLight = (id: CeilingLightType) => CEILING_LIGHTS.find((c) => c.id === id) ?? CEILING_LIGHTS[0];
 export const getTreatment = (id: WindowTreatment | undefined) => WINDOW_TREATMENTS.find((t) => t.id === id) ?? WINDOW_TREATMENTS[0];
