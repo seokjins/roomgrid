@@ -53,9 +53,9 @@ const sized = (type: ShoppingType, name: string, description: string, variants: 
     target_height_cm: h,
   }));
 
-/** Supabase 에 연결하지 못할 때 쓰는 상품 63개 (구조물을 뺀 모든 가구 타입 + 벽걸이 액자 34종) */
+/** Supabase 에 연결하지 못할 때 쓰는 상품 72개 (구조물을 뺀 모든 가구 타입 + 벽걸이 액자 39종) */
 export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
-  // 크기별 상품 17종 (46개)
+  // 크기별 상품 21종 (54개)
   ...sized('nightstand', '협탁', '침대 매트리스 윗면과 높이가 비슷한지 확인하세요.', [
     [28, 'small', '소형', 35, 35, 45, 'jKhLT8R0N2'],
     [13, 'standard', '표준', 40, 40, 50, 'jKhSGWplx6'],
@@ -136,7 +136,23 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
     [60, 'medium', '중형', 80, 35, 105, 'jU0VpZwt7k'],
     [61, 'large', '대형', 100, 35, 105, 'jU04y9BtOm'],
   ]),
-  // 크기와 상관없이 상품이 하나인 17종
+  ...sized('diningChair', '등받이 의자', '좌판 높이와 식탁 아래로 들어가는 폭을 확인하세요.', [
+    [64, 'standard', '기본', 45, 48, 80, 'jVkAEzQ7eC'],
+    [65, 'wide', '와이드', 50, 52, 82, 'jVkCT0Q5SK'],
+  ]),
+  ...sized('roundStool', '원형 스툴', '좌판 지름과 앉는 높이를 확인하세요.', [
+    [66, 'standard', '기본', 35, 35, 45, 'jViMBWT1b2'],
+    [67, 'wide', '와이드 쿠션', 40, 40, 45, 'jVi7HzNt4S'],
+  ]),
+  ...sized('squareStool', '사각 스툴', '좌판 가로×세로와 앉는 높이를 확인하세요.', [
+    [68, 'square', '정사각', 38, 38, 45, 'jVjcjACALc'],
+    [69, 'rect', '직사각', 45, 35, 45, 'jVjgbOuTcq'],
+  ]),
+  ...sized('armchair', '1인용 소파', '팔걸이를 포함한 전체 폭과 깊이를 확인하세요.', [
+    [70, 'compact', '원룸 컴팩트', 75, 75, 78, 'jVkHBh8aZ2'],
+    [71, 'roomy', '여유형', 85, 85, 80, 'jVkR3KMsCa'],
+  ]),
+  // 크기와 상관없이 상품이 하나인 18종
   single(1, 'bed', '침대', '프레임 바깥 크기가 내 방에 놓은 치수와 맞는지 확인하세요.', 'jKhhG1TQYu'),
   single(27, 'mattress', '저상형 매트리스', '매트리스 두께와 바닥에 놓았을 때 전체 높이를 확인하세요.', 'jKgu51v3V6'),
   single(8, 'cornerDesk', 'ㄱ자 책상', '꺾이는 방향(좌·우)과 양쪽 길이를 확인하세요.', 'jKkXnUjmkS'),
@@ -154,6 +170,7 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
   single(26, 'wallFrame', '벽걸이 액자', '액자 바깥 크기와 거는 방식을 확인하세요.', 'jJM6DLfmx2'),
   single(62, 'standAC', '스탠드 에어컨', '본체 크기와 배관 구멍, 실외기 자리를 확인하세요.', 'jU0xxhh3Ho'),
   single(63, 'wallAC', '벽걸이 에어컨', '벽 폭과 배관 구멍, 실외기 자리를 확인하세요.', 'jU0AwE3eeq'),
+  single(72, 'beanbag', '빈백', '앉았을 때 퍼지는 폭과 속 충전재, 커버 분리 여부를 확인하세요.', 'jVkWDq76s0'),
 ];
 
 /** 크기별 상품인데 비교할 규격이 빠진 행 (크기별 링크를 넣기 전의 자료) */
@@ -161,7 +178,7 @@ const SIZED = new Set(AFFILIATE_FALLBACK.filter((p) => p.target_width_cm != null
 const usable = (p: AffiliateProduct) => !SIZED.has(p.category_key) || [p.target_width_cm, p.target_depth_cm, p.target_height_cm].every((v) => typeof v === 'number');
 const slot = (p: AffiliateProduct) => `${p.category_key}/${p.variant_key}`;
 
-/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 63개가 온전하면 받은 그대로 */
+/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 72개가 온전하면 받은 그대로 */
 export function completeProducts(rows: readonly AffiliateProduct[]): readonly AffiliateProduct[] {
   const good = rows.filter(usable);
   const have = new Set(good.map(slot));

@@ -47,7 +47,7 @@ export const FURNITURE_CATALOG: Record<FurnitureType, CatalogItem> = {
   // 거실·식사
   sofa: { type: 'sofa', label: '2인 소파', category: 'living', w: 140, d: 80, h: 75, color: '#b9ad9b', accent: '#7a5534', fill: '#e8e2d8' },
   armchair: { type: 'armchair', label: '1인용 소파', planLabel: '1인 소파', category: 'living', w: 75, d: 75, h: 78, color: '#a9b0a2', accent: '#6b4a2f', fill: '#e3e7df' },
-  beanbag: { type: 'beanbag', label: '빈백', category: 'living', w: 80, d: 80, h: 70, color: '#cbb9a2', accent: '#a3826a', fill: '#efe6da' },
+  beanbag: { type: 'beanbag', label: '빈백', category: 'living', w: 90, d: 100, h: 70, color: '#cbb9a2', accent: '#a3826a', fill: '#efe6da' },
   cafeTable: { type: 'cafeTable', label: '원형 테이블', category: 'living', w: 80, d: 80, h: 72, color: '#d9bd96', accent: '#e8e8e6', fill: '#f3e8d6' },
   floorTable: { type: 'floorTable', label: '좌식 테이블', category: 'living', w: 90, d: 55, h: 35, color: '#b88a5c', accent: '#8f6a45', fill: '#ecdcc8' },
   tvStand: { type: 'tvStand', label: 'TV 거실장', category: 'living', w: 120, d: 40, h: 45, color: '#a67c52', accent: '#2b2f36', fill: '#e8d8c5' },

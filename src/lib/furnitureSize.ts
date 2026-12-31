@@ -172,8 +172,7 @@ export const SIZE_PRESETS: Record<FurnitureType, SizePreset[]> = {
     { id: 'roomy', label: '여유형', w: 85, d: 85, h: 80 },
   ],
   beanbag: [
-    { id: 'compact', label: '컴팩트', w: 80, d: 80, h: 70 },
-    { id: 'large', label: '라지', w: 95, d: 95, h: 75 },
+    { id: 'standard', label: '기본', w: 90, d: 100, h: 70 },
   ],
   cafeTable: [
     { id: 'd60', label: '지름 60', w: 60, d: 60 },
