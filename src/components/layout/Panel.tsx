@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackLayer } from '../../hooks/useBackLayer';
+import { blockRoot } from '../../lib/rootBlock';
 
 interface Props {
   title: string;
@@ -24,13 +25,10 @@ export function Panel({ title, aside, wide = false, onClose, children }: Props) 
   // 열려 있는 동안 뒤 화면은 누르거나 포커스할 수 없게. 닫으면 누른 버튼으로 포커스 복귀
   useEffect(() => {
     const opener = document.activeElement;
-    const root = document.getElementById('root')!;
-    // 창 위에 창을 겹쳐 열었다 닫을 때는 아래 창이 열려 있으므로 막아 둔 채로
-    const blocked = root.inert;
-    root.inert = true;
+    const release = blockRoot();
     ref.current?.focus({ preventScroll: true });
     return () => {
-      root.inert = blocked;
+      release();
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, []);

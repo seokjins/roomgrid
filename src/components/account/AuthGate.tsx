@@ -7,6 +7,7 @@ import { APP_ICON } from '../../lib/appIcon';
 import { acceptConsent, authMessage, declineConsent, MIN_PASSWORD, signInWithEmail, signInWithGoogle, signUpWithEmail, startAsGuest } from '../../lib/auth';
 import { isNetworkError } from '../../lib/network';
 import { requireOnline, showNetworkToast } from '../../lib/requireOnline';
+import { blockRoot } from '../../lib/rootBlock';
 import { useAuthStore } from '../../store/authStore';
 import { lazyPanel } from '../layout/lazyPanel';
 import { ConsentList, hasConsent, NO_CONSENT, type Consent } from './ConsentList';
@@ -239,11 +240,10 @@ function GateCard({ leaving }: { leaving: boolean }) {
 
   useEffect(() => {
     const opener = document.activeElement;
-    const root = document.getElementById('root')!;
-    root.inert = true;
+    const release = blockRoot();
     card.current?.focus({ preventScroll: true });
     return () => {
-      root.inert = false;
+      release();
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, []);
