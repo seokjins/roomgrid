@@ -497,19 +497,7 @@ export function drawRugPattern(wCm: number, hCm: number, round: boolean): HTMLCa
   return canvas;
 }
 
-/** 모서리가 둥근 사각형 경로 */
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-/** 노트북·모니터 화면: 새벽 능선 월페이퍼 위에 일정 앱 창 하나 (상표·로고 없음). 좌표는 1280×800 기준 */
-/** 노을 진 능선 (노트북 바탕 화면 · 이동식 TV 화면) */
+/** 이동식 TV 화면: 노을 진 능선 (상표·로고 없음). 좌표는 1280×800 기준 */
 function drawRidges(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.scale(w / 1280, h / 800);
   const sky = ctx.createLinearGradient(0, 0, 0, 800);
@@ -530,59 +518,6 @@ function drawRidges(ctx: CanvasRenderingContext2D, w: number, h: number) {
     for (let x = 0; x <= 1280; x += 8) ctx.lineTo(x, y - amp * Math.sin(x * freq + phase) - amp * 0.4 * Math.sin(x * freq * 2.7 + phase * 3));
     ctx.lineTo(1280, 800);
     ctx.fill();
-  }
-}
-
-function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  drawRidges(ctx, w, h);
-
-  const box = (x: number, y: number, bw: number, bh: number, r: number, color: string) => {
-    roundRect(ctx, x, y, bw, bh, r);
-    ctx.fillStyle = color;
-    ctx.fill();
-  };
-  // 위쪽 메뉴 막대와 아래쪽 앱 선반
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  ctx.fillRect(0, 0, 1280, 26);
-  for (const [x, bw] of [[20, 14], [48, 62], [122, 40], [174, 46], [1130, 18], [1160, 18], [1194, 64]]) box(x, 9, bw, 8, 4, 'rgba(24,36,50,0.62)');
-  box(452, 724, 376, 60, 18, 'rgba(255,255,255,0.34)');
-  ['#4f7cac', '#7fa99b', '#e0a458', '#c8553d', '#ede6da', '#5b5f97', '#33415c'].forEach((c, i) => box(466 + i * 51, 734, 40, 40, 10, c));
-
-  // 일정 앱 창: 옆 목록 + 달력 칸 + 할 일
-  // 창 그림자는 겹쳐 그린 반투명 테두리로: shadowBlur 는 이 크기에서 0.4초 넘게 걸려 첫 화면이 늦어짐
-  for (let g = 36; g > 0; g -= 4) box(150 - g, 106 - g, 800 + g * 2, 560 + g * 2, 14 + g, 'rgba(12,22,34,0.05)');
-  box(150, 86, 800, 560, 14, '#fbfaf8');
-  ctx.save();
-  roundRect(ctx, 150, 86, 800, 560, 14);
-  ctx.clip();
-  ctx.fillStyle = '#efece6';
-  ctx.fillRect(150, 86, 190, 560);
-  ctx.restore();
-  ['#e9695f', '#eebd4f', '#63c155'].forEach((c, i) => {
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.arc(174 + i * 20, 108, 6, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  [0, 1, 2, 3, 4, 5].forEach((i) => {
-    if (i === 1) box(164, 178, 162, 34, 8, '#dcd6ca');
-    box(178, 150 + i * 40, 12, 12, 4, ['#4f7cac', '#c8553d', '#7fa99b', '#e0a458', '#5b5f97', '#9aa3ad'][i]);
-    box(200, 152 + i * 40, [74, 96, 60, 84, 70, 52][i], 8, 4, 'rgba(60,56,50,0.55)');
-  });
-  box(372, 118, 188, 20, 6, '#2f3a45');
-  box(372, 150, 124, 9, 4, 'rgba(47,58,69,0.35)');
-  box(846, 118, 76, 28, 8, '#c8553d');
-  box(864, 128, 40, 8, 4, 'rgba(255,255,255,0.92)');
-  const events: [number, number, number, string][] = [[0, 0.1, 1.2, '#cfdceb'], [1, 1.3, 1.4, '#f1d6cd'], [2, 0.4, 0.9, '#d7e6df'], [2, 2.4, 1.1, '#f4e3c6'], [3, 1.1, 1.8, '#cfdceb'], [4, 0.2, 0.8, '#dcdbeb'], [4, 1.9, 1.5, '#d7e6df']];
-  ctx.fillStyle = 'rgba(47,58,69,0.1)';
-  for (let i = 0; i <= 5; i++) ctx.fillRect(372 + i * 110, 190, 1.5, 420);
-  for (let i = 0; i <= 4; i++) ctx.fillRect(372, 220 + i * 97, 550, 1.5);
-  for (let i = 0; i < 5; i++) box(410 + i * 110, 198, 34, 9, 4, 'rgba(47,58,69,0.42)');
-  for (const [col, from, len, color] of events) {
-    const [x, y] = [377 + col * 110, 224 + from * 97];
-    box(x, y, 100, len * 97 - 6, 7, color);
-    box(x + 10, y + 12, 58, 8, 4, 'rgba(47,58,69,0.6)');
-    box(x + 10, y + 27, 36, 6, 3, 'rgba(47,58,69,0.32)');
   }
 }
 
@@ -814,7 +749,6 @@ export const rugWeaveTexture = () =>
   makeSpec('rug-weave', [SIZE, SIZE], [0.56, 0.56], (c, w, h) => drawCloth(c, w, h, boucleField(72, 31), 0.2, 31), () => clothRelief('rug-weave', boucleField(72, 31), 1.7), true);
 export const brushedTexture = () => makeSpec('brushed', [SIZE, SIZE], [0.6, 0.5], drawBrushed, () => brushedRelief('brushed'));
 export const skyTexture = (night: boolean) => makeSpec(`sky-${night ? 'night' : 'day'}`, [SIZE, SIZE], [1, 1], night ? drawSkyNight : drawSkyDay);
-export const screenTexture = () => makeSpec('screen', [1280, 800], [1, 1], drawScreen);
 export const tvScreenTexture = () => makeSpec('tv-screen', [640, 400], [1, 1], drawRidges);
 export const lampShadeTexture = () => makeSpec('lamp-shade', [128, 64], [1, 1], drawLampShade);
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);

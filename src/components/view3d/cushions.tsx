@@ -91,7 +91,7 @@ function PillowWelt({ id, shape, material }: { id: string; shape: PillowShape; m
 
 /* ---------- 방석·등쿠션 ---------- */
 
-interface PadShape {
+export interface PadShape {
   /** 가로 · 두께 · 세로. 볼록하게 솟는 높이(crown)를 뺀 크기. 눕힌 상태이고 앞 = +z */
   args: V3;
   /** 위에서 본 귀의 둥글기 (뒤 두 귀와 앞 두 귀가 다르면 [뒤, 앞]) · 윗면에서 옆면으로 넘어가는 둥글기 */
@@ -156,7 +156,7 @@ function tile(hw: number, hd: number, r: readonly [number, number], cell: number
 }
 
 /** 속이 꽉 찬 방석: 볼록한 윗면 → 둥근 가장자리 → 살짝 부푼 옆면 → 평평한 밑면 */
-function pad({ args: [w, t, d], corner = 0.055, edge = 0.03, crown = 0.018, dent = 0, plump = 0.008, near = [0, 0, 0, 0, 0.4], rest = [], cell = 0.08, seed = 0 }: PadShape) {
+export function pad({ args: [w, t, d], corner = 0.055, edge = 0.03, crown = 0.018, dent = 0, plump = 0.008, near = [0, 0, 0, 0, 0.4], rest = [], cell = 0.08, seed = 0 }: PadShape) {
   const e = Math.min(edge, t * 0.46);
   const [hw, hd] = [w / 2 - plump - e, d / 2 - plump - e];
   const { cols, rows, at, loop } = tile(hw, hd, typeof corner === 'number' ? [corner - e, corner - e] : [corner[0] - e, corner[1] - e], cell);

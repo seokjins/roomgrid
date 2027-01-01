@@ -15,7 +15,7 @@ import { plainCloth, sheerMaterial } from './WindowTreatment3D';
 /** 이 시간이 지나도 준비가 안 되면 기다리지 않고 그리기 시작 (ms) */
 const MAX_WAIT = 20_000;
 
-/** 긴 변이 이보다 큰 텍스처 (px): 지금은 노트북·모니터 화면 */
+/** 긴 변이 이보다 큰 텍스처 (px): 지금은 이동식 TV 화면 */
 const LARGE = 600;
 
 /**

@@ -53,14 +53,21 @@ export class Skin {
     return this;
   }
 
-  /** crease = 같은 자리의 꼭짓점끼리 음영을 이어 주는 각도의 cos. 이보다 많이 꺾인 곳은 모서리로 남김 */
-  build(crease = 0.5): BufferGeometry {
+  /** 다 짠 꼭짓점을 마지막으로 옮김 (앞이 말린 좌판, 허리가 나온 등받이). 음영은 옮긴 뒤의 모양에서 구함 */
+  bend(at: (x: number, y: number, z: number) => readonly [number, number, number]): this {
+    const p = this.position;
+    for (let i = 0; i < p.length; i += 3) [p[i], p[i + 1], p[i + 2]] = at(p[i], p[i + 1], p[i + 2]);
+    return this;
+  }
+
+  /** crease = 같은 자리의 꼭짓점끼리 음영을 이어 주는 각도의 cos. 이보다 많이 꺾인 곳은 모서리로 남김. round = false 는 넓은 면이 평평하게 남는 판재 */
+  build(crease = 0.5, round = true): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.position, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     g.setAttribute('shade', new Float32BufferAttribute(this.shade, 1));
     g.setIndex(this.index);
-    return smooth(g, crease, true);
+    return smooth(g, crease, round);
   }
 }
 

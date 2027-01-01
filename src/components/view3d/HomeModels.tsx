@@ -1,12 +1,12 @@
-import { BAR_TABLE_H, FURNITURE_CATALOG, WASHER_TOWER_H } from '../../data/furnitureCatalog';
+import { FURNITURE_CATALOG, WASHER_TOWER_H } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
 import { shoeRackDoors, sinkDoors, sinkLayout } from '../../lib/furnitureSize';
 import type { PieceProps } from './CatalogModels';
 import { M } from './coords';
-import { Apron, BarPull, CORNERS, Fronts, Glide, Plinth, REVEAL, TaperLegs, gripSide } from './joinery';
+import { BarPull, CORNERS, Fronts, Plinth, REVEAL, gripSide } from './joinery';
 import { boardMat, ceramicMat, chromeMat, drumMat, gapMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, tvScreenMat, woodMat } from './materials';
 import { RBox } from './parts';
-import { Ball, BowlInset, CutTop, Cyl, Dot, Flat, Mug, Rod, Slab, Turned, Vase, WIDE, discProfile, roundedRect } from './pieces';
+import { Ball, BowlInset, CutTop, Cyl, Dot, Flat, Rod, Slab, Turned, Vase, WIDE, discProfile, roundedRect } from './pieces';
 
 /**
  * 주방·가전·현관 가구의 상세 모델 (좌표 기준은 CatalogModels 와 같음: 중심 바닥 원점, 앞 = +z).
@@ -74,47 +74,6 @@ export function Sink({ w, d, h, tint }: PieceProps) {
           </mesh>
         </group>
       ))}
-    </>
-  );
-}
-
-/** 식탁(원목 다리) · 바 테이블(가는 철제 틀 + 발받침) */
-export function DiningTable({ w, d, h, tint }: PieceProps) {
-  const color = tint ?? FURNITURE_CATALOG.diningTable.color;
-  const bar = h * 100 >= BAR_TABLE_H;
-  const topT = bar ? 0.032 : 0.028;
-  const under = h - topT;
-  const x = w / 2 - (bar ? 0.04 : 0.065);
-  const z = d / 2 - (bar ? 0.04 : 0.065);
-  const frame = metalMat(FURNITURE_CATALOG.diningTable.accent);
-  const leg = tint ? toneColor(tint, -0.16) : '#b58d60';
-
-  return (
-    <>
-      <Slab size={[w, d, topT]} corner={bar ? 0.012 : 0.035} position={[0, h - topT / 2, 0]} material={boardMat(color)} />
-      {bar ? (
-        <>
-          {CORNERS.map(([sx, sz]) => (
-            <group key={`${sx}${sz}`}>
-              <RBox args={[0.026, under - 0.004, 0.026]} radius={0.004} position={[sx * x, under / 2 + 0.002, sz * z]} material={frame} />
-              <Glide x={sx * x} z={sz * z} r={0.015} />
-            </group>
-          ))}
-          <Apron x={x} z={z} y={under - 0.001} h={0.024} material={frame} />
-          {/* 발을 올리는 틀 */}
-          <Apron x={x} z={z} y={0.25} h={0.022} material={frame} />
-          <Mug position={[-w * 0.24, h, 0.02]} />
-          <Mug position={[w * 0.22, h, -0.03]} color="#7a8b6f" />
-        </>
-      ) : (
-        <>
-          <Apron x={x} z={z} y={under - 0.001} h={0.058} material={boardMat(leg)} />
-          <TaperLegs x={x} z={z} h={under} r={0.024} splay={0.012} color={leg} />
-          {[-1, 1].map((s) => (
-            <Turned key={s} profile={[[0, 0], [0.06, 0], [0.105, 0.014], [0.103, 0.017], [0.058, 0.005], [0, 0.005]]} position={[s * w * 0.24, h, 0]} material={ceramicMat(s < 0 ? '#f2efe8' : '#c9d2d6')} />
-          ))}
-        </>
-      )}
     </>
   );
 }

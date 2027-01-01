@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Quaternion, Shape, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3, type Material } from 'three';
 import { useSharedGeometry } from './geometryPool';
-import { alloyMat, ceramicMat, paintMat, plasticMat, screenMat } from './materials';
-import { RBox, type V3 } from './parts';
+import { ceramicMat, paintMat } from './materials';
+import type { V3 } from './parts';
 
 /** 여러 가구 모델이 함께 쓰는 부재. 치수는 모두 m, UV 도 미터 단위라 크기를 바꿔도 무늬가 늘어나지 않는다. */
 
@@ -158,12 +158,6 @@ export function cordGeometry(path: V3[], r: number, closed = false, round = 5): 
   return g;
 }
 
-/** 방석 둘레를 따라 두른 가는 파이핑 (박음질 선). r = 방석 귀의 둥글기, 로컬 y = 0 이 줄의 중심 */
-export function Welt({ w, d, r, tube = 0.0035, ...part }: { w: number; d: number; r: number; tube?: number } & PartProps) {
-  const geo = useSharedGeometry(`welt|${w}|${d}|${r}|${tube}`, () => cordGeometry(roundedRect(w, d, r, 4).map(([x, z]) => [x, 0, z]), tube, true));
-  return <mesh geometry={geo} receiveShadow {...part} />;
-}
-
 /** 원을 따라 휜 가는 봉 (갓 테두리·고리·손잡이). 세운 원이고, arc 를 주면 그만큼만 (3시 방향에서 반시계) */
 export function Hoop({ r, tube, arc = Math.PI * 2, seg = 24, round = 6, ...part }: { r: number; tube: number; arc?: number; seg?: number; round?: number } & PartProps) {
   const geo = useSharedGeometry(`hoop|${r}|${tube}|${arc}|${seg}|${round}`, () => new TorusGeometry(r, tube, round, seg, arc));
@@ -306,33 +300,7 @@ export function loftGeometry(rings: Ring[], seg = 24, folds = 6): BufferGeometry
   return g;
 }
 
-/* ---------- 책상 소품 ---------- */
-
-/** 모니터: 받침 + 목 + 얇은 베젤 화면 */
-export function Monitor({ w, position }: { w: number; position: V3 }) {
-  return (
-    <group position={position}>
-      <RBox args={[0.24, 0.012, 0.17]} radius={0.005} position={[0, 0.006, 0]} material={alloyMat('#2b2f36')} />
-      <RBox args={[0.045, 0.2, 0.025]} radius={0.008} position={[0, 0.11, -0.04]} material={alloyMat('#2b2f36')} />
-      <group position={[0, 0.2 + w * 0.29, -0.025]} rotation={[-0.06, 0, 0]}>
-        <RBox args={[w, w * 0.58, 0.022]} radius={0.006} material={plasticMat('#1f2328', 0.45)} />
-        <Flat w={w - 0.02} h={w * 0.58 - 0.03} position={[0, 0.006, 0.0115]} material={screenMat()} />
-      </group>
-    </group>
-  );
-}
-
-export function Keyboard({ position: [x, y, z] }: { position: V3 }) {
-  return (
-    <>
-      <RBox args={[0.44, 0.02, 0.14]} radius={0.006} position={[x, y + 0.01, z]} material={plasticMat('#2b2f36', 0.6)} />
-      {/* 줄마다 나눈 자판 */}
-      {[0, 1, 2, 3].map((row) => (
-        <RBox key={row} args={[0.41, 0.004, 0.024]} radius={0.0012} position={[x, y + 0.021, z - 0.042 + row * 0.028]} material={plasticMat('#4b5563', 0.7)} castShadow={false} />
-      ))}
-    </>
-  );
-}
+/* ---------- 소품 ---------- */
 
 /** 커피가 담긴 머그 */
 export function Mug({ position, color = '#ece6dc' }: { position: V3; color?: string }) {

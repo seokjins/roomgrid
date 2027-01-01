@@ -13,7 +13,6 @@ import {
   lacquerTexture,
   mirrorTexture,
   plasterTexture,
-  screenTexture,
   softSpotTexture,
   tvScreenTexture,
   veneerTexture,
@@ -130,14 +129,17 @@ export const boucleMat = (color: string) => clothMat('boucle', color, () => pbr(
 /** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김 */
 export const beddingMat = (color: string) => clothMat('bedding', color, () => pbr('bedding', () => createPbrMaps(beddingTexture())), 0.32);
 
-/** 브러시드 메탈: 손잡이·의자 다리·스탠드. 결은 세로로(봉은 길이를 따라) 흐름 */
-export const metalMat = (color = '#c9ccd1') =>
-  memo(
-    `metal-${color}`,
-    () => new MeshStandardMaterial({ color, ...pbr('brushed', () => createPbrMaps(brushedTexture(), undefined, undefined, Math.PI / 2)), normalScale: new Vector2(0.24, 0.24), metalness: 0.84, roughness: 1 }),
-  );
+const brushedMaps = () => pbr('brushed', () => createPbrMaps(brushedTexture(), undefined, undefined, Math.PI / 2));
 
-/** 샌드블라스트 알루미늄(노트북·모니터 받침·커피머신): 결 없이 고르게 번지는 반사 */
+/** 브러시드 메탈: 손잡이·스탠드. 결은 세로로(봉은 길이를 따라) 흐름 */
+export const metalMat = (color = '#c9ccd1') =>
+  memo(`metal-${color}`, () => new MeshStandardMaterial({ color, ...brushedMaps(), normalScale: new Vector2(0.24, 0.24), metalness: 0.84, roughness: 1 }));
+
+/** 의자·테이블의 쇠 골조와 황동 캡: 손잡이보다 조금 더 곱게 닦은 브러시드 메탈 (거칠기 그림의 평균 0.31 × 0.91 = 0.28) */
+export const frameMat = (color: string) =>
+  memo(`frame-${color}`, () => new MeshStandardMaterial({ color, ...brushedMaps(), normalScale: new Vector2(0.24, 0.24), metalness: 0.82, roughness: 0.91 }));
+
+/** 샌드블라스트 알루미늄(커피머신): 결 없이 고르게 번지는 반사 */
 export const alloyMat = (color: string) =>
   memo(`alloy-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), normalScale: new Vector2(0.12, 0.12), metalness: 0.8, roughness: 0.52 }));
 
@@ -166,7 +168,7 @@ export const chromeMat = () => memo('chrome', () => new MeshStandardMaterial({ c
 export const paintMat = (color: string, roughness = 0.55) =>
   memo(`paint-${color}-${roughness}`, () => new MeshStandardMaterial({ color, roughness }));
 
-/** 플라스틱(노트북·마우스·바퀴) */
+/** 플라스틱(의자 틀·바퀴·손잡이) */
 export const plasticMat = (color: string, roughness = 0.4) =>
   memo(`plastic-${color}-${roughness}`, () => new MeshStandardMaterial({ color, roughness, metalness: 0.05 }));
 
@@ -302,15 +304,12 @@ const clearGlass = (color: string, specularIntensity: number, opacity: number, r
 /** 틈새·홈의 짙은 그늘 (문짝 사이, 서랍 틈, 걸레받이 턱) */
 export const gapMat = () => memo('gap', () => new MeshStandardMaterial({ color: '#1d1a17', roughness: 1 }));
 
-/** 노트북·모니터 화면: 은은한 발광 + 얇은 유리 코팅의 약한 반사 */
-const displayMat = (key: string, make: typeof screenTexture) =>
-  memo(key, () => {
-    const map = tex(key, () => createTexture(make()));
+/** 이동식 TV 화면: 글자·아이콘 없는 잔잔한 풍경. 은은한 발광 + 얇은 유리 코팅의 약한 반사 */
+export const tvScreenMat = () =>
+  memo('tv-screen', () => {
+    const map = tex('tv-screen', () => createTexture(tvScreenTexture()));
     return new MeshStandardMaterial({ color: '#111827', emissive: new Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.78, roughness: 0.14, side: DoubleSide });
   });
-export const screenMat = () => displayMat('screen', screenTexture);
-/** 이동식 TV 화면: 글자·아이콘 없는 잔잔한 풍경 */
-export const tvScreenMat = () => displayMat('tv-screen', tvScreenTexture);
 
 /** 인쇄용지의 아주 옅은 결 (노멀 + 거칠기) */
 export const paperMaps = () => {

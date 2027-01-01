@@ -106,7 +106,7 @@ export function roundedBoxGeometry(w: number, h: number, d: number, r: number): 
 }
 
 /**
- * 수건·가방·의자 등판처럼 모서리가 둥근 부드러운 물체용 형상 (침구·소파는 skin·cushions·bedding 이 맡음).
+ * 수건·가방처럼 모서리가 둥근 부드러운 물체용 형상 (침구·소파·의자는 skin·cushions·bedding 이 맡음).
  * 실제 치수(m)로 정점을 다시 계산하므로 크기를 바꿔도 모서리 반지름·주름 크기가 늘어나지 않는다.
  */
 
@@ -134,8 +134,7 @@ const crowd = (t: number) => Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.75)
 const crease = (x: number, z: number, s: number) =>
   0.5 * Math.sin(x * 9 + 2.2 * Math.sin(z * 3.1 + s)) + 0.33 * Math.sin(z * 6.4 + 1.8 * Math.sin(x * 4.3 + s * 1.7)) + 0.17 * Math.sin((x * 0.8 + z) * 15 + s * 2.3);
 
-/** warp = 다 만든 정점을 마지막으로 옮기는 식 (휜 등받이처럼). 음영은 옮긴 뒤에 구함 */
-export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape, warp?: (x: number, y: number, z: number) => [number, number, number]): BufferGeometry {
+function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape): BufferGeometry {
   const { radius, puff = 0, wrinkle = 0, drape = 0, plump = 0, seed = 0, cell = 0.05 } = shape;
   const most = cell < 0.05 ? 64 : 36;
   const seg = (len: number) => Math.max(8, Math.min(most, Math.round(len / cell)));
@@ -198,7 +197,6 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
     const belly = plump * (1 - (by / hh) ** 2) * (1 - 0.75 * Math.min(1, Math.abs(ox) > Math.abs(oz) ? uz * uz : ux * ux));
     x += ox * (wave + belly);
     z += oz * (wave + belly);
-    if (warp) [x, y, z] = warp(x, y, z);
     pos.setXYZ(i, x, y, z);
   }
 

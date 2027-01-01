@@ -260,7 +260,7 @@ const WALL_ORDER: Wall[] = ['N', 'E', 'S', 'W'];
 
 /**
  * 창가에 붙인 가구 윗면을 커튼이 지나가는 깊이 (cm, 면별).
- * 책상 위 노트북·스탠드를 그만큼 커튼 앞으로 당겨 놓아 천을 뚫지 않게 한다.
+ * 책상 스탠드를 그만큼 커튼 앞으로 당겨 놓아 천을 뚫지 않게 한다.
  */
 export function curtainOver(item: Furniture, room: Room, openings: Opening[]): Sides {
   const out: Sides = [0, 0, 0, 0];

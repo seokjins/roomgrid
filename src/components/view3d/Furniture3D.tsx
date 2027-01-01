@@ -1,12 +1,10 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { isBathroom, isFloorDecor, isStructure } from '../../data/furnitureCatalog';
 import { forgetTap, rememberTap, PICK_SLOP_PX, repeatTapTarget, TAP_MAX_MS } from '../../lib/touchTap';
-import { curtainOver, type Sides } from '../../lib/treatments';
 import { entrywayPlace } from '../../lib/entryway';
 import { tableUnder } from '../../lib/footprints';
-import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { Bathroom3D } from './Bathroom3D';
@@ -29,8 +27,6 @@ interface Props {
   onRotate: (id: string) => void;
 }
 
-const NO_CURTAIN: Sides = [0, 0, 0, 0];
-
 export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate }: Props) {
   const table = useLayoutStore((s) => tableUnder(item, s.furniture));
   const entryway = useLayoutStore((s) => s.entryway);
@@ -43,8 +39,6 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);
   const showroom = useUiStore((s) => s.showroom !== null);
   const marks = useLookStore((s) => s.marks);
-  // 책상은 창가 커튼이 윗면을 지나가는 만큼 소품을 앞으로 당겨 놓음
-  const curtain = useLayoutStore(useShallow((s) => (item.type === 'desk' || item.type === 'cornerDesk' ? curtainOver(item, room, selectRoomOpenings(s)) : NO_CURTAIN)));
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -85,7 +79,7 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
         ) : isBathroom(item.type) ? (
           <Bathroom3D item={item} room={room} />
         ) : (
-          <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} isOn={item.isOn} lightTone={item.lightTone} curtain={curtain} />
+          <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} isOn={item.isOn} lightTone={item.lightTone} />
         )}
       </group>
       {(selected || conflict) && marks && <SelectionMark item={item} room={room} selected={selected} conflict={conflict} movable={!showroom} />}

@@ -37,7 +37,7 @@ export function WallUnit3D({ item, room, selected, conflict, onSelect, showGuide
       <WallSide position={t.position} rotationY={t.rotationY}>
         <DecorLayer>
           <group position={[M((u0 + u1) / 2), M(hole.v0), lift + M(item.d) / 2]}>
-            <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} curtain={NO_CURTAIN} />
+            <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} />
           </group>
         </DecorLayer>
       </WallSide>
@@ -59,5 +59,3 @@ export function WallUnit3D({ item, room, selected, conflict, onSelect, showGuide
     </>
   );
 }
-
-const NO_CURTAIN: [number, number, number, number] = [0, 0, 0, 0];

@@ -1,22 +1,21 @@
 import { memo, useEffect, useMemo } from 'react';
-import { ClampToEdgeWrapping, MeshBasicMaterial, type Material } from 'three';
+import { ClampToEdgeWrapping, MeshBasicMaterial } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
-import type { Sides } from '../../lib/treatments';
 import type { Furniture, FurnitureType, PlantStyle } from '../../types/layout';
 import { Bed } from './BedModels';
 import { CATALOG_MODELS } from './CatalogModels';
 import { M } from './coords';
-import { useSharedGeometry } from './geometryPool';
-import { Apron, BarPull, Fronts, Glide, Knob, Plinth, REVEAL, TaperLegs, brass } from './joinery';
-import { alloyMat, boardMat, ceramicMat, fabricMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
+import { BarPull, Fronts, Knob, Plinth, REVEAL, TaperLegs, brass } from './joinery';
+import { boardMat, ceramicMat, metalMat, paintMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { RBox, type V3 } from './parts';
-import { Cyl, Flat, Keyboard, Monitor, Mug, Rod, Slab, Turned, Vase, discProfile } from './pieces';
+import { Flat, Turned, Vase } from './pieces';
+import { OfficeChair } from './OfficeChair';
 import { PLANT_HEIGHT, PLANT_REACH, Plant } from './Plant';
-import { SoftBox, softBoxGeometry } from './soft';
+import { Desk } from './TableModels';
 
 /**
  * 가구 상세 모델. 로컬 좌표: 중심 바닥 원점, 폭 = x, 깊이 = z, 앞(사용자 쪽) = +z.
@@ -39,212 +38,6 @@ interface ModelProps extends Pick<Furniture, 'isOn' | 'lightTone'> {
   seed: string;
   color?: string;
   plantStyle?: PlantStyle;
-  /** 창가 커튼이 윗면을 지나가는 깊이 (cm) */
-  curtain: Sides;
-}
-
-/* ---------- 책상 ---------- */
-function Desk({ w, d, h, tint, curtain }: SizeProps & { curtain: Sides }) {
-  const { accent, color: base } = FURNITURE_CATALOG.desk;
-  const color = tint ?? base;
-  const frame = metalMat(accent);
-  const topT = 0.028;
-  const under = h - topT;
-  const lx = w / 2 - 0.05;
-  const lz = d / 2 - 0.06;
-  const y0 = h;
-  // 커튼이 지나가는 자리를 뺀 윗면: 소품은 이 안에 놓음
-  const [back, right, front, left] = curtain.map(M);
-  const top = { w: w - left - right, d: d - back - front, x: (left - right) / 2, z: (back - front) / 2 };
-  const padX = Math.min(0.33, top.w / 2 - 0.15);
-  const pencils = ['#f2c94c', '#3b82f6', '#1f2937', '#e05d44'];
-  // 상판 크기에 맞춰 소품 구성: 넓은(게이밍·와이드) 책상은 모니터+키보드, 좁은 책상은 겹치는 소품 생략
-  const monitor = w >= 1.4 && d >= 0.6;
-  const monW = Math.min(0.7, w * 0.42);
-  const monZ = -d / 2 + Math.max(0.14, back + 0.1);
-  const showPad = top.w >= 0.85;
-  const showMug = top.w >= 0.75;
-  const showCup = top.d >= 0.58 && top.w >= 0.8;
-  const showNotes = top.w >= 0.9;
-
-  return (
-    <>
-      <Slab size={[w, d, topT]} corner={0.022} position={[0, h - topT / 2, 0]} material={woodMat(color)} />
-      {/* 슬림 철제 틀: 상판 아래 보강틀 + 양옆 썰매형 다리 + 바닥 캡 */}
-      <Apron x={lx} z={lz} y={under - 0.001} h={0.034} t={0.02} material={frame} />
-      {[-1, 1].map((s) => (
-        <group key={s} position={[s * lx, 0, 0]}>
-          {[-1, 1].map((z) => (
-            <RBox key={z} args={[0.028, under - 0.008, 0.028]} radius={0.005} position={[0, under / 2 + 0.004, z * lz]} material={frame} />
-          ))}
-          <RBox args={[0.028, 0.024, d - 0.08]} radius={0.005} position={[0, 0.017, 0]} material={frame} />
-          {[-1, 1].map((z) => (
-            <Glide key={z} x={0} z={z * (d / 2 - 0.075)} r={0.015} />
-          ))}
-        </group>
-      ))}
-
-      {monitor && (
-        <>
-          <Monitor w={monW} position={[top.x, y0, monZ]} />
-          <Keyboard position={[top.x - 0.04, y0, Math.max(Math.min(0.08, d / 2 - 0.08), Math.min(d / 2 - 0.08, monZ + 0.2))]} />
-        </>
-      )}
-
-      {/* 랩톱: 본체 + 키보드 + 살짝 열린 화면(은은한 발광) */}
-      {!monitor && (
-        <group position={[top.x - 0.02, y0, top.z + 0.03]}>
-          <RBox args={[0.32, 0.014, 0.22]} radius={0.006} position={[0, 0.007, 0]} material={alloyMat('#c3c7cc')} />
-          {/* 자판 여섯 줄 + 터치패드 */}
-          {Array.from({ length: 6 }, (_, i) => (
-            <RBox key={i} args={[0.28, 0.0024, i ? 0.0155 : 0.009]} radius={0.0008} position={[0, 0.0145, (i ? -0.069 : -0.0675 - 0.0045) + i * 0.0178]} material={plasticMat('#2b2f36', 0.6)} castShadow={false} />
-          ))}
-          <RBox args={[0.1, 0.0015, 0.06]} radius={0.0006} position={[0, 0.0142, 0.071]} material={alloyMat('#b4b8be')} castShadow={false} />
-          <group position={[0, 0.014, -0.11]} rotation={[-0.3, 0, 0]}>
-            <RBox args={[0.32, 0.21, 0.008]} radius={0.004} position={[0, 0.105, -0.004]} material={alloyMat('#c3c7cc')} />
-            <Flat w={0.296} h={0.188} position={[0, 0.107, 0.0006]} material={screenMat()} />
-          </group>
-        </group>
-      )}
-      {/* 마우스패드 + 마우스 */}
-      {showPad && (
-        <>
-          <RBox args={[0.24, 0.004, 0.2]} radius={0.002} position={[top.x + padX, y0 + 0.002, top.z + 0.05]} material={fabricMat('#2f3640')} />
-          <RBox args={[0.06, 0.026, 0.1]} radius={0.013} position={[top.x + padX + 0.03, y0 + 0.017, top.z + 0.07]} material={plasticMat('#e5e7eb', 0.35)} />
-        </>
-      )}
-      {showMug && <Mug position={[top.x + top.w / 2 - 0.09, y0, top.z - Math.min(0.13, top.d / 2 - 0.06)]} />}
-      {/* 연필꽂이 */}
-      {showCup && (
-        <group position={[top.x + top.w / 2 - 0.08, y0, top.z - top.d / 2 + 0.08]}>
-          <Turned seg={22} profile={[[0, 0], [0.032, 0], [0.034, 0.002], [0.034, 0.099], [0.033, 0.1], [0.0315, 0.099], [0.0315, 0.006], [0, 0.006]]} material={metalMat('#5b6470')} />
-          {pencils.map((c, i) => {
-            const a = (i / pencils.length) * Math.PI * 2;
-            return (
-              <Cyl key={c} r={0.0038} h={0.17} seg={6} position={[Math.cos(a) * 0.014, 0.09, Math.sin(a) * 0.014]} rotation={[Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18]} material={paintMat(c, 0.5)} />
-            );
-          })}
-        </group>
-      )}
-      {/* 노트 두 권 */}
-      {showNotes && (
-        <>
-          <RBox args={[0.15, 0.012, 0.21]} radius={0.003} position={[top.x - top.w / 2 + 0.17, y0 + 0.006, top.z + 0.08]} rotation={[0, 0.12, 0]} material={paintMat('#c2573a', 0.6)} />
-          <RBox args={[0.15, 0.01, 0.21]} radius={0.003} position={[top.x - top.w / 2 + 0.18, y0 + 0.017, top.z + 0.07]} rotation={[0, -0.06, 0]} material={paintMat('#e8dccb', 0.7)} />
-        </>
-      )}
-    </>
-  );
-}
-
-/* ---------- 의자 ---------- */
-
-/** 인체공학 등받이: 양옆이 앞으로(-z) 감싸고 허리가 볼록하며, 어깨로 갈수록 살짝 좁아지는 곡면 쿠션 */
-function CurvedBack({ w, h, t, bend, lumbar, material, position }: { w: number; h: number; t: number; bend: number; lumbar: number; material: Material; position?: V3 }) {
-  const geo = useSharedGeometry(`back|${w}|${h}|${t}|${bend}|${lumbar}`, () =>
-    softBoxGeometry(w, h, t, { radius: t * 0.46, cell: 0.036 }, (x, y, z) => {
-      const ny = y / (h / 2);
-      const nx = x / (w / 2);
-      return [x * (1 - 0.15 * Math.abs(ny) ** 6 - 0.05 * Math.max(0, ny)), y * (1 - 0.05 * Math.abs(nx) ** 4), z - bend * nx * nx - lumbar * Math.exp(-(((y + h * 0.18) / (h * 0.3)) ** 2))];
-    }),
-  );
-  return <mesh geometry={geo} position={position} material={material} castShadow receiveShadow />;
-}
-
-/** 엉덩이 자리가 살짝 오목하고, 앞끝(-z)이 둥글게 흘러내리는 좌판 */
-function ContourSeat({ w, t, d, material, position }: { w: number; t: number; d: number; material: Material; position: V3 }) {
-  const geo = useSharedGeometry(`seat|${w}|${t}|${d}`, () =>
-    softBoxGeometry(w, t, d, { radius: t * 0.46, plump: 0.006, cell: 0.036 }, (x, y, z) => {
-      const nx = x / (w / 2);
-      const nz = z / (d / 2);
-      const front = Math.max(0, -nz - 0.45) / 0.55;
-      const dish = 0.012 * (nx * nx - 0.7) * (1 - Math.max(0, -nz) ** 3);
-      return [x * (1 - 0.07 * Math.abs(nz) ** 5), y + (y > 0 ? dish : dish * 0.3) - 0.024 * front * front, z * (1 - 0.05 * Math.abs(nx) ** 5)];
-    }),
-  );
-  return <mesh geometry={geo} position={position} material={material} castShadow receiveShadow />;
-}
-
-function Chair({ w, d, h, tint }: SizeProps) {
-  const { accent } = FURNITURE_CATALOG.chair;
-  const color = tint ?? FURNITURE_CATALOG.chair.color;
-  const base = metalMat('#33383f');
-  const shell = plasticMat(accent, 0.48);
-  const chrome = metalMat('#d0d3d8');
-  const reach = Math.min(w, d) / 2 - 0.015;
-  // 의자가 커져도 좌판·등받이는 사람 체형 크기(폭 56·깊이 52cm)를 넘지 않고, 다리(5발)만 넓어짐
-  // 팔걸이가 양옆에 서므로 좌판은 그만큼 좁게
-  const seatW = Math.min(w * 0.84, 0.5);
-  const seatD = Math.min(d * 0.92, 0.52);
-  const armX = seatW / 2 + 0.024;
-  // 좌판 높이는 전체 높이에 비례하되 40~50cm 사이
-  const seatY = Math.min(0.5, Math.max(0.4, h * 0.52));
-  const backBottom = seatY + 0.09;
-  // 키 큰 의자는 등받이 위에 목 받침을 따로 둠
-  const head = h >= 1.08 ? 0.15 : 0;
-  const backH = Math.max(0.25, h - backBottom - (head ? head + 0.025 : 0));
-  const backW = Math.min(w * 0.84, 0.5);
-  const backZ = seatD / 2 - 0.032;
-  const cylTop = seatY - 0.05;
-
-  return (
-    <>
-      {/* 5발 하부 + 바퀴 */}
-      {Array.from({ length: 5 }, (_, i) => {
-        const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
-        const cx = Math.sin(a);
-        const cz = Math.cos(a);
-        return (
-          <group key={i}>
-            {/* 허브에서 바퀴 쪽으로 살짝 내려가며 가늘어지는 다리 */}
-            <Rod from={[cx * 0.03, 0.084, cz * 0.03]} to={[cx * (reach - 0.026), 0.062, cz * (reach - 0.026)]} r={0.0185} r2={0.0115} seg={12} material={base} />
-            {/* 두 바퀴 캐스터: 저마다 조금씩 다른 쪽을 봄 */}
-            <group position={[cx * (reach - 0.026), 0, cz * (reach - 0.026)]} rotation={[0, a + (i % 2 ? 0.7 : -0.5), 0]}>
-              {[-1, 1].map((s) => (
-                <Turned key={s} seg={18} profile={discProfile(0.024, -0.0055, 0.0055, 0.002)} position={[s * 0.0095, 0.024, 0]} rotation={[0, 0, Math.PI / 2]} material={plasticMat('#15181d', 0.5)} />
-              ))}
-              <RBox args={[0.007, 0.03, 0.03]} radius={0.003} position={[0, 0.033, 0]} material={plasticMat('#2b3038', 0.6)} />
-              <Cyl r={0.0055} h={0.016} seg={10} position={[0, 0.053, 0]} material={chrome} castShadow={false} />
-            </group>
-          </group>
-        );
-      })}
-      <Turned seg={20} profile={[[0, 0.052], [0.04, 0.052], [0.046, 0.06], [0.044, 0.086], [0.034, 0.1], [0, 0.1]]} material={base} />
-      {/* 가스 실린더 (좌판 높이에 맞춰 길이 조정) + 겉 커버 */}
-      <Cyl r={0.017} h={cylTop - 0.09} seg={16} position={[0, (0.09 + cylTop) / 2, 0]} material={chrome} />
-      <Cyl r={0.031} r2={0.028} h={0.11} seg={18} position={[0, 0.15, 0]} material={plasticMat('#1f2937', 0.5)} />
-      {/* 좌판 아래 틸트 장치 + 높이 조절 손잡이 */}
-      <RBox args={[0.17, 0.036, 0.23]} radius={0.01} position={[0, seatY - 0.064, 0.01]} material={base} />
-      <Rod from={[0.06, seatY - 0.066, -0.05]} to={[seatW / 2 - 0.03, seatY - 0.072, -0.05]} r={0.0045} seg={8} material={base} />
-      <RBox args={[0.05, 0.007, 0.02]} radius={0.003} position={[seatW / 2 - 0.035, seatY - 0.073, -0.05]} material={plasticMat('#2b3038', 0.6)} />
-      {/* 좌판 */}
-      <RBox args={[seatW - 0.05, 0.022, seatD - 0.06]} radius={0.01} position={[0, seatY - 0.04, 0.004]} material={shell} />
-      <ContourSeat w={seatW} t={0.075} d={seatD} position={[0, seatY + 0.004, -0.01]} material={fabricMat(color)} />
-      {/* 팔걸이: 좌판 밑에서 뻗은 받침 + 푹신한 패드 */}
-      {[-1, 1].map((s) => (
-        <group key={s} position={[s * armX, seatY, 0.02]}>
-          <RBox args={[0.1, 0.014, 0.045]} radius={0.004} position={[-s * 0.041, -0.043, 0]} material={base} />
-          <RBox args={[0.014, 0.215, 0.045]} radius={0.004} position={[0, 0.057, 0]} material={base} />
-          <SoftBox args={[0.046, 0.03, 0.25]} radius={0.014} puff={0.002} position={[0, 0.176, -0.01]} material={plasticMat('#2b3038', 0.7)} />
-        </group>
-      ))}
-      {/* 등받이 지지대 */}
-      <RBox args={[0.05, 0.3, 0.022]} radius={0.008} position={[0, seatY + 0.1, backZ + 0.018]} rotation={[0.12, 0, 0]} material={base} />
-      {/* 곡면 등받이: 쿠션 + 뒤쪽 셸 */}
-      <group position={[0, backBottom + backH / 2, backZ]} rotation={[0.13, 0, 0]}>
-        <CurvedBack w={backW} h={backH} t={0.056} bend={0.05} lumbar={0.02} material={fabricMat(color)} />
-        <CurvedBack w={backW + 0.008} h={backH + 0.008} t={0.022} bend={0.05} lumbar={0.02} position={[0, 0, 0.026]} material={shell} />
-        {head > 0 && (
-          <>
-            {[-1, 1].map((s) => (
-              <Rod key={s} from={[s * 0.05, backH / 2 - 0.06, 0.026]} to={[s * 0.05, backH / 2 + 0.08, 0.02]} r={0.006} seg={10} material={base} />
-            ))}
-            <CurvedBack w={Math.min(0.3, backW * 0.66)} h={head} t={0.056} bend={0.026} lumbar={0} position={[0, backH / 2 + 0.018 + head / 2, 0]} material={fabricMat(color)} />
-          </>
-        )}
-      </group>
-    </>
-  );
 }
 
 /* ---------- 옷장 ---------- */
@@ -498,19 +291,19 @@ function Bookshelf({ w, d, h, tint, seed }: SizeProps & { seed: string }) {
 }
 
 /** 타입별 모델. 종류·크기·색이 같으면 다시 만들지 않아 드래그 중에도 가볍다. */
-export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle, isOn, lightTone, curtain }: ModelProps) {
+export const FurnitureModel = memo(function FurnitureModel({ type, w, d, h, seed, color, plantStyle, isOn, lightTone }: ModelProps) {
   const size = { w: M(w), d: M(d), h: M(h), tint: color };
-  return <Merged>{modelOf(type, size, seed, { curtain, plantStyle, isOn, lightTone })}</Merged>;
+  return <Merged>{modelOf(type, size, seed, { plantStyle, isOn, lightTone })}</Merged>;
 });
 
-function modelOf(type: FurnitureType, size: SizeProps, seed: string, more: Pick<ModelProps, 'curtain' | 'plantStyle' | 'isOn' | 'lightTone'>) {
+function modelOf(type: FurnitureType, size: SizeProps, seed: string, more: Pick<ModelProps, 'plantStyle' | 'isOn' | 'lightTone'>) {
   switch (type) {
     case 'bed':
       return <Bed {...size} />;
     case 'desk':
-      return <Desk {...size} curtain={more.curtain} />;
+      return <Desk {...size} />;
     case 'chair':
-      return <Chair {...size} />;
+      return <OfficeChair {...size} />;
     case 'wardrobe':
       return <Wardrobe {...size} />;
     case 'nightstand':
