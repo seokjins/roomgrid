@@ -354,30 +354,7 @@ export function composeSheet(cells: SheetCell[], info: SheetInfo, icon: HTMLImag
   return canvas;
 }
 
-/** YYYYMMDD (로컬 날짜) */
+/** YYYYMMDD (로컬 날짜). 저장하는 그림의 파일 이름에 붙임. 같은 날 여러 장은 브라우저와 갤러리가 (1), (2)를 붙여 나눔 */
 export function dateStamp(d = new Date()): string {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** YYYYMMDD-HHmmss (로컬 시각). 저장하는 그림의 파일 이름에 붙여 여러 장이 겹치지 않게 함 */
-export function fileStamp(d = new Date()): string {
-  return `${dateStamp(d)}-${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join('')}`;
-}
-
-export function downloadCanvas(canvas: HTMLCanvasElement, filename: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) return reject(new Error('PNG 변환 실패'));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // 휴대폰은 내려받기를 늦게 시작하기도 하므로 넉넉히 기다린 뒤 해제
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      resolve();
-    }, 'image/png');
-  });
 }

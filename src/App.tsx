@@ -19,6 +19,7 @@ import { SelectionToolbar } from './components/editor2d/SelectionToolbar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { RoomSizeControl } from './components/layout/RoomSizeControl';
 import { TabNotice } from './components/layout/TabNotice';
+import { SaveImagePreview } from './components/layout/SaveImagePreview';
 import { Toast } from './components/layout/Toast';
 import { SharedRoomBar } from './components/report/ReportButton';
 import { TopBar } from './components/layout/TopBar';
@@ -229,6 +230,7 @@ export default function App() {
         </>
       )}
       <DiagnosticsBar />
+      <SaveImagePreview />
       <Toast />
       <UpdateNotice />
       <TabNotice />

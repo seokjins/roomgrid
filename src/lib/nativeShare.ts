@@ -16,19 +16,6 @@ export async function saveToGallery(base64Data: string, fileName: string): Promi
   await GallerySaver.save({ base64Data, fileName });
 }
 
-/** 플러그인은 그림을 base64 글자로 받음 */
-export function toBase64(canvas: HTMLCanvasElement): Promise<string> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) return reject(new Error('PNG 변환 실패'));
-      const reader = new FileReader();
-      reader.onload = () => resolve((reader.result as string).split(',')[1]);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    }, 'image/png');
-  });
-}
-
 /**
  * 앱: 그림(base64)을 캐시에 PNG 로 쓰고 안드로이드 공유/저장 창을 엶. 창이 닫힐 때까지 기다림.
  * 앱을 고른 뒤 실제로 저장했는지는 알 수 없음. 'closed' 는 안드로이드가 어떤 앱을 골랐는지 알려 주지 않은 경우
