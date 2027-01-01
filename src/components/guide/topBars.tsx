@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /** 화면의 상단 바를 줄여 그린 띠 */
 const Bar = ({ children }: { children: ReactNode }) => (
-  <div aria-hidden="true" className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-800">
+  <div aria-hidden="true" className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-800">
     {children}
   </div>
 );
@@ -21,10 +21,10 @@ function Arrow({ flip = false }: { flip?: boolean }) {
 
 function BarCard({ title, bar, children }: { title: string; bar: ReactNode; children: ReactNode }) {
   return (
-    <li className="rounded-xl bg-slate-50 p-2 md:p-2.5">
-      <h4 className="mb-1.5 text-[12.5px] font-bold leading-[18px] text-slate-900 md:text-[13.5px]">{title}</h4>
+    <li className="rounded-xl bg-slate-50 p-3 md:p-4">
+      <h4 className="mb-2 text-sm font-bold text-slate-900 md:text-[15px]">{title}</h4>
       <Bar>{bar}</Bar>
-      <ul className="mt-1.5 flex flex-col gap-0.5 break-keep text-[11.5px] leading-[16px] text-slate-600 md:text-xs md:leading-[17px]">{children}</ul>
+      <ul className="mt-2.5 flex flex-col gap-1.5 break-keep text-[13px] leading-[1.55] text-slate-600 md:text-sm">{children}</ul>
     </li>
   );
 }
@@ -32,7 +32,7 @@ function BarCard({ title, bar, children }: { title: string; bar: ReactNode; chil
 /** 3D 화면과 2D 평면 에디터의 상단 바 설명 */
 export function TopBarCards() {
   return (
-    <ul className="mt-3 grid gap-2 text-left md:grid-cols-2">
+    <ul className="mt-3 grid gap-2.5 text-left md:mt-4 md:gap-3">
       <BarCard
         title="3D 상단 바: 시간 · 창문 방위 · 채광"
         bar={
