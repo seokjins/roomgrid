@@ -1,6 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { useLayoutSource } from '../../store/layoutStore';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { repeatDaylight } from './daylight';
 import { useLookStore } from './look';
@@ -19,7 +19,6 @@ const CALM = 250;
 export function ShadowGate() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const layout = useLayoutSource();
 
   useEffect(() => {
     const prevHook = scene.onBeforeRender;
@@ -29,7 +28,7 @@ export function ShadowGate() {
       // 접지 그림자를 굽는 보조 카메라는 장식 레이어(천장·창틀)를 못 보므로, 메인 카메라로 그릴 때만 갱신
       renderer.shadowMap.needsUpdate = camera.layers.isEnabled(DECOR_LAYER) && (useLookStore.getState().shot !== null || !holdShadow()) && takeShadowUpdate();
     };
-    const offLayout = layout.subscribe((now, before) => {
+    const offLayout = useLayoutStore.subscribe((now, before) => {
       const moved = now.furniture !== before.furniture || now.wallFrames !== before.wallFrames || now.openings !== before.openings || now.veranda !== before.veranda || now.entryway !== before.entryway;
       if (moved) layoutMoved();
       else requestShadowUpdate();
@@ -41,7 +40,7 @@ export function ShadowGate() {
       scene.onBeforeRender = prevHook;
       gl.shadowMap.autoUpdate = true;
     };
-  }, [gl, scene, layout]);
+  }, [gl, scene]);
 
   // 전체뷰: 가구를 끌거나 채광을 재생하는 동안에만 칸 수를 절반으로 (실내뷰에서는 InsideLoop 이 정함). 사진은 늘 온전한 칸 수로
   const change = useRef({ from: 0, at: 0 });

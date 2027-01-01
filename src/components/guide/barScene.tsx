@@ -14,7 +14,7 @@ const ICON = {
   ),
   ruler: <path d="M3.2 4.4h9.6A1.2 1.2 0 0 1 14 5.6v4.8a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 10.4V5.6a1.2 1.2 0 0 1 1.2-1.2ZM4.8 4.4v2.4M7.6 4.4V8M10.4 4.4v2.4" />,
   cube: <path d="M8 1.8 13.6 5v6L8 14.2 2.4 11V5ZM2.6 5.1 8 8.2l5.4-3.1M8 8.2v5.8" />,
-  sofa: <path d="M2 7V3.5h12V7M3.5 7h9A1.5 1.5 0 0 1 14 8.5V12H2V8.5A1.5 1.5 0 0 1 3.5 7ZM3.5 12v1.5M12.5 12v1.5" />,
+  plan: <path d="M2.2 2.2h11.6v11.6H8.6M5.4 13.8H2.2V2.2M9 2.2v5h1.6M13.8 7.2h-.9" />,
   more: <path d="M3.2 8h.01M8 8h.01M12.8 8h.01" strokeWidth={3} />,
 } as const;
 type IconName = keyof typeof ICON;
@@ -25,7 +25,7 @@ const LEGEND: { icon: IconName; name: string; what: string }[] = [
   { icon: 'bag', name: '가구 찾기', what: '내 방 치수에 맞는 실물 가구 확인' },
   { icon: 'ruler', name: '방 크기', what: '가로·세로 치수와 천장 높이 변경' },
   { icon: 'cube', name: '2D / 3D', what: '평면도 편집과 3D 실시간 보기 전환' },
-  { icon: 'sofa', name: '쇼룸', what: '완성된 인테리어 스타일 구경·적용' },
+  { icon: 'plan', name: '템플릿', what: '인기 원룸 4종을 가구까지 채워 불러오기' },
   { icon: 'more', name: '더보기', what: '로그인/계정 · 다크모드 · 문의 · 초기화' },
 ];
 
@@ -48,7 +48,7 @@ export function SceneBar() {
     </g>
   );
   return (
-    <svg viewBox="0 0 360 134" role="img" aria-label="앱 상단 바 그림. 첫 줄에 내 방 저장함, 공유와 저장, 가구 찾기, 사용법, 더보기 버튼이, 둘째 줄에 방 크기, 2D와 3D 전환, 쇼룸 버튼이 있고 버튼마다 번호가 붙어 있음" className="block h-full w-full" fontFamily="inherit">
+    <svg viewBox="0 0 360 134" role="img" aria-label="앱 상단 바 그림. 첫 줄에 내 방 저장함, 공유와 저장, 가구 찾기, 사용법, 더보기 버튼이, 둘째 줄에 방 크기, 2D와 3D 전환, 템플릿 버튼이 있고 버튼마다 번호가 붙어 있음" className="block h-full w-full" fontFamily="inherit">
       <rect x="11" y="28" width="338" height="80" rx="13" fill="#312e81" opacity=".08" />
       <rect x="11" y="25" width="338" height="80" rx="13" fill="var(--ug-bar, #fff)" stroke={C.cardLine} strokeWidth="1.2" />
       {/* 첫 줄 */}
@@ -85,9 +85,9 @@ export function SceneBar() {
       <T x={239.5} y={86} size={12} bold fill="var(--ug-ontext, #4338ca)">
         3D
       </T>
-      {at('sofa', 292, 81.5, 1, C.accent)}
-      <T x={318} y={85.5} size={11.5} bold fill={C.title}>
-        쇼룸
+      {at('plan', 289, 81.5, 1, C.accent)}
+      <T x={317.5} y={85.5} size={11} bold fill={C.title}>
+        템플릿
       </T>
       {/* 번호 핀과 지시선 */}
       {PINS.map(([x, y, to], i) => (

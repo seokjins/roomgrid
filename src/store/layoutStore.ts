@@ -1,5 +1,4 @@
-import { createContext, useContext } from 'react';
-import { createStore, useStore, type StateCreator, type StoreApi } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { isBathroom, isStructure, isTabletop, isWallMounted } from '../data/furnitureCatalog';
@@ -171,6 +170,8 @@ export interface LayoutState {
   select: (id: string | null) => void;
   /** 처음 상태로. blank 면 방 크기·문·창문·마감재·화장실은 두고 가구와 액자만 비움. 되돌리기로 복구됨 */
   reset: (blank?: boolean) => void;
+  /** 완성된 배치(원룸 템플릿)로 방을 통째로 바꿈. 저장함·링크와 이어지지 않은 새 방이 되고, 되돌리기 한 번으로 하던 방·시각으로 돌아감 */
+  loadWhole: (layout: Pick<LayoutState, 'room' | 'openings' | 'furniture' | 'wallFrames' | 'interior' | 'facing' | 'veranda' | 'entryway' | 'hour'>, title: string) => void;
 
   setTitle: (title: string) => void;
   /** 마감재·색·조명 변경. merge 를 주면 짧은 시간 안의 연속 변경(색 끌어 고르기)을 되돌리기 기록 하나로 합침 */
@@ -229,8 +230,8 @@ export interface HistoryEntry {
   facing: Facing;
   veranda: Veranda | null;
   entryway: Entryway | null;
-  /** 초기화처럼 방이 통째로 바뀐 기록에만: 그때 어느 방이었는지 */
-  meta?: RoomMeta;
+  /** 초기화나 템플릿처럼 방이 통째로 바뀐 기록에만: 그때 어느 방이었는지와 보던 시각 */
+  meta?: RoomMeta & Pick<LayoutState, 'hour'>;
 }
 
 /** 잠겨서 막힌 것: 고른 것 자체가 잠겼거나(item), 잠긴 현관이 따라가는 문이거나(door) */
@@ -270,8 +271,10 @@ export interface MoveStart {
 
 const entryOf = ({ room, openings, furniture, wallFrames, interior, facing, veranda, entryway }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior, facing, veranda, entryway });
 export const metaOf = ({ title, cloudId, visiting, dirty, roomId, roomSavedAt }: RoomMeta): RoomMeta => ({ title, cloudId, visiting, dirty, roomId, roomSavedAt });
+/** 방이 통째로 바뀌기 직전의 상태 */
+const wholeOf = (s: LayoutState): HistoryEntry => ({ ...entryOf(s), meta: { ...metaOf(s), hour: s.hour } });
 /** 되돌리거나 다시 실행할 기록을 적용할 때, 지금 상태를 반대쪽 기록으로 */
-const swapped = (s: LayoutState, to: HistoryEntry): HistoryEntry => (to.meta ? { ...entryOf(s), meta: metaOf(s) } : entryOf(s));
+const swapped = (s: LayoutState, to: HistoryEntry): HistoryEntry => (to.meta ? wholeOf(s) : entryOf(s));
 
 const HISTORY_LIMIT = 60;
 /** 같은 대상을 이 시간 안에 연속 편집하면(드래그·연속 클릭·슬라이더) 하나의 기록으로 합침 */
@@ -896,8 +899,14 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     set({
       ...initialLayout(),
       ...(blank && { room: s.room, openings: s.openings, interior: s.interior, facing: s.facing, veranda: s.veranda, entryway: s.entryway, hour: s.hour, furniture: s.furniture.filter((f) => isBathroom(f.type)) }),
-      past: [...s.past, { ...entryOf(s), meta: metaOf(s) }].slice(-HISTORY_LIMIT),
+      past: [...s.past, wholeOf(s)].slice(-HISTORY_LIMIT),
     });
+  },
+
+  loadWhole: (layout, title) => {
+    const s = get();
+    lastRecord = { key: '', time: 0 };
+    set({ ...initialLayout(), ...layout, title, past: [...s.past, wholeOf(s)].slice(-HISTORY_LIMIT) });
   },
 
   setTitle: (title) => set({ title, dirty: true }),
@@ -979,26 +988,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   },
 });
 
-export type LayoutStore = StoreApi<LayoutState>;
-
-/** 내 방과 별개인 배치를 담는 스토어 (스타일 쇼룸) */
-export const createLayoutStore = (): LayoutStore => createStore(layoutState);
-
-/** 사용자가 편집하는 내 방. 저장·공유·4컷 시트는 항상 이 스토어만 읽음 */
-const myRoom = createLayoutStore();
-
-/** 이 안의 화면은 내 방 대신 주어진 배치를 그림. null 이면 내 방 */
-export const LayoutScope = createContext<LayoutStore | null>(null);
-
-/** 지금 화면이 그리는 배치의 스토어 (변화를 직접 구독할 때) */
-export const useLayoutSource = (): LayoutStore => useContext(LayoutScope) ?? myRoom;
-
-function useScopedLayout<T>(selector: (s: LayoutState) => T): T {
-  return useStore(useLayoutSource(), selector);
-}
+/** 사용자가 편집하는 방 */
+export const useLayoutStore = create<LayoutState>()(layoutState);
 
 /** 방 안에서 본 문·창문 (베란다가 붙은 벽은 유리 중문 하나로). 훅의 selector 로 씀 */
 export const selectRoomOpenings = (s: Pick<LayoutState, 'room' | 'openings' | 'veranda'>) => roomOpenings(s);
-
-/** 훅으로 부르면 LayoutScope 를 따르고, getState·subscribe 는 항상 내 방 */
-export const useLayoutStore = Object.assign(useScopedLayout, myRoom);

@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { dayHour, dayPace, useDayClock, waitDay } from '../../store/dayClock';
-import { selectRoomOpenings, useLayoutSource, useLayoutStore } from '../../store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { MOBILE_LIMIT, isMobileGPU } from '../../lib/gpuProfile';
 import { DayBlend } from './dayBlend';
@@ -64,7 +64,6 @@ export function InsideLoop({ high }: { high: boolean }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
-  const layout = useLayoutSource();
   const loop = useRef({ view: new Float64Array(32), live: 0, lit: 0, late: 0, turned: 0, moved: 0, played: -Infinity, sharp: false, shaded: false, drawn: 0, seen: 0, beat: 17, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
   const blend = useRef<DayBlend | null>(null);
 
@@ -79,7 +78,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       loop.current.late = 0;
     };
     wake();
-    const off = [layout.subscribe((s, prev) => (onlyHour(s, prev) ? light() : wake())), useDayClock.subscribe(light), useUiStore.subscribe(wake), useLookStore.subscribe(wake)];
+    const off = [useLayoutStore.subscribe((s, prev) => (onlyHour(s, prev) ? light() : wake())), useDayClock.subscribe(light), useUiStore.subscribe(wake), useLookStore.subscribe(wake)];
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pageshow', wake);
     return () => {
@@ -87,7 +86,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
     };
-  }, [layout]);
+  }, []);
   useEffect(() => {
     loop.current.live = performance.now() + LIVE;
   }, [size, dpr, high, scene]);
@@ -102,7 +101,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       waitDay(false);
       capSunMap(Infinity);
     },
-    [gl, scene, layout],
+    [gl, scene],
   );
 
   useFrame(() => {
@@ -122,7 +121,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       s.live = now + LIVE;
     }
     const canvas = gl.domElement;
-    const playing = layout.getState === useLayoutStore.getState && useDayClock.getState().playing;
+    const playing = useDayClock.getState().playing;
     camera.updateMatrixWorld();
     const turned = changed(s.view, camera.matrixWorld.elements, camera.projectionMatrix.elements);
     // 캔버스 크기가 바뀌면 그림이 지워지므로 바로 다시 그림
@@ -159,7 +158,7 @@ export function InsideLoop({ high }: { high: boolean }) {
     s.sharp = false;
     markMoved(now);
     if (playing || now < s.lit || edited) {
-      const wide = selectRoomOpenings(layout.getState()).some((o) => o.kind === 'window' && o.width > WIDE);
+      const wide = selectRoomOpenings(useLayoutStore.getState()).some((o) => o.kind === 'window' && o.width > WIDE);
       chooseMap(quick ? Infinity : MOVING_MAP[wide ? 'wide' : 'normal']);
     }
 
@@ -195,7 +194,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       const [width, height] = [Math.floor(size.width * plain), Math.floor(size.height * plain)];
       if (!DayBlend.fits(width, height) || blend.current?.broken) return false;
       const b = (blend.current ??= new DayBlend(gl, scene, (hour) => {
-        const { facing, interior } = layout.getState();
+        const { facing, interior } = useLayoutStore.getState();
         holdEnvironment(false);
         showDaylight(hour, facing, interior);
         holdEnvironment(true);

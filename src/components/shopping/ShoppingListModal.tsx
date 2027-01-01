@@ -105,7 +105,7 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
               ✕
             </button>
           </div>
-          <AffiliateDisclosure variant="banner" className="mt-3" />
+          <AffiliateDisclosure className="mt-3" />
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">

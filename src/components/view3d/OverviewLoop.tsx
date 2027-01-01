@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { useDayClock } from '../../store/dayClock';
 import { useDragStore } from '../../store/dragStore';
-import { useLayoutSource } from '../../store/layoutStore';
+import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { drawPlain, markMoved, useLookStore } from './look';
 import { STEPS, adapt, changed, drawsAsked, found } from './pace';
@@ -31,7 +31,6 @@ export function OverviewLoop() {
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const dpr = useThree((s) => s.viewport.dpr);
-  const layout = useLayoutSource();
   const loop = useRef({ view: new Float64Array(32), live: 0, late: 0, moved: -Infinity, sharp: false, drawn: 0, seen: 0, gaps: [] as number[], fast: 0, asked: -1, width: 0, height: 0 });
 
   // 배치·시간·선택이 바뀌거나 다른 앱에서 돌아오면 다시 그림
@@ -41,7 +40,7 @@ export function OverviewLoop() {
       loop.current.late = 0;
     };
     wake();
-    const off = [layout, useDayClock, useUiStore, useLookStore, useDragStore].map((s) => s.subscribe(wake));
+    const off = [useLayoutStore, useDayClock, useUiStore, useLookStore, useDragStore].map((s) => s.subscribe(wake));
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pageshow', wake);
     return () => {
@@ -49,7 +48,7 @@ export function OverviewLoop() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pageshow', wake);
     };
-  }, [layout]);
+  }, []);
   // 부모가 다시 그려졌으면(화질·충돌 표시 등) 장면도 바뀌었을 수 있음
   useEffect(() => {
     loop.current.live = performance.now() + LIVE;

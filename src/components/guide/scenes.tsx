@@ -352,7 +352,7 @@ export function SceneSun() {
   );
 }
 
-/* ⑤ 쇼룸과 가구 찾기 */
+/* ⑤ 원룸 템플릿과 가구 찾기 */
 export function SceneShop() {
   const r = { x: 86, y: 148, s: 50 };
   const { at } = iso(r.x, r.y, r.s);
@@ -362,9 +362,9 @@ export function SceneShop() {
   const [cx, cy] = p([1.34, 0, 0.74]);
   const [dx, dy] = p([1.34, 0.6, 0.74]);
   return (
-    <Scene id="ug4" label="스타일 쇼룸의 추천 방을 참고해 놓은 책상에 120×60cm 치수가 붙고, 같은 크기의 실제 상품 카드로 이어지는 모습">
+    <Scene id="ug4" label="원룸 템플릿의 방을 불러와 놓은 책상에 120×60cm 치수가 붙고, 같은 크기의 실제 상품 카드로 이어지는 모습">
       <T x={12} y={19} size={12} bold fill={C.title} anchor="start">
-        스타일 쇼룸
+        원룸 템플릿
       </T>
       {(
         [

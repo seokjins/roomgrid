@@ -1,10 +1,10 @@
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { AuthGate } from './components/account/AuthGate';
 import { Canvas3DErrorBoundary } from './components/ErrorBoundary';
 import { LoadingScreen } from './components/loading/LoadingScreen';
 import { SceneSkeleton } from './components/loading/SceneSkeleton';
-import { ShowroomBar, ShowroomHeader, useShowroomDialog } from './components/showroom/Showroom';
-import { ShowroomButton } from './components/layout/ShowroomButton';
+import { TemplateButton, TemplateDialog } from './components/templates/TemplateButton';
+import { TemplateHint } from './components/templates/TemplateHint';
 import { DiagnosticsBar } from './components/diagnostics/DiagnosticsBar';
 import { Editor2D } from './components/editor2d/Editor2D';
 import { FrameInspector } from './components/editor2d/FrameInspector';
@@ -25,12 +25,11 @@ import { UpdateNotice } from './components/layout/UpdateNotice';
 import { ViewToggle } from './components/layout/ViewToggle';
 import { MobileDrawer, MobileDrawerToggle, SidePanel } from './components/panels/SidePanel';
 import { EnvBar, EnvToolbar } from './components/view3d/EnvToolbar';
-import { showroomStore } from './data/showrooms';
 import { checkForUpdate } from './lib/appUpdate';
 import { reportError } from './lib/errorReport';
 import { windowFacingText } from './lib/sun';
 import { useIsMobile, useIsPhone } from './hooks/useMediaQuery';
-import { selectRoomOpenings, LayoutScope, useLayoutStore } from './store/layoutStore';
+import { selectRoomOpenings, useLayoutStore } from './store/layoutStore';
 import { useAuthStore } from './store/authStore';
 import { useBootStore } from './store/bootStore';
 import { useUiStore, type ViewMode } from './store/uiStore';
@@ -86,10 +85,8 @@ export default function App() {
   // 대표 창(가장 큰 창)이 실제로 놓인 벽 기준 방위
   const windowFacing = useLayoutStore((s) => windowFacingText(selectRoomOpenings(s), s.facing));
   const view = useUiStore((s) => s.view);
-  const showroom = useUiStore((s) => s.showroom);
-  const stage = useRef<HTMLElement>(null);
+  const inside = useUiStore((s) => s.inside);
   const [Scene3D, setScene3D] = useState(loadScene);
-  useShowroomDialog(stage);
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   // 폭 768px 이하: 접히는 [+ 가구 / 인테리어] 서랍 + 1줄 선택 편집 바 (그보다 넓은 화면은 기존 배치 그대로)
   const mobile = useIsMobile();
@@ -104,11 +101,11 @@ export default function App() {
     <div className="flex h-full flex-col bg-slate-50 dark:bg-[#0f172a] max-md:h-[100dvh] max-md:overflow-hidden">
       <TopBar />
 
-      {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 쇼룸 (태블릿 이상은 상단 바 안에 표시) */}
+      {/* 휴대폰: 방 크기 · 2D | 3D 전환 · 템플릿 (태블릿 이상은 상단 바 안에 표시) */}
       <div className="slim px-safe relative z-20 flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white/90 pb-1.5 shadow-[0_1px_3px_rgb(15_23_42/0.05)] backdrop-blur-md [--safe-pad:0.75rem] [--touch:36px] dark:border-white/10 dark:bg-[#0f172a]/90 max-[359px]:gap-1 max-[359px]:[--safe-pad:0.5rem] sm:hidden">
         <RoomSizeControl />
         <ViewToggle className="min-w-0 flex-1" />
-        <ShowroomButton />
+        <TemplateButton />
       </div>
       <OfflineBanner />
       <SharedRoomBar />
@@ -142,65 +139,57 @@ export default function App() {
           {mobile ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <MobileDrawer />
-              <div className="min-h-[180px] min-w-0 flex-1 p-1">
+              <div className="relative min-h-[180px] min-w-0 flex-1 p-1">
                 <Editor2D />
+                <TemplateHint className="bottom-2" />
               </div>
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
               <SidePanel />
-              <div className="min-h-[300px] min-w-0 flex-1 p-2">
+              <div className="relative min-h-[300px] min-w-0 flex-1 p-2">
                 <Editor2D />
+                <TemplateHint className="bottom-3" />
               </div>
             </div>
           )}
         </section>
 
         {/* 우측: 3D 실시간 투시도 + 방위·시간 시뮬레이션 */}
-        {/* 쇼룸을 열면 이 칸이 화면 전체로 커지고 같은 3D 화면에 쇼룸 배치를 그림 (3D 화면을 하나 더 만들지 않고, 내 방 배치는 그대로) */}
         <section
-          ref={stage}
-          {...(showroom && { role: 'dialog', 'aria-modal': true, 'aria-label': '스타일 쇼룸', tabIndex: -1 })}
-          className={
-            showroom
-              ? 'fixed inset-0 z-40 flex flex-col bg-white outline-none'
-              : `min-w-0 flex-col overflow-hidden border-slate-200 bg-white ${full ? '' : 'rounded-xl border shadow-sm'} ${
-                  mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
-                } ${view === '2d' ? 'hidden' : 'flex'}`
-          }
+          className={`min-w-0 flex-col overflow-hidden border-slate-200 bg-white ${full ? '' : 'rounded-xl border shadow-sm'} ${
+            mobile ? 'min-h-0' : 'min-h-[520px] sm:min-h-[500px]'
+          } ${view === '2d' ? 'hidden' : 'flex'}`}
         >
-          <LayoutScope.Provider value={showroom && showroomStore(showroom)}>
-            {showroom ? (
-              <ShowroomHeader id={showroom} />
-            ) : phone ? (
-              <EnvBar />
-            ) : (
-              <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
-                <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
-                <EnvToolbar />
-              </div>
-            )}
-            <div className={showroom || phone ? 'relative min-h-0 w-full flex-1' : 'relative min-h-[300px] flex-1'}>
-              <Canvas3DErrorBoundary
-                onError={(e) => {
-                  console.error(e);
-                  reportError(e, '3d');
-                  checkForUpdate();
-                }}
-                onReload={() => {
-                  // 3D 파일을 받지 못한 것일 수 있으므로 처음부터 다시 받음
-                  useBootStore.setState({ scene: 'waiting' });
-                  setScene3D(loadScene);
-                }}
-              >
-                <Suspense fallback={null}>
-                  <Scene3D />
-                </Suspense>
-              </Canvas3DErrorBoundary>
-              <SceneSkeleton />
+          {phone ? (
+            <EnvBar />
+          ) : (
+            <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
+              <PanelHeader title="3D 실시간 투시도" sub="2D 변경이 즉시 반영됩니다" />
+              <EnvToolbar />
             </div>
-            {showroom && <ShowroomBar key={showroom} />}
-          </LayoutScope.Provider>
+          )}
+          <div className={phone ? 'relative min-h-0 w-full flex-1' : 'relative min-h-[300px] flex-1'}>
+            <Canvas3DErrorBoundary
+              onError={(e) => {
+                console.error(e);
+                reportError(e, '3d');
+                checkForUpdate();
+              }}
+              onReload={() => {
+                // 3D 파일을 받지 못한 것일 수 있으므로 처음부터 다시 받음
+                useBootStore.setState({ scene: 'waiting' });
+                setScene3D(loadScene);
+              }}
+            >
+              <Suspense fallback={null}>
+                <Scene3D />
+              </Suspense>
+            </Canvas3DErrorBoundary>
+            {/* 분할 화면은 2D 도면 쪽에 한 번만 */}
+            {view === '3d' && !inside && <TemplateHint className="bottom-12 md:bottom-14" />}
+            <SceneSkeleton />
+          </div>
         </section>
       </main>
 
@@ -218,6 +207,7 @@ export default function App() {
         </>
       )}
       <DiagnosticsBar />
+      <TemplateDialog />
       <Toast />
       <UpdateNotice />
       <TabNotice />

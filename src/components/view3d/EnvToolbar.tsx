@@ -39,7 +39,7 @@ function useEnv() {
   // 어느 창이든 해가 그 벽 바깥쪽에 있으면 직사광 유입
   const sunIn = openings.some((o) => o.kind === 'window' && sunHitsWall(sun, o.wall));
 
-  // 실사 렌더 창이 열리거나 이 도구가 사라지면(쇼룸 구경) 재생을 멈춤
+  // 실사 렌더 창이 열리거나 이 도구가 사라지면 재생을 멈춤
   useEffect(() => {
     if (rendering) pauseDay();
   }, [rendering]);

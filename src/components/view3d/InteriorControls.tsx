@@ -4,7 +4,6 @@ import type { PerspectiveCamera } from 'three';
 import {
   PITCH,
   forwardOf,
-  insideFocus,
   insideFov,
   insidePreset,
   keepInside,
@@ -17,10 +16,8 @@ import {
   type InsidePreset,
 } from '../../lib/interiorView';
 import { useDragStore } from '../../store/dragStore';
-import { useLayoutSource } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Opening, Room } from '../../types/layout';
-import { focusBox } from './focusBox';
 import { aimInside } from './insideCamera';
 import { useLookStore } from './look';
 
@@ -122,22 +119,6 @@ export function InteriorControls({ room, openings, furniture, request, memory, o
     }
     goTo(pose);
   }, [request, camera, goTo, memory]);
-
-  // 쇼룸 상품 바에서 고른 가구를 바라봄 (이미 고른 채로 실내뷰에 들어온 경우는 구도 그대로)
-  const layout = useLayoutSource();
-  const focus = useUiStore((s) => s.showroomFocus);
-  const seen = useRef(focus);
-  useEffect(() => {
-    if (focus === seen.current) return;
-    seen.current = focus;
-    const l = latest.current;
-    const box = focus && focusBox(focus.id, layout.getState());
-    if (!box || !view.current) return;
-    const { x, y, z } = box.center;
-    const pose = insideFocus(view.current.now, { x, y, z, id: focus.id }, l.room, l.openings, l.furniture, l.size.width / Math.max(1, l.size.height), useUiStore.getState().fov);
-    goTo({ ...pose, pitch: rawPitch(pose.pitch) });
-    l.onMove();
-  }, [focus, layout, goTo]);
 
   // 방 크기·가구가 바뀌어 지금 자리가 막히면 빈 자리로 (가구를 끄는 동안에는 시점을 붙잡아 두고, 놓은 뒤에)
   const dragging = useDragStore((s) => s.moving !== null);

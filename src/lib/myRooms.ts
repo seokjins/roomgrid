@@ -491,16 +491,21 @@ export function keepWork(snapshot: LayoutSnapshot, title: string, slot = newId()
   return writeKept([{ ...room, savedAt: new Date().toISOString() }, ...kept.filter((r) => r !== twin && r.id !== slot)]);
 }
 
+/** 방금 불러온 원룸 템플릿의 내용. 고치지 않은 템플릿은 언제든 다시 불러올 수 있으므로 자동 보관에 쌓지 않음 */
+let untouchedTemplate = '';
+export const markTemplate = (snapshot: LayoutSnapshot) => void (untouchedTemplate = contentKey(snapshot));
+
 /**
  * 다른 방을 열거나 초기화하기 직전에 부름: 저장하지 않은 작업이 자동 저장까지 덮여 사라지지 않게 자동 보관에 맡겨 둠.
- * 기본 방 그대로이거나, 이미 저장했거나, 공유 링크로 연 그대로면 맡기지 않음. 맡겨야 하는데 자리가 없으면 false.
+ * 기본 방이나 방금 불러온 템플릿 그대로이거나, 이미 저장했거나, 공유 링크로 연 그대로면 맡기지 않음. 맡겨야 하는데 자리가 없으면 false.
  */
 export function keepCurrentWork(slot?: string): boolean {
   const s = useLayoutStore.getState();
   if (s.visiting && !s.dirty) return true;
   const snapshot = s.getSnapshot();
   const fresh: LayoutSnapshot = { ...snapshot, room: DEFAULT_ROOM, openings: DEFAULT_OPENINGS, furniture: createMockFurniture(), wallFrames: [], interior: DEFAULT_INTERIOR, veranda: undefined, entryway: undefined, bathroom: undefined };
-  return contentKey(snapshot) === contentKey(fresh) || keepWork(snapshot, s.title, slot);
+  const now = contentKey(snapshot);
+  return now === contentKey(fresh) || now === untouchedTemplate || keepWork(snapshot, s.title, slot);
 }
 
 /** 예전에 클라우드에 저장한 방을 한 번만 받아 저장함으로 옮김. 연결이 안 되면 다음에 저장함을 열 때 다시 */

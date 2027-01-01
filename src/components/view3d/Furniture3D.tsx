@@ -7,7 +7,6 @@ import { curtainOver, type Sides } from '../../lib/treatments';
 import { entrywayPlace } from '../../lib/entryway';
 import { tableUnder } from '../../lib/footprints';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
-import { useUiStore } from '../../store/uiStore';
 import type { Furniture, Room } from '../../types/layout';
 import { Bathroom3D } from './Bathroom3D';
 import { M, toWorld } from './coords';
@@ -41,7 +40,6 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
   // 2D 시계방향 회전 = 위에서 볼 때 시계방향 = Y축 음의 회전
   const rotY = (-item.rotation * Math.PI) / 180;
   const press = useRef<{ time: number; touch: boolean; wasSelected: boolean } | null>(null);
-  const showroom = useUiStore((s) => s.showroom !== null);
   const marks = useLookStore((s) => s.marks);
   // 책상은 창가 커튼이 윗면을 지나가는 만큼 소품을 앞으로 당겨 놓음
   const curtain = useLayoutStore(useShallow((s) => (item.type === 'desk' || item.type === 'cornerDesk' ? curtainOver(item, room, selectRoomOpenings(s)) : NO_CURTAIN)));
@@ -88,8 +86,8 @@ export function Furniture3D({ item, room, selected, conflict, onSelect, onRotate
           <FurnitureModel type={item.type} w={item.w} d={item.d} h={item.h} seed={item.id} color={item.color} plantStyle={item.plantStyle} isOn={item.isOn} lightTone={item.lightTone} curtain={curtain} />
         )}
       </group>
-      {(selected || conflict) && marks && <SelectionMark item={item} room={room} selected={selected} conflict={conflict} movable={!showroom} />}
-      {selected && !showroom && <FloorHandle item={item} />}
+      {(selected || conflict) && marks && <SelectionMark item={item} room={room} selected={selected} conflict={conflict} />}
+      {selected && <FloorHandle item={item} />}
     </group>
   );
 }

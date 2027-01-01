@@ -7,7 +7,7 @@ import { snapOffset } from '../../lib/openings';
 import { forgetTap, PICK_SLOP_PX } from '../../lib/touchTap';
 import { spaceRect } from '../../lib/veranda';
 import { useDragStore } from '../../store/dragStore';
-import { useLayoutSource, type MoveStart } from '../../store/layoutStore';
+import { useLayoutStore, type MoveStart } from '../../store/layoutStore';
 import type { Room, Wall, WallFrame } from '../../types/layout';
 import { FLOOR_Y, M, toPlan, toWorld, wallTransform } from './coords';
 import { PICK_LAYER } from './parts';
@@ -71,7 +71,6 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
   const gl = useThree((s) => s.gl);
   const connected = useThree((s) => s.events.connected) as HTMLElement | undefined;
   const element = connected ?? gl.domElement;
-  const layout = useLayoutSource();
   const latest = useRef({ room, enabled });
   latest.current = { room, enabled };
   const stop = useRef<() => void>(() => {});
@@ -97,13 +96,13 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       caster.setFromCamera(at, camera);
     };
     const arrays = () => {
-      const { furniture, wallFrames } = layout.getState();
+      const { furniture, wallFrames } = useLayoutStore.getState();
       return [furniture, wallFrames];
     };
 
     /** 누른 자리에서 가장 앞에 보이는 것이 선택한 가구·액자이면 그 잡은 자리 */
     const grab = (x: number, y: number): Target | null => {
-      const { selectedId, furniture, wallFrames } = layout.getState();
+      const { selectedId, furniture, wallFrames } = useLayoutStore.getState();
       if (!selectedId || !items.current) return null;
       const at = screen(x, y);
       aim(at);
@@ -137,7 +136,7 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       const { room: r } = latest.current;
       const { target } = p;
       const at = screen(p.x, p.y);
-      const s = layout.getState();
+      const s = useLayoutStore.getState();
       if (target.kind === 'furniture') {
         aim(at.add(target.shift));
         // 베란다가 있으면 베란다까지 끌고 나갈 수 있게, 방과 베란다를 감싸는 사각형에서 계산
@@ -166,8 +165,8 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       swallow = true;
       // 끄는 사이 다른 곳에서 배치가 바뀌었으면(불러오기 등) 건드리지 않음
       if (arrays().some((a, i) => a !== p.last[i])) return;
-      if (keep) layout.getState().commitMove(p.target.id, p.start);
-      else layout.getState().revertMove(p.start);
+      if (keep) useLayoutStore.getState().commitMove(p.target.id, p.start);
+      else useLayoutStore.getState().revertMove(p.start);
     };
     stop.current = () => finish(true);
 
@@ -216,7 +215,7 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       if (arrays().some((a, i) => a !== p.last[i])) return finish(true);
       if (!p.start) {
         if (Math.hypot(p.x - p.startX, p.y - p.startY) <= (p.type === 'mouse' ? MOUSE_SLOP_PX : PICK_SLOP_PX)) return;
-        p.start = layout.getState().beginMove();
+        p.start = useLayoutStore.getState().beginMove();
         forgetTap();
         canvas.style.cursor = 'grabbing';
         useDragStore.setState({ moving: p.target.id });
@@ -265,9 +264,9 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       window.removeEventListener('blur', leave);
       document.removeEventListener('visibilitychange', leave);
     };
-  }, [element, gl, get, layout, items]);
+  }, [element, gl, get, items]);
 
-  // 쇼룸·4컷 시트·실사 렌더가 시작되면 끌던 것을 그 자리에 놓음
+  // 4컷 시트·실사 렌더가 시작되면 끌던 것을 그 자리에 놓음
   useEffect(() => {
     if (!enabled) stop.current();
   }, [enabled]);

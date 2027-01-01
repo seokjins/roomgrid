@@ -2,7 +2,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { DoubleSide, type Mesh } from 'three';
 import { PICK_SLOP_PX, rememberTap, repeatTapTarget } from '../../lib/touchTap';
-import { useLayoutSource } from '../../store/layoutStore';
+import { useLayoutStore } from '../../store/layoutStore';
 import type { Opening } from '../../types/layout';
 import { M } from './coords';
 import { PICK_LAYER, type V3 } from './parts';
@@ -23,7 +23,6 @@ export interface Hole {
 /** 문·창·액자 클릭 판정 상자 (화면에는 안 그려짐). 앞쪽 벽이 잘려 있어도 그 자리를 눌러 선택 가능 */
 export function WallPick({ id, hole, depth = 0, onSelect }: { id: string; hole: Hole; /** 방 안으로 나온 두께 (m) */ depth?: number; onSelect: (id: string) => void }) {
   const ref = useRef<Mesh>(null);
-  const layout = useLayoutSource();
   useLayoutEffect(() => {
     ref.current?.layers.set(PICK_LAYER);
   });
@@ -48,7 +47,7 @@ export function WallPick({ id, hole, depth = 0, onSelect }: { id: string; hole: 
     // 방금 탭한 가구를 빠르게 다시 탭했는데 화면이 밀려 문·창에 떨어진 경우 → 그 가구 회전 (2D 평면과 같게)
     const repeat = repeatTapTarget(e.nativeEvent);
     if (repeat) {
-      layout.getState().rotateFurniture(repeat);
+      useLayoutStore.getState().rotateFurniture(repeat);
       rememberTap(repeat, e.nativeEvent);
       return;
     }
