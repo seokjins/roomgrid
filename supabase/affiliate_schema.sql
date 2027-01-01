@@ -1,5 +1,5 @@
 -- RoomGrid: 쿠팡 파트너스 상품(affiliate_products)과 클릭 기록(affiliate_clicks)
--- 여러 번 실행해도 안전하다. 아래 72개의 상품명·규격·링크는 이 파일 내용으로 맞춰지고,
+-- 여러 번 실행해도 안전하다. 아래 74개의 상품명·규격·링크는 이 파일 내용으로 맞춰지고,
 -- 대시보드에서 바꾼 is_active·priority 와 직접 추가한 상품은 그대로 유지된다.
 -- 상품 추가·수정·숨기기(is_active = false)는 Supabase 대시보드에서만 할 수 있다.
 
@@ -75,7 +75,7 @@ create policy "anyone can record an affiliate click"
   to anon, authenticated
   with check (source in ('shopping_list', 'showroom_pin', 'showroom_bar'));
 
--- 3) 상품 72개: 39종 중 21종은 크기별 54개, 18종은 1개씩 (src/data/affiliateCatalog.ts 와 같은 내용) ------------------
+-- 3) 상품 74개: 40종 중 22종은 크기별 56개, 18종은 1개씩 (src/data/affiliateCatalog.ts 와 같은 내용) ------------------
 alter table public.affiliate_products drop constraint if exists affiliate_products_category;
 alter table public.affiliate_products drop constraint if exists affiliate_products_url;
 -- 규격이 달라도 같은 상품일 수 있어(정사각·직사각 2인 식탁) 링크 중복을 허용
@@ -153,7 +153,9 @@ insert into public.affiliate_products (id, category_key, furniture_types, title,
   ('a1f00000-0000-4000-8000-000000000069', 'squareStool', '{squareStool}', 'RoomGrid 픽 사각 스툴 (직사각)', 'RoomGrid 픽', '좌판 가로×세로와 앉는 높이를 확인하세요.', 'https://link.coupang.com/a/jVjgbOuTcq', 'rect', '직사각', 45, 35, 45),
   ('a1f00000-0000-4000-8000-000000000070', 'armchair', '{armchair}', 'RoomGrid 픽 1인용 소파 (원룸 컴팩트)', 'RoomGrid 픽', '팔걸이를 포함한 전체 폭과 깊이를 확인하세요.', 'https://link.coupang.com/a/jVkHBh8aZ2', 'compact', '원룸 컴팩트', 75, 75, 78),
   ('a1f00000-0000-4000-8000-000000000071', 'armchair', '{armchair}', 'RoomGrid 픽 1인용 소파 (여유형)', 'RoomGrid 픽', '팔걸이를 포함한 전체 폭과 깊이를 확인하세요.', 'https://link.coupang.com/a/jVkR3KMsCa', 'roomy', '여유형', 85, 85, 80),
-  ('a1f00000-0000-4000-8000-000000000072', 'beanbag', '{beanbag}', 'RoomGrid 픽 빈백', 'RoomGrid 픽', '앉았을 때 퍼지는 폭과 속 충전재, 커버 분리 여부를 확인하세요.', 'https://link.coupang.com/a/jVkWDq76s0', 'default', null, null, null, null)
+  ('a1f00000-0000-4000-8000-000000000072', 'beanbag', '{beanbag}', 'RoomGrid 픽 빈백', 'RoomGrid 픽', '앉았을 때 퍼지는 폭과 속 충전재, 커버 분리 여부를 확인하세요.', 'https://link.coupang.com/a/jVkWDq76s0', 'default', null, null, null, null),
+  ('a1f00000-0000-4000-8000-000000000073', 'deskLamp', '{deskLamp}', 'RoomGrid 픽 책상 스탠드 (무드등형)', 'RoomGrid 픽', '받침이 상판에 올라가는 크기인지, 전체 높이와 전원 방식을 확인하세요.', 'https://link.coupang.com/a/jXwKDXigxM', 'mood', '무드등형', 20, 20, 35),
+  ('a1f00000-0000-4000-8000-000000000074', 'deskLamp', '{deskLamp}', 'RoomGrid 픽 책상 스탠드 (LED 관절형)', 'RoomGrid 픽', '받침이 상판에 올라가는 크기인지, 전체 높이와 전원 방식을 확인하세요.', 'https://link.coupang.com/a/jXwOTVXDpI', 'bar', 'LED 관절형', 18, 35, 45)
 on conflict (id) do update set
   category_key     = excluded.category_key,
   furniture_types  = excluded.furniture_types,
@@ -173,7 +175,7 @@ alter table public.affiliate_products add constraint affiliate_products_category
   'sofa', 'tvStand', 'microwaveRack', 'vanity', 'mirror', 'dryingRack', 'floorLamp',
   'rug', 'plant', 'slatPartition', 'flutedPartition', 'wallFrame', 'mattress',
   'sink', 'mobileTv', 'washer', 'diningTable', 'shoeRack', 'standAC', 'wallAC',
-  'diningChair', 'roundStool', 'squareStool', 'armchair', 'beanbag'
+  'diningChair', 'roundStool', 'squareStool', 'armchair', 'beanbag', 'deskLamp'
 ));
 
 -- 파트너스 단축 주소만 허용. 공백·줄바꿈이 섞인 주소는 저장되지 않음 (앱의 normalizePartnerUrl 과 같은 기준)

@@ -53,9 +53,9 @@ const sized = (type: ShoppingType, name: string, description: string, variants: 
     target_height_cm: h,
   }));
 
-/** Supabase 에 연결하지 못할 때 쓰는 상품 72개 (구조물을 뺀 모든 가구 타입 + 벽걸이 액자 39종) */
+/** Supabase 에 연결하지 못할 때 쓰는 상품 74개 (구조물을 뺀 모든 가구 타입 + 벽걸이 액자 40종) */
 export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
-  // 크기별 상품 21종 (54개)
+  // 크기별 상품 22종 (56개)
   ...sized('nightstand', '협탁', '침대 매트리스 윗면과 높이가 비슷한지 확인하세요.', [
     [28, 'small', '소형', 35, 35, 45, 'jKhLT8R0N2'],
     [13, 'standard', '표준', 40, 40, 50, 'jKhSGWplx6'],
@@ -152,6 +152,10 @@ export const AFFILIATE_FALLBACK: readonly AffiliateProduct[] = [
     [70, 'compact', '원룸 컴팩트', 75, 75, 78, 'jVkHBh8aZ2'],
     [71, 'roomy', '여유형', 85, 85, 80, 'jVkR3KMsCa'],
   ]),
+  ...sized('deskLamp', '책상 스탠드', '받침이 상판에 올라가는 크기인지, 전체 높이와 전원 방식을 확인하세요.', [
+    [73, 'mood', '무드등형', 20, 20, 35, 'jXwKDXigxM'],
+    [74, 'bar', 'LED 관절형', 18, 35, 45, 'jXwOTVXDpI'],
+  ]),
   // 크기와 상관없이 상품이 하나인 18종
   single(1, 'bed', '침대', '프레임 바깥 크기가 내 방에 놓은 치수와 맞는지 확인하세요.', 'jKhhG1TQYu'),
   single(27, 'mattress', '저상형 매트리스', '매트리스 두께와 바닥에 놓았을 때 전체 높이를 확인하세요.', 'jKgu51v3V6'),
@@ -178,7 +182,7 @@ const SIZED = new Set(AFFILIATE_FALLBACK.filter((p) => p.target_width_cm != null
 const usable = (p: AffiliateProduct) => !SIZED.has(p.category_key) || [p.target_width_cm, p.target_depth_cm, p.target_height_cm].every((v) => typeof v === 'number');
 const slot = (p: AffiliateProduct) => `${p.category_key}/${p.variant_key}`;
 
-/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 72개가 온전하면 받은 그대로 */
+/** DB 에서 받은 상품에 빠진 품목·규격이 있으면 그 자리만 로컬 상품으로 채움. 74개가 온전하면 받은 그대로 */
 export function completeProducts(rows: readonly AffiliateProduct[]): readonly AffiliateProduct[] {
   const good = rows.filter(usable);
   const have = new Set(good.map(slot));
