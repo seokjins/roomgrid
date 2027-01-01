@@ -54,36 +54,43 @@ export function safeScale(renderer: WebGLRenderer, width: number, height: number
 const PROBE = { width: 48, height: 32 };
 /** 이보다 어두운 점은 검은 점으로 셈 (0~255) */
 const BLACK = 14;
+/** 이보다 밝은 점은 하얗게 날아간 점으로 셈 */
+const WHITE = 250;
 
 export interface Darkness {
   /** 평균 밝기 (0~255) */
   mean: number;
   /** 검은 점의 비율 (0~1) */
   black: number;
+  /** 하얗게 날아간 점의 비율 (0~1) */
+  white: number;
 }
 
-/** 방금 그린 그림을 작게 줄여 얼마나 어두운지 잼. 비어 있는(투명한) 그림도 검은 것으로 셈 */
+/** 방금 그린 그림을 작게 줄여 얼마나 어둡고 하얀지 잼. 비어 있는(투명한) 그림도 검은 것으로 셈 */
 export function darkness(source: CanvasImageSource): Darkness {
   const canvas = document.createElement('canvas');
   Object.assign(canvas, PROBE);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return { mean: 255, black: 0 };
+  if (!ctx) return { mean: 128, black: 0, white: 0 };
   ctx.fillRect(0, 0, PROBE.width, PROBE.height);
   ctx.drawImage(source, 0, 0, PROBE.width, PROBE.height);
   const { data } = ctx.getImageData(0, 0, PROBE.width, PROBE.height);
   let sum = 0;
   let black = 0;
+  let white = 0;
   for (let i = 0; i < data.length; i += 4) {
     const luma = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
     sum += luma;
     if (luma < BLACK) black++;
+    else if (luma > WHITE) white++;
   }
   const count = data.length / 4;
-  return { mean: sum / count, black: black / count };
+  return { mean: sum / count, black: black / count, white: white / count };
 }
 
-/** 고장 난 그림인지 의심할 만큼 검은지. 불 끈 밤도 여기에 걸릴 수 있으므로, 다시 그린 그림과 견줘 본 뒤에 정함 */
-export const suspicious = (d: Darkness) => d.black > 0.5;
+/** 고장 난 그림인지 의심할 만큼 검거나 하얀지. 불 끈 밤도 여기에 걸릴 수 있으므로, 다시 그린 그림과 견줘 본 뒤에 정함 */
+export const suspicious = (d: Darkness) => d.black > 0.5 || d.white > 0.5;
 
-/** 같은 장면을 기본 방법으로 그린 것이 훨씬 밝으면 처음 것이 고장. 밤이라 둘 다 어두우면 고장이 아님 */
-export const broken = (first: Darkness, plain: Darkness) => first.black - plain.black > 0.25 && plain.mean > first.mean * 1.5;
+/** 같은 장면을 기본 방법으로 그린 것이 훨씬 밝거나, 처음 것만 하얗게 날아갔으면 처음 것이 고장. 밤이라 둘 다 어두우면 고장이 아님 */
+export const broken = (first: Darkness, plain: Darkness) =>
+  (first.black - plain.black > 0.25 && plain.mean > first.mean * 1.5) || (first.white > 0.5 && first.white - plain.white > 0.25);

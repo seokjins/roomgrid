@@ -17,6 +17,9 @@ const MAX_WAIT = 20_000;
  */
 const START = { rest: 1200, brief: 300, warm: 3000, still: 350, limit: 6000 };
 
+/** 이만큼 움직임이 없었으면 멈춘 화면으로 봄 (ms) */
+const STOPPED = 100;
+
 /** 가장자리 다듬기(MSAA) 표본 수. 창틀·책상 다리·모니터 테두리의 계단을 없앰. 모바일 GPU 는 실수 버퍼의 MSAA 가 불안정해 마지막 패스에서 대신함 (SmoothEffect) */
 const SAMPLES = isMobileGPU() ? 0 : 4;
 
@@ -28,6 +31,20 @@ const AO = { aoRadius: 0.18, distanceFalloff: 0.085, intensity: 2.5, color: '#1d
 /** 창밖 하늘과 전구에만 맺히는 아주 옅은 빛 번짐. 햇빛이 든 흰 벽·바닥이 뿌옇게 뭉개지지 않게 문턱을 높임 */
 const GLOW = { luminanceThreshold: 1.25, luminanceSmoothing: 0.2, intensity: 0.2, radius: 0.62 } as const;
 
+/** 방 그림에서 받아들이는 가장 밝은 값. 전구와 하늘도 5 안팎 */
+const BRIGHTEST = 16;
+
+/**
+ * 숫자가 아닌 값(NaN)·무한대·터무니없이 큰 값은 1(눈에 띄지 않는 흰 점)로, 음수는 0 으로 바꿈.
+ * 그런 점이 하나만 섞여도 빛 번짐이 화면 전체로 퍼뜨려 실내뷰가 통째로 하얘진다 (PC 그래픽 장치).
+ * 비교식(c > 0.0)은 그래픽 장치가 계산을 줄이면서 NaN 을 참으로 넘기기도 해, 비트를 직접 봄
+ */
+const CLEAN = /* glsl */ `vec3 cleanColor(const in highp vec3 c) {
+        bvec3 good = lessThan(floatBitsToUint(c) & 0x7fffffffu, floatBitsToUint(vec3(1000.0)));
+        return clamp(vec3(good.r ? c.r : 1.0, good.g ? c.g : 1.0, good.b ? c.b : 1.0), 0.0, ${BRIGHTEST.toFixed(1)});
+      }
+      `;
+
 /** 미리 그려 둔 그림으로 채광을 재생할 때는 빛 번짐을 이만큼(프레임) 걸러 한 번 고침. 넓게 번진 옅은 빛이라 차이가 보이지 않음 */
 const GLOW_EVERY = 3;
 
@@ -38,7 +55,10 @@ class ShadeEffect extends Effect {
       'ShadeEffect',
       /* glsl */ `uniform sampler2D shadeMap;
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        outputColor = vec4(inputColor.rgb * texture2D(shadeMap, uv).rgb, inputColor.a);
+        highp vec3 shade = texture2D(shadeMap, uv).rgb;
+        // 숫자가 아닌 값은 그늘이 없는 것으로
+        bvec3 good = lessThan(floatBitsToUint(shade) & 0x7fffffffu, uvec3(0x7f800000u));
+        outputColor = vec4(inputColor.rgb * vec3(good.r ? shade.r : 1.0, good.g ? shade.g : 1.0, good.b ? shade.b : 1.0), inputColor.a);
       }`,
       { uniforms: new Map([['shadeMap', new Uniform(map)]]) },
     );
@@ -54,7 +74,7 @@ class SmoothEffect extends Effect {
     super(
       'SmoothEffect',
       /* glsl */ `vec3 pressed(const in vec2 at) {
-        vec3 c = max(texture2D(inputBuffer, at).rgb, vec3(0.0));
+        vec3 c = cleanColor(texture2D(inputBuffer, at).rgb);
         return c / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)));
       }
       float edge(const in vec3 c) { return sqrt(dot(c, vec3(0.2126, 0.7152, 0.0722))); }
@@ -127,6 +147,16 @@ function keepInside(ao: object | null) {
   material.needsUpdate = true;
 }
 
+/** 셰이더가 방 그림을 읽는 자리(vec4 name = …)에서 잘못된 점을 걸러 냄 */
+function dropBadPixels(material: Material | undefined, name: string) {
+  const m = material as ShaderMaterial | undefined;
+  const read = new RegExp(`vec4 ${name}\\s*=\\s*texture2D\\(inputBuffer,\\s*\\w+\\);`);
+  const clean = `${name}.rgb = cleanColor(${name}.rgb);`;
+  if (!m || !read.test(m.fragmentShader) || m.fragmentShader.includes(clean)) return;
+  m.fragmentShader = m.fragmentShader.replace(read, `$& ${clean}`).replace('varying vec2 vUv;', `$&\n${CLEAN}`);
+  m.needsUpdate = true;
+}
+
 /** 쉴 때 후처리용 버퍼의 그래픽 메모리를 바로 돌려줌 (다시 켜면 three 가 새로 만듦) */
 function releaseBuffers(composer: Composer, ao: object | null) {
   composer.inputBuffer.dispose();
@@ -176,6 +206,7 @@ export default function PostEffects({ active, onFail }: { active: boolean; onFai
     finish.renderToScreen = true;
     // 넓은 벽의 은은한 밝기 변화가 띠로 끊겨 보이지 않게
     finish.dithering = true;
+    dropBadPixels(finish.fullscreenMaterial, 'color0');
     // 빛 번짐은 절반 해상도에서 시작 (어차피 넓게 번지는 빛이라 모양은 같고 비용만 줄어듦)
     const glow = effects.find((e) => e instanceof BloomEffect) as (BloomEffect & { mipmapBlurPass: MipmapBlurPass }) | undefined;
     let keepGlow = false;
@@ -184,6 +215,7 @@ export default function PostEffects({ active, onFail }: { active: boolean; onFai
       const update = glow.update.bind(glow);
       glow.update = (...args) => void (keepGlow || update(...args));
       glow.mipmapBlurPass.levels = 7;
+      dropBadPixels(glow.luminancePass.fullscreenMaterial, 'texel');
     }
     // EffectComposer 가 렌더러에서 끄는 자동 지우기·톤매핑을 되돌림: 기본 렌더러로 그리는 화면이 달라지지 않게
     // (후처리 버퍼에 그릴 때는 어차피 톤매핑이 들어가지 않음)
@@ -205,17 +237,17 @@ export default function PostEffects({ active, onFail }: { active: boolean; onFai
       Object.assign(last, { width, height });
       return true;
     };
-    /** 멈춘 화면을 그릴 때마다 확인할지. PC 는 처음 켤 때 한 번만 */
+    /** 다듬어 그리는 장마다 확인할지. PC 는 처음 켤 때와, 움직이다 멈춰 선명하게 그린 장만 */
     const always = isMobileGPU();
     let checked = false;
-    /** 후처리한 그림이 거의 검은데 후처리 없이 그리면 밝다면 이 기기에서는 고장 → 오류로 알려 후처리를 끔 (화면에는 방금 그린 밝은 그림이 남음) */
+    /** 후처리한 그림이 거의 검거나 하얀데 후처리 없이 그리면 그렇지 않다면 이 기기에서는 고장 → 오류로 알려 후처리를 끔 (화면에는 방금 그린 기본 그림이 남음) */
     const check = () => {
       checked = true;
       const seen = darkness(gl.domElement);
       if (!suspicious(seen)) return;
       gl.setRenderTarget(null);
       gl.render(scene, camera);
-      if (broken(seen, darkness(gl.domElement))) throw new Error('후처리 화면이 검게 나옴');
+      if (broken(seen, darkness(gl.domElement))) throw new Error('후처리 화면이 검거나 하얗게 나옴');
       finish.render(gl, c.inputBuffer, null as never);
     };
     const start = () => {
@@ -237,7 +269,7 @@ export default function PostEffects({ active, onFail }: { active: boolean; onFai
             shade.render(gl, c.inputBuffer, shadeMap);
           }
           finish.render(gl, c.inputBuffer, null as never);
-          if (!checked || (always && smooth && !keepShade)) check();
+          if (!checked || (smooth && !keepShade && (always || stillFor() > STOPPED))) check();
         },
         finish: (picture) => {
           gl.autoClear = true;
