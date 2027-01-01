@@ -7,6 +7,7 @@ import { isBathroom, isBuilt, isFloorDecor, isTabletop, isWallMounted } from '..
 import type { Furniture, Opening, Rect, Room } from '../../types/layout';
 import { bathPlan } from '../bathroom';
 import { surfaceUnder } from '../footprints';
+import { drawSvg } from '../svgCanvas';
 import { INK } from './style';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -60,21 +61,20 @@ function Symbols({ room, openings, furniture, unit }: Props) {
 }
 
 /**
- * 가구·화장실·내부 벽의 심볼을 배치 데이터에서 새로 그려 그림 한 장으로. area(cm)를 width × height(px)에 맞춤.
+ * 가구·화장실·내부 벽의 심볼을 배치 데이터에서 새로 그림. area(cm)를 캔버스의 at 자리에 맞춤.
  * 편집 도면과 같은 심볼을 쓰되 화면의 도면은 건드리지 않으므로, 3D 를 보는 중에도 되고 선택 표시나 자물쇠가 섞이지 않는다.
  */
-export async function symbolImage(props: Omit<Props, 'unit'>, area: Rect, width: number, height: number): Promise<HTMLImageElement> {
+export function drawSymbols(ctx: CanvasRenderingContext2D, props: Omit<Props, 'unit'>, area: Rect, at: Rect) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   const root = createRoot(svg);
-  flushSync(() => root.render(<Symbols {...props} unit={area.w / width} />));
+  flushSync(() => root.render(<Symbols {...props} unit={area.w / at.w} />));
   // 심볼 속 글자(냉장고의 REF)는 가구와 함께 돌아가므로 뺌
   svg.querySelectorAll('text').forEach((t) => t.remove());
-  for (const [k, v] of Object.entries({ xmlns: SVG_NS, width, height, viewBox: `${area.x} ${area.y} ${area.w} ${area.h}` })) svg.setAttribute(k, String(v));
-  const source = new XMLSerializer().serializeToString(svg).replace(/#[0-9a-f]{6}\b/gi, toGray);
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.scale(at.w / area.w, at.h / area.h);
+  ctx.translate(-area.x, -area.y);
+  drawSvg(ctx, svg, toGray);
+  ctx.restore();
   root.unmount();
-  const img = new Image();
-  img.decoding = 'sync';
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
-  await img.decode();
-  return img;
 }

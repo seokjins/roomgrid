@@ -15,7 +15,7 @@ export async function exportDrawing(): Promise<void> {
     const { room, furniture, wallFrames: frames, veranda, entryway, title } = s;
     const date = new Date();
     const [icon] = await Promise.all([loadAppIcon(), document.fonts?.ready]);
-    const canvas = await drawBlueprint(
+    const canvas = drawBlueprint(
       { title, date, room, openings: selectRoomOpenings(s), furniture, frames, veranda, entryway, items: numberItems(room, furniture, frames) },
       icon,
       getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif',

@@ -17,7 +17,7 @@ import { pickLanes } from './lanes';
 import type { Pen } from './pen';
 import { around, besideSpot, findSpot, hits, inside, middle, shrink } from './place';
 import { FAINT, HAIR, INK, LANE, LANE_TEXT, PAPER, SLATE, SUB } from './style';
-import { symbolImage } from './symbols';
+import { drawSymbols } from './symbols';
 
 export interface PlanInput {
   room: Room;
@@ -85,7 +85,7 @@ export function framePlan(pen: Pen, input: PlanInput, width: number, maxHeight: 
 }
 
 /** 도면을 그림. left · top 은 도면 자리의 왼쪽 위 (px) */
-export async function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, left: number, top: number) {
+export function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, left: number, top: number) {
   const { room, openings, furniture, veranda } = input;
   const { scale: s, wallT, reach, rows } = frame;
   const o = { x: left + frame.origin.x, y: top + frame.origin.y };
@@ -113,7 +113,7 @@ export async function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, lef
   // 2) 가구·화장실·내부 벽 심볼
   const area: Rect = { x: -reach.W, y: -reach.N, w: room.width + reach.W + reach.E, h: room.depth + reach.N + reach.S };
   const at = box(area);
-  pen.ctx.drawImage(await symbolImage({ room, openings, furniture }, area, Math.round(at.w), Math.round(at.h)), at.x, at.y, at.w, at.h);
+  drawSymbols(pen.ctx, { room, openings, furniture }, area, at);
 
   // 3) 외벽과 문·창문, 액자
   drawWalls(pen, room, veranda, wallT, px, s);

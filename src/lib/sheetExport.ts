@@ -105,7 +105,7 @@ export async function exportSheet(): Promise<void> {
     await nextFrames(2);
 
     const icon = loadAppIcon();
-    const plan = await capturePlan(spaceRect(useLayoutStore.getState().room, useLayoutStore.getState().veranda), { w: CELL_W, h: CELL_H }, labelArea(PLAN_LABEL));
+    const plan = capturePlan(spaceRect(useLayoutStore.getState().room, useLayoutStore.getState().veranda), { w: CELL_W, h: CELL_H }, labelArea(PLAN_LABEL));
     const w = Math.round(CELL_W * SUPERSAMPLE);
     const h = Math.round(CELL_H * SUPERSAMPLE);
     const [persp, top, corner] = await capture([

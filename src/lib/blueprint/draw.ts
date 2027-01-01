@@ -92,7 +92,7 @@ function drawTable(pen: Pen, items: DrawingItem[], width: number, top: number) {
 }
 
 /** 도면을 그려 캔버스로 돌려줌 */
-export async function drawBlueprint(info: DrawingInfo, icon: HTMLImageElement | null, family: string): Promise<HTMLCanvasElement> {
+export function drawBlueprint(info: DrawingInfo, icon: HTMLImageElement | null, family: string): HTMLCanvasElement {
   const { room, items } = info;
   const width = room.width > BIG_ROOM ? WIDE : WIDTH;
   const canvas = document.createElement('canvas');
@@ -111,7 +111,7 @@ export async function drawBlueprint(info: DrawingInfo, icon: HTMLImageElement | 
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.scale(k, k);
   drawHead(pen, info, width, icon);
-  await drawPlan(pen, info, plan, PAD, planTop);
+  drawPlan(pen, info, plan, PAD, planTop);
   drawTable(pen, items, width, tableTop);
   return canvas;
 }

@@ -1,15 +1,15 @@
 /**
  * 2D 평면도 캡처: 에디터 SVG 를 복제해 스타일을 인라인으로 굳힌 뒤,
- * 원하는 픽셀 크기의 벡터 이미지로 래스터화 (외부 리소스 없이 data URL 사용).
+ * 원하는 픽셀 크기의 캔버스에 그림 (svgCanvas).
  */
 
 import type { Rect } from '../types/layout';
+import { drawSvg } from './svgCanvas';
 
 export const PLAN_SVG_ATTR = 'data-roomgrid-plan';
 /** 편집 화면에만 보이고 4컷 시트에는 찍지 않는 것 */
 export const SCREEN_ONLY_ATTR = 'data-screen-only';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** 화면에서 CSS 로만 정해질 수 있는 속성들을 복제본에 인라인으로 고정 */
 const INLINE_PROPS = ['font-family', 'font-size', 'font-weight'] as const;
 
@@ -32,13 +32,18 @@ interface Size {
   h: number;
 }
 
-async function drawPlan(source: string, size: Size): Promise<HTMLImageElement> {
-  const img = new Image();
-  img.decoding = 'sync';
-  // 그릴 크기를 SVG 에 직접 적어, 어떤 크기에서도 벡터 그대로 선명하게
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source.replace('<svg ', `<svg width="${size.w}" height="${size.h}" `))}`;
-  await img.decode();
-  return img;
+/** 도면을 캔버스의 (x, y) 자리에 size 크기로 그림. 도면 밖으로 나간 것은 자름 */
+function drawPlan(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, size: Size, x = 0, y = 0) {
+  const vb = svg.viewBox.baseVal;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size.w / vb.width, size.h / vb.height);
+  ctx.translate(-vb.x, -vb.y);
+  ctx.beginPath();
+  ctx.rect(vb.x, vb.y, vb.width, vb.height);
+  ctx.clip();
+  drawSvg(ctx, svg);
+  ctx.restore();
 }
 
 /**
@@ -76,7 +81,7 @@ function centeredScale(probe: CanvasRenderingContext2D, center: { x: number; y: 
 }
 
 /** 화면의 2D 평면도 SVG 를 cell 크기 캔버스에, 방(베란다 포함, space)이 정중앙에 오도록 비율 유지(contain)로 그려 반환 */
-export async function capturePlan(space: Rect, cell: Size, label: Size, background = '#ffffff'): Promise<HTMLCanvasElement> {
+export function capturePlan(space: Rect, cell: Size, label: Size, background = '#ffffff'): HTMLCanvasElement {
   const svg = document.querySelector<SVGSVGElement>(`svg[${PLAN_SVG_ATTR}]`);
   if (!svg) throw new Error('2D 평면도를 찾을 수 없습니다');
   const context = (w: number, h: number) => {
@@ -88,17 +93,15 @@ export async function capturePlan(space: Rect, cell: Size, label: Size, backgrou
   const clone = svg.cloneNode(true) as SVGSVGElement;
   inlineStyles(svg, clone);
   clone.querySelectorAll(`[${SCREEN_ONLY_ATTR}]`).forEach((el) => el.remove());
-  clone.setAttribute('xmlns', SVG_NS);
-  for (const a of ['class', 'width', 'height']) clone.removeAttribute(a);
+  clone.removeAttribute('class');
   clone.style.fontFamily = getComputedStyle(svg).fontFamily;
-  const source = new XMLSerializer().serializeToString(clone);
 
   // 1) 투명한 바탕에 한 번 그려 실제로 그려진 범위를 잼
   const vb = svg.viewBox.baseVal;
   const k = Math.min(cell.w / vb.width, cell.h / vb.height);
   const size = { w: Math.round(vb.width * k), h: Math.round(vb.height * k) };
   const probe = context(size.w, size.h);
-  probe.drawImage(await drawPlan(source, size), 0, 0, size.w, size.h);
+  drawPlan(probe, clone, size);
   const center = { x: (space.x + space.w / 2 - vb.x) * k, y: (space.y + space.h / 2 - vb.y) * k };
   const scale = centeredScale(probe, center, cell, label);
 
@@ -107,6 +110,6 @@ export async function capturePlan(space: Rect, cell: Size, label: Size, backgrou
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, cell.w, cell.h);
   const full = { w: size.w * scale, h: size.h * scale };
-  ctx.drawImage(await drawPlan(source, full), cell.w / 2 - center.x * scale, cell.h / 2 - center.y * scale, full.w, full.h);
+  drawPlan(ctx, clone, full, cell.w / 2 - center.x * scale, cell.h / 2 - center.y * scale);
   return ctx.canvas;
 }
