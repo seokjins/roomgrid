@@ -1,12 +1,12 @@
 import { BATHROOM_ID } from '../lib/bathroom';
 import { ENTRYWAY_ID } from '../lib/entryway';
-import type { LayoutState } from '../store/layoutStore';
+import { createLayoutStore, type LayoutState, type LayoutStore } from '../store/layoutStore';
 import type { BathDoor, DoorOpening, Entryway, Furniture, FurnitureType, InteriorSettings, Rotation, Room, Wall, WallFrame, WindowOpening } from '../types/layout';
-import { FURNITURE_CATALOG, countItems } from './furnitureCatalog';
+import { FURNITURE_CATALOG, countItems, isBuilt } from './furnitureCatalog';
 import { DEFAULT_INTERIOR } from './interiorCatalog';
 
 /**
- * [원룸 템플릿] 4종. 앱에 있는 가구·규격·마감재만 쓰는 자체 데이터이고, 저장본과 같은 모양이라 불러온 뒤에는 보통 방과 똑같이 고칠 수 있다.
+ * [원룸 쇼룸]에서 둘러보고 내 방에 불러올 수 있는 인기 원룸 4종. 앱에 있는 가구·규격·마감재만 쓰는 자체 데이터이고, 저장본과 같은 모양이라 불러온 뒤에는 보통 방과 똑같이 고칠 수 있다.
  * 좌표를 고치면 겹침·문 간섭·통로·스탠드 안착을 앱의 진단 함수로 다시 확인할 것 (getConflicts · minPassage · getCoaching · tableUnder).
  * 전체뷰는 오른쪽 아래에서 내려다보므로 창과 큰 가구는 위쪽(N)·왼쪽(W)에, 화장실은 위쪽 모서리에 둔다.
  */
@@ -19,10 +19,10 @@ export type TemplateLayout = Pick<LayoutState, 'room' | 'openings' | 'furniture'
 export interface RoomTemplate {
   id: TemplateId;
   name: string;
-  /** 구조를 부르는 짧은 이름 (예: 긴 복도형) */
-  shape: string;
-  description: string;
-  tags: readonly string[];
+  /** 쇼룸 탭에 쓰는 짧은 이름 */
+  tab: string;
+  /** 휴대폰에서도 한 줄에 들어오는 설명 */
+  summary: string;
   layout: TemplateLayout;
 }
 
@@ -75,9 +75,8 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'campus',
     name: '5평 아늑한 대학가 원룸',
-    shape: '정사각',
-    description: '창가 침대와 공부 책상을 나눠 둔, 혼자 살기 딱 좋은 따뜻한 우드 톤',
-    tags: ['화장실포함', '혼자살기정석', '웜우드'],
+    tab: '5평 대학가 원룸',
+    summary: '창가 침대와 공부 책상을 나눈 따뜻한 우드 톤',
     layout: {
       room: size(360, 440),
       openings: [window('W', 140, 150), entrance('E', 215)],
@@ -106,9 +105,8 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'officetel',
     name: '7평 ㄱ자 신축 오피스텔',
-    shape: 'ㄱ자 오피스텔',
-    description: '주방을 한 줄로 정리하고 침실·라운지·홈카페를 모두 담은 화이트 & 오크',
-    tags: ['신축오피스텔', '홈카페', '이동식TV'],
+    tab: '7평 ㄱ자 오피스텔',
+    summary: '침실·라운지·홈카페를 담은 화이트 & 오크',
     layout: {
       room: size(460, 500),
       openings: [window('W', 105, 200), entrance('E', 195)],
@@ -143,9 +141,8 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'corridor',
     name: '8평 긴 복도형 원룸',
-    shape: '긴 복도형',
-    description: '복도 한쪽에 주방을 모으고 간살 파티션 너머로 생활 공간을 숨긴 배치',
-    tags: ['파티션분리', '내추럴카페', '동선실용'],
+    tab: '8평 긴 복도형',
+    summary: '간살 파티션 너머로 생활 공간을 숨긴 배치',
     layout: {
       room: size(360, 740),
       openings: [window('S', 90, 180), entrance('N', 105)],
@@ -179,9 +176,8 @@ export const ROOM_TEMPLATES: readonly RoomTemplate[] = [
   {
     id: 'homecafe',
     name: '10평 분리형 1.5룸 홈카페',
-    shape: '1.5룸',
-    description: '유리 방문으로 침실을 나누고 거실과 식탁을 갖춘 호텔 같은 저녁 무드',
-    tags: ['침실분리', '홈카페', '호텔무드'],
+    tab: '10평 1.5룸 홈카페',
+    summary: '유리 방문으로 침실을 나눈 호텔 같은 저녁',
     layout: {
       room: size(520, 640),
       openings: [window('N', 230, 120, { treatment: 'double', curtainColor: '#CDBFA9' }), window('S', 70, 200, { treatment: 'double', curtainColor: '#CDBFA9' }), entrance('S', 380)],
@@ -225,3 +221,25 @@ const PYEONG = 33058;
 export const templatePyeong = ({ layout: { room } }: RoomTemplate) => `${((room.width * room.depth) / PYEONG).toFixed(1)}평`;
 /** 사는 물건만 센 수 (내부 벽·화장실 제외, 액자 포함) */
 export const templateCount = ({ layout: { furniture, wallFrames } }: RoomTemplate) => countItems(furniture, wallFrames);
+
+export const getTemplate = (id: TemplateId): RoomTemplate => ROOM_TEMPLATES.find((t) => t.id === id) ?? ROOM_TEMPLATES[0];
+
+const stores = new Map<TemplateId, LayoutStore>();
+
+/** 쇼룸에서 구경하는 배치 (원룸마다 한 번만 만듦). 내 방과 이어져 있지 않고, 눌러도 회전하지 않으며 가구·액자만 선택됨 */
+export function showroomStore(id: TemplateId): LayoutStore {
+  let store = stores.get(id);
+  if (!store) {
+    store = createLayoutStore();
+    const { layout } = getTemplate(id);
+    const items = new Set([...layout.furniture.filter((f) => !isBuilt(f.type)), ...layout.wallFrames].map((f) => f.id));
+    const { setState } = store;
+    setState({
+      ...layout,
+      select: (next) => setState({ selectedId: next && items.has(next) ? next : null }),
+      rotateFurniture: () => {},
+    });
+    stores.set(id, store);
+  }
+  return store;
+}

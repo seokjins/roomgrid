@@ -3,8 +3,7 @@ import { AFFILIATE_FALLBACK, completeProducts, type AffiliateProduct } from '../
 import { isOnline } from '../lib/network';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 
-/** 어디에서 눌렀는지. 예전 기록에는 없어진 쇼룸의 'showroom_pin' · 'showroom_bar' 도 남아 있음 */
-export type AffiliateSource = 'shopping_list';
+export type AffiliateSource = 'shopping_list' | 'showroom_pin' | 'showroom_bar';
 
 const COLUMNS = 'id, category_key, furniture_types, title, badge, description, partner_url, priority, variant_key, variant_label, target_width_cm, target_depth_cm, target_height_cm';
 /** 이 시간 안에 다시 열면 새로 조회하지 않음 */

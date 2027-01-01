@@ -8,7 +8,7 @@ import { useCloudStore } from '../../store/cloudStore';
 import type { ShoppingItem } from '../../utils/affiliateMatcher';
 import { FurnitureSymbol } from '../editor2d/plan/FurnitureSymbol';
 
-/** [이 배치 가구 찾기]의 상품 표시 */
+/** [이 배치 가구 찾기]와 [원룸 쇼룸]이 함께 쓰는 상품 표시 */
 
 export const SECURITY_NOTICE = '쿠팡 보안 화면이 표시되면 와이파이를 끄고 모바일 데이터로 접속하거나 링크를 복사해 새 탭에서 열어보세요.';
 
@@ -63,11 +63,13 @@ interface LinkProps {
   product: AffiliateProduct;
   source: AffiliateSource;
   roomSize: string;
+  /** 3D 화면을 가리지 않게 낮은 버튼으로 (쇼룸 상품 창) */
+  compact?: boolean;
   className?: string;
 }
 
 /** 쿠팡 링크. 이동은 브라우저 기본 동작에 맡기고, 클릭 기록은 기다리지 않고 따로 보냄 */
-export function CoupangLink({ item, product, source, roomSize, className = '' }: LinkProps) {
+export function CoupangLink({ item, product, source, roomSize, compact, className = '' }: LinkProps) {
   const track = () => trackAffiliateClick({ product, furnitureType: item.type, source, roomSize });
   return (
     <a
@@ -82,7 +84,7 @@ export function CoupangLink({ item, product, source, roomSize, className = '' }:
       }}
       // 가운데 버튼으로 새 탭에 여는 경우
       onAuxClick={(e) => e.button === 1 && track()}
-      className={`flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 font-semibold text-white hover:bg-indigo-700 ${className}`}
+      className={`flex ${compact ? 'min-h-9' : 'min-h-11'} items-center justify-center whitespace-nowrap rounded-lg bg-indigo-600 font-semibold text-white hover:bg-indigo-700 ${className}`}
     >
       쿠팡에서 보기 ↗
     </a>
@@ -92,13 +94,13 @@ export function CoupangLink({ item, product, source, roomSize, className = '' }:
 /** [쿠팡에서 보기] + [링크 복사] */
 export function ProductActions({ className = '', ...link }: LinkProps) {
   return (
-    <div className={`flex gap-2 ${className}`}>
-      <CoupangLink {...link} className="min-w-0 flex-1 px-4 text-sm" />
+    <div className={`flex ${link.compact ? 'gap-1.5' : 'gap-2'} ${className}`}>
+      <CoupangLink {...link} className={`min-w-0 flex-1 ${link.compact ? 'px-2 text-xs' : 'px-4 text-sm'}`} />
       <CopyButton
         text={link.product.partner_url}
         label="링크 복사"
         done="쿠팡 링크가 복사되었습니다"
-        className="min-h-11 min-w-[5.25rem] shrink-0 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+        className={`shrink-0 whitespace-nowrap rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-100 ${link.compact ? 'min-h-9 min-w-[4.25rem] px-2 text-xs' : 'min-h-11 min-w-[5.25rem] px-3 text-sm'}`}
       />
     </div>
   );

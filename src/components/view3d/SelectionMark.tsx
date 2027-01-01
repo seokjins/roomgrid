@@ -97,17 +97,19 @@ interface Props {
   room: Room;
   selected: boolean;
   conflict: boolean;
+  /** 끌어서 옮길 수 있는 화면인지 (쇼룸은 구경만) */
+  movable: boolean;
 }
 
 /** 선택·충돌 표시. 충돌(다른 가구와 겹침·문 열림 반경 침범)이면 빨간색. 가구 회전과 상관없이 방 방향으로 놓임 */
-export function SelectionMark({ item, room, selected, conflict }: Props) {
+export function SelectionMark({ item, room, selected, conflict, movable }: Props) {
   const { type, w, d, h, rotation } = item;
   const round = isRoundType(type) || (isFloorDecor(type) && isRoundRug(item));
   const zone = zoneOf(item, room, useLayoutStore((s) => s.veranda));
   const r = footprint(zone ? toZone(item, zone) : item);
   const { width, depth } = zone?.room ?? room;
   const arrows: Arrows =
-    selected && !item.locked
+    selected && movable && !item.locked
       ? [r.x > ROOM_TO_MOVE, width - r.x - r.w > ROOM_TO_MOVE, r.y > ROOM_TO_MOVE, depth - r.y - r.h > ROOM_TO_MOVE]
       : NO_ARROWS;
   const key = arrows.map(Number).join('');

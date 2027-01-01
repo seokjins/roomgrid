@@ -25,7 +25,7 @@ const LEGEND: { icon: IconName; name: string; what: string }[] = [
   { icon: 'bag', name: '가구 찾기', what: '내 방 치수에 맞는 실물 가구 확인' },
   { icon: 'ruler', name: '방 크기', what: '가로·세로 치수와 천장 높이 변경' },
   { icon: 'cube', name: '2D / 3D', what: '평면도 편집과 3D 실시간 보기 전환' },
-  { icon: 'plan', name: '템플릿', what: '인기 원룸 4종을 가구까지 채워 불러오기' },
+  { icon: 'plan', name: '템플릿', what: '인기 원룸 4종을 3D로 둘러보고 불러오기' },
   { icon: 'more', name: '더보기', what: '로그인/계정 · 다크모드 · 문의 · 초기화' },
 ];
 

@@ -1,4 +1,5 @@
-import { create, type StateCreator } from 'zustand';
+import { createContext, useContext } from 'react';
+import { createStore, useStore, type StateCreator, type StoreApi } from 'zustand';
 import { DEFAULT_INTERIOR, normalizeInterior } from '../data/interiorCatalog';
 import { DEFAULT_OPENINGS, DEFAULT_ROOM, createMockFurniture } from '../data/mockLayout';
 import { isBathroom, isStructure, isTabletop, isWallMounted } from '../data/furnitureCatalog';
@@ -988,8 +989,26 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   },
 });
 
-/** 사용자가 편집하는 방 */
-export const useLayoutStore = create<LayoutState>()(layoutState);
+export type LayoutStore = StoreApi<LayoutState>;
+
+/** 내 방과 별개인 배치를 담는 스토어 (원룸 쇼룸) */
+export const createLayoutStore = (): LayoutStore => createStore(layoutState);
+
+/** 사용자가 편집하는 내 방. 저장·공유·4컷 시트는 항상 이 스토어만 읽음 */
+const myRoom = createLayoutStore();
+
+/** 이 안의 화면은 내 방 대신 주어진 배치를 그림. null 이면 내 방 */
+export const LayoutScope = createContext<LayoutStore | null>(null);
+
+/** 지금 화면이 그리는 배치의 스토어 (변화를 직접 구독할 때) */
+export const useLayoutSource = (): LayoutStore => useContext(LayoutScope) ?? myRoom;
+
+function useScopedLayout<T>(selector: (s: LayoutState) => T): T {
+  return useStore(useLayoutSource(), selector);
+}
+
+/** 훅으로 부르면 LayoutScope 를 따르고, getState·subscribe 는 항상 내 방 */
+export const useLayoutStore = Object.assign(useScopedLayout, myRoom);
 
 /** 방 안에서 본 문·창문 (베란다가 붙은 벽은 유리 중문 하나로). 훅의 selector 로 씀 */
 export const selectRoomOpenings = (s: Pick<LayoutState, 'room' | 'openings' | 'veranda'>) => roomOpenings(s);

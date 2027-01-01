@@ -23,7 +23,7 @@ export function GuideButton({ phone }: { phone: boolean }) {
   useEffect(() => {
     if (!ready || shared) return;
     const timer = window.setTimeout(() => {
-      if (!useUiStore.getState().templatesOpen) openGuideOnStart();
+      if (!useUiStore.getState().showroom) openGuideOnStart();
     }, START_MS);
     return () => window.clearTimeout(timer);
   }, [ready, shared]);

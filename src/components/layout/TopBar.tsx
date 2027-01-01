@@ -6,7 +6,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { AccountButton } from '../account/AccountButton';
 import { ContactButton } from '../contact/ContactButton';
 import { GuideButton } from '../guide/GuideButton';
-import { TemplateButton } from '../templates/TemplateButton';
+import { ShowroomButton } from '../showroom/ShowroomButton';
 import { MoreButton } from './MoreButton';
 import { AutosaveStatus, MyRoomsButton } from './MyRoomsButton';
 import { ResetPanel } from './lazyResetPanel';
@@ -32,7 +32,7 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* 휴대폰은 상단 바가 좁아 방 크기·화면 전환·템플릿을 바로 아래 줄(App)에 표시 */}
+      {/* 휴대폰은 상단 바가 좁아 방 크기·화면 전환·쇼룸을 바로 아래 줄(App)에 표시 */}
       <div className="hidden min-w-0 items-center gap-2 sm:flex lg:ml-2">
         <RoomSizeControl />
         <ViewToggle />
@@ -45,7 +45,7 @@ export function TopBar() {
         // 휴대폰: 핵심 다섯 개만. 나머지는 [공유 · 저장]과 [더보기] 안에
         <div className="-mr-1.5 ml-auto flex shrink-0 items-center gap-0.5 min-[375px]:gap-1">
           <span className="hidden sm:contents">
-            <TemplateButton />
+            <ShowroomButton />
           </span>
           <span className="relative inline-flex shrink-0">
             <MyRoomsButton phone />
@@ -66,7 +66,7 @@ export function TopBar() {
           <ShareButtons />
           <SheetButton />
           <ShoppingButton phone={false} />
-          <TemplateButton />
+          <ShowroomButton />
           <button
             type="button"
             onClick={() => setResetting(true)}

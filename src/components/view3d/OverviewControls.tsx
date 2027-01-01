@@ -2,8 +2,11 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { Vector3, type PerspectiveCamera } from 'three';
-import { filledPose, roomReach, type CameraPose } from '../../lib/viewPoses';
+import { filledPose, perspectivePose, roomReach, type CameraPose } from '../../lib/viewPoses';
+import { useLayoutSource } from '../../store/layoutStore';
+import { useUiStore } from '../../store/uiStore';
 import type { Room, Veranda } from '../../types/layout';
+import { focusBox } from './focusBox';
 import { rangeOverview, releaseInside } from './insideCamera';
 import { useLookStore } from './look';
 
@@ -16,6 +19,7 @@ export const OVERVIEWS: Record<OverviewMode, { label: string; position: [number,
 };
 
 type ControlsLike = { target: Vector3; update: () => void };
+type Pose = { position: Vector3; target: Vector3 };
 
 /** 실내뷰에 들어가기 직전의 전체뷰 시점. 돌아오면 그대로 이어서 봄 */
 export interface OverviewMemory {
@@ -52,6 +56,92 @@ const BARS = 52;
 const aspectOf = (size: { width: number; height: number }) => size.width / Math.max(1, size.height);
 /** 카메라에서 바라보는 점까지의 거리 (m) */
 const span = ({ position: p, target: t }: Pick<CameraPose, 'position' | 'target'>) => Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]);
+
+/** 상품으로 다가가고 돌아오는 시간 (ms) */
+const FOCUS_MS = 700;
+/** 고른 가구가 화면에서 차지하는 정도: 클수록 멀리서 봄 */
+const FOCUS_ROOM = 2.1;
+
+/** 쇼룸 전체뷰: 휴대폰 세로 화면에서도 방 전체가 들어오도록 화면 비율에 맞춰 시작하고, 자유롭게 돌려 봄.
+ * 상품 바에서 고르면 보던 방향 그대로 그 가구로 다가가고, 상품 창을 닫으면 원래 자리로 돌아옴 */
+export function ShowroomOrbit({ room }: { room: Room }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
+  const aspect = useThree((s) => aspectOf(s.size));
+
+  const get = useThree((s) => s.get);
+
+  useLayoutEffect(() => releaseInside(camera, aspectOf(get().size)), [camera, get]);
+  const pose = useMemo(() => perspectivePose(room, aspect), [room, aspect]);
+  useEffect(() => {
+    camera.position.set(...pose.position);
+    camera.lookAt(...pose.target);
+    controls?.target.set(...pose.target);
+    controls?.update();
+    fly.current = null;
+    home.current = null;
+  }, [camera, controls, pose]);
+
+  const layout = useLayoutSource();
+  const focus = useUiStore((s) => s.showroomFocus);
+  /** 다가가기 전의 시점. 손으로 화면을 돌리면 잊음 */
+  const home = useRef<Pose | null>(null);
+  const fly = useRef<{ from: Pose; to: Pose; start: number } | null>(null);
+  const here = (): Pose | null => controls && { position: camera.position.clone(), target: controls.target.clone() };
+
+  // 실내뷰에서 고른 채로 돌아온 경우는 전체 모습부터
+  const seen = useRef(focus);
+  useEffect(() => {
+    if (focus === seen.current) return;
+    seen.current = focus;
+    const from = here();
+    const box = focus && focusBox(focus.id, layout.getState());
+    if (!from || !box) return;
+    home.current ??= from;
+    // 화면의 좁은 쪽에 가구가 들어오는 거리. 지금보다 멀어지지는 않음
+    const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, aspect));
+    const away = home.current.position.clone().sub(home.current.target);
+    const distance = Math.min(Math.max((box.radius * FOCUS_ROOM) / Math.sin(half), 2.4), away.length());
+    // 손으로 돌려 둔 방향이 있으면 그 방향에서
+    const direction = from.position.clone().sub(from.target).normalize();
+    fly.current = { from, to: { target: box.center, position: box.center.clone().addScaledVector(direction, distance) }, start: performance.now() };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  // 상품 창을 닫으면 (다른 상품으로 바꾼 것은 제외) 보던 자리로
+  useEffect(
+    () =>
+      layout.subscribe((s, before) => {
+        const from = here();
+        if (s.selectedId || !before.selectedId || !home.current || !from) return;
+        fly.current = { from, to: home.current, start: performance.now() };
+        home.current = null;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layout, controls, camera],
+  );
+
+  const reach = useMemo(() => roomReach(room) + AROUND, [room]);
+  useFrame(() => {
+    rangeOverview(camera, reach);
+    const f = fly.current;
+    if (!f || !controls) return;
+    const t = Math.min(1, (performance.now() - f.start) / FOCUS_MS);
+    const k = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    camera.position.lerpVectors(f.from.position, f.to.position, k);
+    controls.target.lerpVectors(f.from.target, f.to.target, k);
+    controls.update();
+    if (t >= 1) fly.current = null;
+  });
+
+  /** 손으로 돌리거나 확대하면 그 자리를 존중함 */
+  const grab = () => {
+    fly.current = null;
+    home.current = null;
+  };
+
+  return <OrbitControls makeDefault onStart={grab} enableDamping dampingFactor={0.1} minDistance={2} maxDistance={farthest(span(pose), 20)} maxPolarAngle={Math.PI / 2.05} />;
+}
 
 /**
  * 전체뷰 시점: 방을 모형처럼 돌려 봄. 시점 버튼을 누르거나 방 크기가 바뀌면 카메라와 타깃을 옮김.

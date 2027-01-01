@@ -7,8 +7,8 @@ interface Props {
   title: string;
   /** 제목 오른쪽에 붙는 짧은 정보 */
   aside?: ReactNode;
-  /** 긴 글이나 그림을 보는 창: 휴대폰에서는 더 높게, PC 에서는 더 넓게. grid 는 카드를 두 줄로 늘어놓는 창 */
-  wide?: boolean | 'grid';
+  /** 긴 글이나 그림을 보는 창: 휴대폰에서는 더 높게, PC 에서는 더 넓게 */
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -61,7 +61,7 @@ export function Panel({ title, aside, wide = false, onClose, children }: Props) 
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`${wide ? 'max-h-[92dvh]' : 'max-h-[80dvh]'} w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:rounded-2xl ${wide === 'grid' ? 'md:max-w-3xl' : wide ? 'md:max-w-2xl' : 'md:max-w-md'}`}
+        className={`${wide ? 'max-h-[92dvh]' : 'max-h-[80dvh]'} w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:rounded-2xl ${wide ? 'md:max-w-2xl' : 'md:max-w-md'}`}
       >
         <header className="sticky top-0 z-10 flex items-center gap-2 bg-white pb-1 pl-4 pr-2 pt-2">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
