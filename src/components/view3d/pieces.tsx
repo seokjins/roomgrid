@@ -1,11 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Quaternion, Shape, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3, type Material } from 'three';
-import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
-import { mixColor, toneColor } from '../../lib/colors';
 import { useSharedGeometry } from './geometryPool';
-import { alloyMat, beddingMat, boucleMat, ceramicMat, paintMat, plasticMat, screenMat } from './materials';
+import { alloyMat, ceramicMat, paintMat, plasticMat, screenMat } from './materials';
 import { RBox, type V3 } from './parts';
-import { SoftBox } from './soft';
 
 /** 여러 가구 모델이 함께 쓰는 부재. 치수는 모두 m, UV 도 미터 단위라 크기를 바꿔도 무늬가 늘어나지 않는다. */
 
@@ -307,136 +304,6 @@ export function loftGeometry(rings: Ring[], seg = 24, folds = 6): BufferGeometry
     n.setXYZ(q, v.x, v.y, v.z);
   }
   return g;
-}
-
-/* ---------- 침구 ---------- */
-
-/** 세로로 골을 낸 쿠션 판 (헤드보드): 골마다 둥글게 부풀고 가장자리는 판에 붙음. 앞 = +z, 뒤는 판에 가려 만들지 않음 */
-function channelGeometry(w: number, h: number, t: number, n: number): BufferGeometry {
-  const [across, up] = [6, 10];
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  const round = (gap: number, r: number) => Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - gap / r) ** 2));
-  for (let c = 0; c < n; c++) {
-    const base = position.length / 3;
-    for (let j = 0; j <= up; j++) {
-      // 위아래 가장자리에 줄을 모아 매끈하게 굴림
-      const y = (-Math.cos((j / up) * Math.PI) * h) / 2;
-      for (let i = 0; i <= across; i++) {
-        const k = i / across;
-        const x = -w / 2 + ((c + k) * w) / n;
-        const rib = Math.sqrt(Math.max(0, 1 - (2 * k - 1) ** 2));
-        const z = t * (0.38 + 0.62 * rib) * round(h / 2 - Math.abs(y), t) * round(w / 2 - Math.abs(x) + 0.004, t * 0.6);
-        position.push(x, y, z);
-        uv.push(x, y);
-        if (!i || !j) continue;
-        const q = base + j * (across + 1) + i;
-        const p = q - across - 1;
-        index.push(p - 1, p, q, p - 1, q, q - 1);
-      }
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** 헤드보드의 세로 골 쿠션. 골 하나의 폭은 침대 크기와 상관없이 16cm 안팎 */
-export function ChannelPad({ w, h, t = 0.05, ...part }: { w: number; h: number; t?: number } & PartProps) {
-  const n = Math.max(3, Math.round(w / 0.16));
-  const geo = useSharedGeometry(`channel|${w}|${h}|${t}|${n}`, () => channelGeometry(w, h, t, n));
-  return <mesh geometry={geo} castShadow receiveShadow {...part} />;
-}
-
-const DUVET = FURNITURE_CATALOG.bed.tint as string;
-const LINEN = '#f4f1ea';
-
-/** 매트리스 + 베개 둘 + 포인트 쿠션 + 이불 (침대·저상형 매트리스 공통). 머리맡 = -z, top = 매트리스 윗면 높이, board = 기댈 헤드보드의 앞면까지 */
-export function Bedding({ w, d, top, thick, duvet, runner = false, board = 0 }: { w: number; d: number; top: number; thick: number; duvet?: string; runner?: boolean; board?: number }) {
-  const bottom = top - thick;
-  const mW = w - 0.05;
-  const mD = d - 0.07;
-  // 이불은 베개 아래에서 시작해 발치까지 (침대 길이에 맞춰 늘어남, 접힌 폭·늘어지는 길이는 실제 치수 유지)
-  const start = -d / 2 + 0.58;
-  const end = d / 2 + 0.012;
-  // 침대 프레임 바깥으로 4cm 더 늘어져, 이불과 프레임 사이로 틈이 보이지 않게
-  const drape = Math.min(0.24, thick + 0.02);
-  const width = w + 0.03;
-  const loft = 0.05;
-  const runnerDrape = Math.min(0.15, drape - 0.02);
-  const cover = beddingMat(duvet ?? DUVET);
-  const lining = beddingMat(duvet ? mixColor(duvet, LINEN, 0.78) : LINEN);
-  const accent = duvet ? toneColor(duvet, -0.24) : '#bd8256';
-  // 위에 겹친 안감·블랭킷은 이불의 주름을 그대로 타고 덮임
-  const quilt = { puff: 0.038, wrinkle: 0.009, billow: 0.031, seed: 2.4 };
-  const middle = (start + end) / 2;
-  const onQuilt = (z: number, lift: number) => ({ ...quilt, w: width, h: drape + loft, d: end - start, dz: z - middle, lift });
-
-  // 베개는 늘 두 개. 퀸(125cm 이상)은 나란히, 싱글·슈퍼싱글은 겹침. 베개 자체는 실제 크기(최대 66cm)를 넘지 않음
-  // 헤드보드가 있으면 세워 기대고, 없으면(저상형 매트리스) 기댈 곳이 없으므로 눕혀 놓음
-  const wide = w >= 1.25;
-  const pw = Math.min(0.66, wide ? (w - 0.14) / 2 - 0.03 : w - 0.26);
-  const back = -d / 2 + board;
-  const pillows = wide
-    ? [-1, 1].map((s) => ({ x: s * (pw / 2 + 0.02), y: board ? 0.2 : 0.085, z: back + (board ? 0.225 : 0.3), tilt: board ? 0.86 : 0.18, turn: s * -0.05 }))
-    : [
-        { x: -0.02, y: board ? 0.205 : 0.075, z: back + (board ? 0.215 : 0.28), tilt: board ? 0.92 : 0.06, turn: 0.03 },
-        { x: 0.03, y: board ? 0.155 : 0.175, z: back + (board ? 0.37 : 0.3), tilt: board ? 0.62 : 0.14, turn: -0.06 },
-      ];
-  const cushion = wide
-    ? { size: 0.42, x: 0.03, y: board ? 0.2 : 0.15, z: back + (board ? 0.43 : 0.6), tilt: board ? 0.98 : 0.36, turn: 0.08 }
-    : { size: 0.36, x: -w * 0.2, y: board ? 0.195 : 0.16, z: back + (board ? 0.56 : 0.61), tilt: board ? 0.94 : 0.5, turn: 0.22 };
-
-  return (
-    <>
-      {/* 둥근 매트리스 + 둘레 파이핑 */}
-      <SoftBox args={[mW, thick, mD]} radius={0.055} puff={0.006} position={[0, bottom + thick / 2, 0.02]} material={beddingMat(LINEN)} />
-      {[0.028, thick - 0.028].map((y) => (
-        <RBox key={y} args={[mW + 0.006, 0.008, mD + 0.006]} radius={0.0035} position={[0, bottom + y, 0.02]} material={beddingMat('#e3ddd2')} castShadow={false} />
-      ))}
-      {/* 베개: 가운데가 볼록하고 네 귀가 얇은 솜 베개 */}
-      {pillows.map((p, i) => (
-        <SoftBox
-          key={i}
-          args={[pw, 0.2, 0.44]}
-          radius={0.075}
-          pillow
-          wrinkle={0.01}
-          cell={0.03}
-          seed={i * 2.7 + 1}
-          position={[p.x, top + p.y, p.z]}
-          rotation={[p.tilt, p.turn, 0]}
-          material={i || wide ? beddingMat('#fbfaf6') : lining}
-        />
-      ))}
-      <SoftBox args={[cushion.size, 0.15, cushion.size]} radius={0.055} pillow wrinkle={0.006} cell={0.035} seed={6.3} position={[cushion.x, top + cushion.y, cushion.z]} rotation={[cushion.tilt, cushion.turn, 0]} material={boucleMat(accent)} />
-      {/* 이불: 매트리스를 감싸며 양옆·발치로 늘어지고, 끝단은 잔잔하게 물결침 */}
-      <SoftBox args={[width, drape + loft, end - start]} radius={0.068} {...quilt} drape={0.016} cell={0.034} open position={[0, top + loft - (drape + loft) / 2, middle]} material={cover} />
-      {/* 머리맡에서 도톰하게 한 번 접어 넘긴 이불 안감 (두 겹) */}
-      <SoftBox args={[width + 0.014, drape * 0.8 + loft, 0.32]} radius={0.036} puff={0.004} wrinkle={0.003} drape={0.016} seed={5.1} cell={0.034} open over={onQuilt(start + 0.14, 0.018)} position={[0, top + loft + 0.018 - (drape * 0.8 + loft) / 2, start + 0.14]} material={lining} />
-      <SoftBox args={[width - 0.03, 0.044, 0.18]} radius={0.021} puff={0.007} wrinkle={0.004} seed={7.7} cell={0.034} open over={onQuilt(start + 0.075, 0.046)} position={[0, top + loft + 0.024, start + 0.075]} material={lining} />
-      {/* 발치 블랭킷(러너) */}
-      {runner && (
-        <SoftBox
-          args={[width + 0.018, runnerDrape + loft + 0.022, 0.44]}
-          radius={0.032}
-          puff={0.004}
-          wrinkle={0.003}
-          drape={0.016}
-          seed={3.6}
-          cell={0.034}
-          open
-          over={onQuilt(d / 2 - 0.38, 0.022)}
-          position={[0, top + loft + 0.022 - (runnerDrape + loft + 0.022) / 2, d / 2 - 0.38]}
-          material={boucleMat(accent)}
-        />
-      )}
-    </>
-  );
 }
 
 /* ---------- 책상 소품 ---------- */

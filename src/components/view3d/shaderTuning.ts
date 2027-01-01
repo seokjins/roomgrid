@@ -127,3 +127,27 @@ ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace(
  */
 ShaderChunk.lights_physical_pars_fragment = `#define REFLECT( r ) mix( 1.6, 1.0, smoothstep( 0.14, 0.6, r ) )
 ${ShaderChunk.lights_physical_pars_fragment}`;
+
+/**
+ * 6. 구워 둔 틈새 그늘(shade): 쿠션 사이, 이불의 골, 매트리스 밑처럼 빛이 덜 드는 자리를 형상의 꼭짓점에 적어 두고 겉색에 곱한다.
+ * 0 = 트인 자리, 1 = 완전히 막힌 자리. 이 값이 없는 형상에는 WebGL 의 기본값 0 이 들어가므로 전과 똑같이 보인다.
+ * 밝은 천은 틈 안에서도 빛이 여러 번 되튀므로 회색으로 덮지 않고 그 천의 색으로 짙어지게 함. 후처리(SSAO) 없이 깊이를 내는 데 쓰며, 셰이더 종류는 늘지 않는다.
+ */
+ShaderChunk.color_pars_vertex += `
+#ifdef STANDARD
+	attribute float shade;
+	varying float vShade;
+#endif`;
+ShaderChunk.color_vertex += `
+#ifdef STANDARD
+	vShade = shade;
+#endif`;
+ShaderChunk.color_pars_fragment += `
+#ifdef STANDARD
+	varying float vShade;
+#endif`;
+ShaderChunk.color_fragment += `
+#ifdef STANDARD
+	diffuseColor.rgb *= pow( vec3( 1.0 - vShade ), 1.0 - 0.5 * diffuseColor.rgb );
+#endif`;
+ShaderChunk.lights_physical_fragment = ShaderChunk.lights_physical_fragment.replace('material.sheenColor = sheenColor;', 'material.sheenColor = sheenColor * ( 1.0 - vShade );');

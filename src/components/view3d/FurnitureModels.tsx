@@ -1,19 +1,20 @@
 import { memo, useEffect, useMemo } from 'react';
 import { ClampToEdgeWrapping, MeshBasicMaterial, type Material } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
-import { mixColor, toneColor } from '../../lib/colors';
+import { toneColor } from '../../lib/colors';
 import { bookshelfColumns, wardrobeDoorCount } from '../../lib/furnitureSize';
 import { createTexture, edgeFadeTexture, rng, seedOf } from '../../lib/textures';
 import type { Sides } from '../../lib/treatments';
 import type { Furniture, FurnitureType, PlantStyle } from '../../types/layout';
+import { Bed } from './BedModels';
 import { CATALOG_MODELS } from './CatalogModels';
 import { M } from './coords';
 import { useSharedGeometry } from './geometryPool';
-import { Apron, BarPull, CORNERS, Fronts, Glide, Knob, Plinth, REVEAL, TaperLegs, brass } from './joinery';
-import { alloyMat, boardMat, boucleMat, ceramicMat, fabricMat, gapMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
+import { Apron, BarPull, Fronts, Glide, Knob, Plinth, REVEAL, TaperLegs, brass } from './joinery';
+import { alloyMat, boardMat, ceramicMat, fabricMat, metalMat, paintMat, plasticMat, screenMat, woodMat } from './materials';
 import { Merged } from './Merged';
 import { RBox, type V3 } from './parts';
-import { Bedding, ChannelPad, Cyl, Flat, Keyboard, Monitor, Mug, Rod, Slab, Turned, Vase, discProfile } from './pieces';
+import { Cyl, Flat, Keyboard, Monitor, Mug, Rod, Slab, Turned, Vase, discProfile } from './pieces';
 import { PLANT_HEIGHT, PLANT_REACH, Plant } from './Plant';
 import { SoftBox, softBoxGeometry } from './soft';
 
@@ -40,35 +41,6 @@ interface ModelProps extends Pick<Furniture, 'isOn' | 'lightTone'> {
   plantStyle?: PlantStyle;
   /** 창가 커튼이 윗면을 지나가는 깊이 (cm) */
   curtain: Sides;
-}
-
-/* ---------- 침대 ---------- */
-function Bed({ w, d, h, tint }: SizeProps) {
-  const { color } = FURNITURE_CATALOG.bed;
-  const wood = woodMat(color);
-  const legH = 0.05;
-  const top = h; // 매트리스 윗면
-  // 높이를 바꿔도 매트리스는 12~30cm 두께로 유지하고, 나머지는 프레임이 흡수
-  const mThick = Math.min(0.3, Math.max(0.12, top - 0.22));
-  const mBottom = top - mThick;
-  const frameH = Math.max(0.08, mBottom + 0.03 - legH);
-  const headH = top + 0.47; // 매트리스 위로 47cm 올라오는 헤드보드
-  const padT = 0.055;
-
-  return (
-    <>
-      {CORNERS.map(([sx, sz]) => (
-        <RBox key={`${sx}${sz}`} args={[0.055, legH + 0.01, 0.055]} radius={0.01} position={[sx * (w / 2 - 0.08), (legH + 0.01) / 2, sz * (d / 2 - 0.08)]} material={woodMat('#7d5f42', true)} />
-      ))}
-      {/* 하단 프레임 + 매트리스가 얹히는 안쪽 턱 그늘 */}
-      <RBox args={[w, frameH, d]} radius={0.024} position={[0, legH + frameH / 2, 0]} material={wood} />
-      <RBox args={[w - 0.038, 0.012, d - 0.058]} radius={0.004} position={[0, legH + frameH + 0.002, 0.02]} material={gapMat()} />
-      {/* 원목 테두리 안에 세로로 골을 낸 쿠션을 채운 헤드보드 */}
-      <RBox args={[w + 0.03, headH, 0.045]} radius={0.018} position={[0, headH / 2, -d / 2 + 0.0225]} material={wood} />
-      <ChannelPad w={w - 0.03} h={0.5} t={padT} position={[0, top + 0.19, -d / 2 + 0.044]} material={boucleMat(tint ? mixColor(tint, '#d9cfbf', 0.6) : '#d9cfbf')} />
-      <Bedding w={w} d={d} top={top} thick={mThick} duvet={tint} runner board={0.044 + padT} />
-    </>
-  );
 }
 
 /* ---------- 책상 ---------- */

@@ -106,36 +106,24 @@ export function roundedBoxGeometry(w: number, h: number, d: number, r: number): 
 }
 
 /**
- * 쿠션·이불처럼 부드러운 물체용 형상.
+ * 수건·가방·의자 등판처럼 모서리가 둥근 부드러운 물체용 형상 (침구·소파는 skin·cushions·bedding 이 맡음).
  * 실제 치수(m)로 정점을 다시 계산하므로 크기를 바꿔도 모서리 반지름·주름 크기가 늘어나지 않는다.
  */
 
-/** 윗면의 볼록함과 주름 */
-interface Swell {
-  /** 가운데가 볼록하게 솟는 높이 (m) */
-  puff?: number;
-  /** 구김 깊이 (m) */
-  wrinkle?: number;
-  /** 솜이 든 이불의 큰 주름 깊이 (m): 둥글게 부푼 결 사이로 좁은 골이 비스듬히 흐름 */
-  billow?: number;
-  seed?: number;
-}
-
-interface SoftShape extends Swell {
+interface SoftShape {
   /** 모서리 반지름 (m) */
   radius: number;
+  /** 윗면 가운데가 볼록하게 솟는 높이 (m) */
+  puff?: number;
+  /** 윗면의 구김 깊이 (m) */
+  wrinkle?: number;
   /** 아래로 늘어진 천자락이 물결치는 폭 (m) */
   drape?: number;
   /** 옆면 가운데가 바깥으로 도톰하게 부푸는 폭 (m). 전체 크기는 그대로 두고 그만큼 안에서 시작함 */
   plump?: number;
-  /** 베개: 가장자리로 갈수록 얇아지고 네 귀가 뾰족하게 */
-  pillow?: boolean;
-  /** 위에서 덮어 밑면이 보일 일이 없는 천: 밑면을 만들지 않음 */
-  open?: boolean;
-  /** 정점 간격 (m). 주름이 큰 천은 촘촘하게 */
+  /** 정점 간격 (m). 많이 휘는 부재는 촘촘하게 */
   cell?: number;
-  /** 아래에 깔린 천: 그 주름을 그대로 타고 덮임. w·h·d = 아래 천의 크기, dz = 아래 천 중심까지의 거리, lift = 윗면이 그보다 높은 만큼 (m) */
-  over?: Swell & { w: number; h: number; d: number; dz: number; lift: number };
+  seed?: number;
 }
 
 const clampTo = (v: number, m: number) => Math.max(-m, Math.min(m, v));
@@ -146,21 +134,9 @@ const crowd = (t: number) => Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.75)
 const crease = (x: number, z: number, s: number) =>
   0.5 * Math.sin(x * 9 + 2.2 * Math.sin(z * 3.1 + s)) + 0.33 * Math.sin(z * 6.4 + 1.8 * Math.sin(x * 4.3 + s * 1.7)) + 0.17 * Math.sin((x * 0.8 + z) * 15 + s * 2.3);
 
-/** 솜이불 주름 (0 = 골, 1 = 부푼 자리): 결이 조금씩 휘는 두 방향의 둥근 이랑 */
-const billows = (x: number, z: number, s: number) => {
-  const warp = 0.2 * Math.sin(z * 5.2 + s) + 0.11 * Math.sin(x * 7.4 - z * 3.3 + s * 2.1);
-  const a = Math.abs(Math.sin((x * 0.86 + z * 0.42 + warp) * 7.6 + s)) ** 0.7;
-  const b = Math.abs(Math.sin((z * 0.92 - x * 0.5 + warp * 1.4) * 5.9 + s * 1.9)) ** 0.75;
-  return 0.58 * a + 0.42 * b;
-};
-
-/** 윗면 한 점이 솟는 높이 (m) */
-const swell = (x: number, z: number, hw: number, hd: number, { puff = 0, wrinkle = 0, billow = 0, seed = 0 }: Swell) =>
-  puff * Math.max(0, 1 - (x / hw) ** 2) * Math.max(0, 1 - (z / hd) ** 2) + wrinkle * crease(x, z, seed) + billow * (billows(x, z, seed) - 0.5);
-
 /** warp = 다 만든 정점을 마지막으로 옮기는 식 (휜 등받이처럼). 음영은 옮긴 뒤에 구함 */
 export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShape, warp?: (x: number, y: number, z: number) => [number, number, number]): BufferGeometry {
-  const { radius, wrinkle = 0, drape = 0, plump = 0, pillow = false, open = false, seed = 0, cell = 0.05, over } = shape;
+  const { radius, puff = 0, wrinkle = 0, drape = 0, plump = 0, seed = 0, cell = 0.05 } = shape;
   const most = cell < 0.05 ? 64 : 36;
   const seg = (len: number) => Math.max(8, Math.min(most, Math.round(len / cell)));
   const nx = seg(w);
@@ -214,24 +190,14 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
 
     const ux = x / hw;
     const uz = z / hd;
-    if (pillow) {
-      y *= 0.16 + 0.84 * Math.sqrt(Math.max(0, (1 - Math.abs(ux) ** 3.2) * (1 - Math.abs(uz) ** 3.2)));
-      x *= 1 - 0.07 * (1 - uz * uz);
-      z *= 1 - 0.1 * (1 - ux * ux);
-      y += Math.sign(ty) * wrinkle * crease(x * 1.6, z * 1.6, seed) * (1 - Math.abs(ux * uz));
-    } else {
-      const top = Math.max(0, oy);
-      y += top * swell(x, z, hw, hd, shape);
-      if (over) y += top * swell(x, z + over.dz, over.w / 2, over.d / 2, over);
-      // 옆면: 아래로 갈수록 바깥으로 잔잔하게 물결 (안쪽의 침대 프레임을 파고들지 않도록 바깥쪽으로 치우침)
-      const hang = over ? Math.max(0, hh - y - over.lift) / over.h : (1 - y / hh) / 2;
-      const [s, along] = over ? [over.seed ?? 0, z + over.dz] : [seed, z];
-      const wave = drape * hang * (0.6 + 0.4 * Math.sin(s + (x + along) * 7)) * (0.3 + 0.7 * Math.sin((x * oz + along * ox) * 26 + s));
-      // 도톰한 방석: 옆면은 한가운데가, 모서리 쪽은 덜 부풂
-      const belly = plump * (1 - (by / hh) ** 2) * (1 - 0.75 * Math.min(1, Math.abs(ox) > Math.abs(oz) ? uz * uz : ux * ux));
-      x += ox * (wave + belly);
-      z += oz * (wave + belly);
-    }
+    y += Math.max(0, oy) * (puff * Math.max(0, 1 - ux ** 2) * Math.max(0, 1 - uz ** 2) + wrinkle * crease(x, z, seed));
+    // 옆면: 아래로 갈수록 바깥으로 잔잔하게 물결
+    const hang = (1 - y / hh) / 2;
+    const wave = drape * hang * (0.6 + 0.4 * Math.sin(seed + (x + z) * 7)) * (0.3 + 0.7 * Math.sin((x * oz + z * ox) * 26 + seed));
+    // 도톰한 방석: 옆면은 한가운데가, 모서리 쪽은 덜 부풂
+    const belly = plump * (1 - (by / hh) ** 2) * (1 - 0.75 * Math.min(1, Math.abs(ox) > Math.abs(oz) ? uz * uz : ux * ux));
+    x += ox * (wave + belly);
+    z += oz * (wave + belly);
     if (warp) [x, y, z] = warp(x, y, z);
     pos.setXYZ(i, x, y, z);
   }
@@ -252,12 +218,6 @@ export function softBoxGeometry(w: number, h: number, d: number, shape: SoftShap
     const len = Math.hypot(x, y, z) || 1;
     for (const i of ids) n.setXYZ(i, x / len, y / len, z / len);
   });
-  // 음영은 밑면까지 있는 채로 구한 뒤 밑면만 떼어 냄 (면 순서: ±x, +y, -y, ±z)
-  if (open && g.index) {
-    const { start, count } = g.groups[3];
-    const all = g.index.array;
-    g.setIndex([...all.slice(0, start), ...all.slice(start + count)]);
-  }
   g.clearGroups();
   g.computeBoundingSphere();
   return g;

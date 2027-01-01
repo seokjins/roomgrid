@@ -2,27 +2,29 @@ import { useEffect, useMemo } from 'react';
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { FURNITURE_CATALOG } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
-import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, mirrorLeans, sofaSeats, tvWidth, vanityMirror, vanityTop } from '../../lib/furnitureSize';
+import { cornerDeskParts, drawerColumns, drawerRows, floorLampShade, mirrorLeans, tvWidth, vanityMirror, vanityTop } from '../../lib/furnitureSize';
 import { createTexture, lampShadeTexture, seedOf } from '../../lib/textures';
 import type { TraceTag } from '../../lib/trace/tags';
 import type { Sides } from '../../lib/treatments';
 import type { Furniture, FurnitureType, PlantStyle, Rect } from '../../types/layout';
 import { M } from './coords';
 import { useDaylight } from './daylight';
+import { Beanbag } from './BeanbagModel';
+import { LowMattress } from './BedModels';
 import { DeskLamp } from './DeskLamp';
 import { Apron, BarPull, CORNERS, Fronts, Glide, Knob, Plinth, REVEAL, TaperLegs, brass } from './joinery';
-import { alloyMat, boardMat, boucleMat, ceramicMat, fabricMat, gapMat, glazeMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, woodMat } from './materials';
+import { alloyMat, boardMat, ceramicMat, fabricMat, gapMat, glazeMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, woodMat } from './materials';
 import { DiningTable, LeaningMirror, MobileTv, ShoeRack, Sink, StandAC, WallAC, Washer } from './HomeModels';
 import { FlutedPartition, SlatPartition } from './Partitions';
 import { RBox, type V3 } from './parts';
-import { Ball, Bedding, CutTop, Cyl, Flat, Hoop, Keyboard, Monitor, Mug, Rod, Slab, Turned, Vase, WIDE, Welt, loftGeometry, roundedRect, useGeometry, type Ring } from './pieces';
+import { Ball, CutTop, Cyl, Flat, Hoop, Keyboard, Monitor, Mug, Rod, Slab, Turned, Vase, WIDE, loftGeometry, roundedRect, useGeometry, type Ring } from './pieces';
 import { PLANT_REACH, Plant } from './Plant';
 import { PottedPlant } from './PottedPlant';
 import { LAMP_COLOR } from './lampColor';
 import { LampShade } from './LampShade';
-import { Armchair, Beanbag, DiningChair, RoundStool, SquareStool } from './SeatModels';
+import { DiningChair, RoundStool, SquareStool } from './SeatModels';
+import { Armchair, Sofa, SofaBed } from './SofaModels';
 import { SoftBox } from './soft';
-import { Cushion, SEAM } from './upholstery';
 
 /**
  * 확장 카탈로그 상세 모델 (좌표 기준은 FurnitureModels 와 같음: 중심 바닥 원점, 앞 = +z).
@@ -40,90 +42,6 @@ export interface PieceProps extends Pick<Furniture, 'isOn' | 'lightTone'> {
 }
 
 const clampNum = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-
-/* ---------- 침실 ---------- */
-
-function LowMattress({ w, d, h, tint }: PieceProps) {
-  const base = Math.min(0.08, h * 0.32);
-  return (
-    <>
-      {/* 바닥에서 살짝 띄운 낮은 원목 깔판 */}
-      <RBox args={[w - 0.16, base * 0.45, d - 0.16]} radius={0.004} position={[0, base * 0.225, 0]} material={gapMat()} />
-      <RBox args={[w, base * 0.6, d]} radius={0.012} position={[0, base * 0.7, 0]} material={woodMat('#b39169')} />
-      <Bedding w={w} d={d} top={h} thick={h - base} duvet={tint ?? FURNITURE_CATALOG.mattress.color} />
-    </>
-  );
-}
-
-/** 소파·소파베드 공통: 좌방석 두께와 팔걸이 폭은 실제 치수로 두고 방석 수로 폭을 채움 */
-function Couch({ w, d, h, fabric, arm, seats, bed = false }: PieceProps & { fabric: string; arm: number; seats: number; bed?: boolean }) {
-  const cloth = (bed ? fabricMat : boucleMat)(fabric);
-  const welt = fabricMat(toneColor(fabric, -0.16));
-  const legH = bed ? 0.05 : 0.1;
-  const pad = 0.165;
-  const seatY = clampNum(h * 0.56, 0.34, 0.46);
-  const back = Math.min(0.2, d * 0.24);
-  const baseTop = seatY - pad + 0.012;
-  const baseH = baseTop - legH;
-  const inner = w - arm * 2;
-  const sw = inner / seats;
-  const seatD = d - back * 0.66 - 0.012;
-  const backH = h - seatY + 0.005;
-  const armH = Math.min(h - 0.05, seatY + 0.17) - legH - 0.012;
-  const armR = Math.min(0.076, arm * 0.45);
-  const pillow = Math.min(0.4, sw * 0.62);
-  // 등쿠션은 뒤로 7° 기대고, 던져 둔 쿠션은 그 앞에 비스듬히 기댐
-  const lean = 0.125;
-  const backZ = -d / 2 + back * 0.62 + 0.068;
-
-  return (
-    <>
-      {bed ? (
-        CORNERS.map(([sx, sz]) => <Cyl key={`${sx}${sz}`} r={0.02} r2={0.023} h={legH + 0.01} position={[sx * (w / 2 - 0.09), (legH + 0.01) / 2, sz * (d / 2 - 0.09)]} material={plasticMat('#22262b', 0.5)} />)
-      ) : (
-        <TaperLegs x={w / 2 - 0.09} z={d / 2 - 0.09} h={legH + 0.02} r={0.022} splay={0.014} color={FURNITURE_CATALOG.sofa.accent} />
-      )}
-      {/* 하부 프레임 + 위가 둥근 뒤판 */}
-      <SoftBox args={[w - arm * 0.6, baseH, d - 0.016]} radius={0.034} plump={bed ? 0 : 0.006} position={[0, legH + baseH / 2, 0]} material={cloth} />
-      <SoftBox args={[inner + 0.03, h - legH - 0.035, back * 0.62]} radius={0.056} plump={0.004} position={[0, legH + (h - legH - 0.035) / 2, -d / 2 + back * 0.31]} material={cloth} />
-      {/* 위가 통통하게 둥근 팔걸이 + 앞면 테두리의 파이핑 */}
-      {arm > 0 &&
-        [-1, 1].map((s) => (
-          <group key={s} position={[s * (w / 2 - arm / 2), legH + armH / 2, 0]}>
-            <SoftBox args={[arm, armH, d]} radius={armR} puff={0.012} plump={0.006} material={cloth} />
-            <Welt w={arm - 0.012 - armR * SEAM * 2} d={armH - armR * SEAM * 2} r={armR * (1 - SEAM)} position={[0, 0, d / 2 - 0.004 - armR * SEAM]} rotation={[Math.PI / 2, 0, 0]} material={welt} />
-          </group>
-        ))}
-      {bed && (
-        <>
-          {/* 앞으로 당겨 펴는 침대 칸: 가로 이음새 + 당김 끈 */}
-          <Flat w={w - 0.05} h={0.006} position={[0, legH + baseH * 0.54, d / 2 - 0.0074]} material={gapMat()} />
-          {[-1, 1].map((s) => (
-            <RBox key={s} args={[0.05, 0.075, 0.006]} radius={0.002} position={[s * w * 0.24, legH + baseH * 0.44, d / 2 - 0.004]} material={fabricMat(FURNITURE_CATALOG.sofabed.accent)} />
-          ))}
-        </>
-      )}
-      {Array.from({ length: seats }, (_, i) => {
-        const x = -inner / 2 + sw * (i + 0.5);
-        return (
-          <group key={i}>
-            <Cushion args={[sw - 0.006, pad, seatD]} radius={0.055} puff={0.02} plump={0.012} wrinkle={0.003} seed={i * 1.9 + 1} position={[x, seatY - pad / 2, d / 2 - 0.006 - seatD / 2]} material={cloth} welt={welt} />
-            {/* 등쿠션: 눕힌 쿠션을 세워 볼록한 면이 앞을 보게 하고 뒤로 살짝 기댐 */}
-            <Cushion args={[sw - 0.014, 0.15, backH]} radius={0.06} puff={0.032} plump={0.01} wrinkle={0.004} seed={i * 2.3 + 4} position={[x, seatY + backH / 2 - 0.008, backZ]} rotation={[Math.PI / 2 - lean, 0, 0]} material={cloth} welt={welt} />
-          </group>
-        );
-      })}
-      {/* 던져 둔 포인트 쿠션 */}
-      <SoftBox args={[pillow, 0.16, pillow]} radius={0.055} pillow wrinkle={0.006} cell={0.035} seed={8.2} position={[-inner / 2 + pillow * 0.56, seatY + pillow * 0.46, backZ + 0.145]} rotation={[Math.PI / 2 - 0.36, 0.16, 0]} material={fabricMat(toneColor(fabric, 0.45))} />
-      {seats > 1 && (
-        <SoftBox args={[pillow * 0.9, 0.15, pillow * 0.9]} radius={0.055} pillow wrinkle={0.006} cell={0.035} seed={3.1} position={[inner / 2 - pillow * 0.52, seatY + pillow * 0.41, backZ + 0.14]} rotation={[Math.PI / 2 - 0.36, -0.2, 0]} material={boucleMat(toneColor(fabric, -0.32))} />
-      )}
-    </>
-  );
-}
-
-const Sofa = (p: PieceProps) => <Couch {...p} fabric={p.tint ?? FURNITURE_CATALOG.sofa.color} arm={Math.min(0.17, p.w * 0.12)} seats={sofaSeats(p.w * 100)} />;
-const SofaBed = (p: PieceProps) => <Couch {...p} fabric={p.tint ?? FURNITURE_CATALOG.sofabed.color} arm={0} seats={p.w < 1.3 ? 1 : 2} bed />;
 
 /* ---------- 책상·작업 ---------- */
 

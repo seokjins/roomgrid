@@ -32,6 +32,8 @@ function mergeGeometry(items: Item[]): BufferGeometry {
   const position = new Float32Array(verts * 3);
   const normal = new Float32Array(verts * 3);
   const uv = new Float32Array(verts * 2);
+  // 틈새 그늘(shaderTuning 6번)은 적어 둔 부재가 있을 때만. 없는 부재는 0 = 트인 자리
+  const shade = items.some(({ mesh }) => mesh.geometry.attributes.shade) ? new Float32Array(verts) : null;
   const index = verts > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
   const v = new Vector3();
   const normalMatrix = new Matrix3();
@@ -46,6 +48,7 @@ function mergeGeometry(items: Item[]): BufferGeometry {
       v.fromBufferAttribute(a.normal, i).applyNormalMatrix(normalMatrix).toArray(normal, (first + i) * 3);
     }
     if (a.uv) uv.set(a.uv.array, first * 2);
+    if (a.shade) shade?.set(a.shade.array, first);
     // 좌우가 뒤집힌(음수 배율) 메시는 면의 앞뒤가 유지되도록 꼭짓점 순서를 바꿈
     const [q, r] = matrix.determinant() < 0 ? [2, 1] : [1, 2];
     const count = idx?.count ?? n;
@@ -56,6 +59,7 @@ function mergeGeometry(items: Item[]): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(position, 3));
   g.setAttribute('normal', new BufferAttribute(normal, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
+  if (shade) g.setAttribute('shade', new BufferAttribute(shade, 1));
   g.setIndex(new BufferAttribute(index, 1));
   return g;
 }

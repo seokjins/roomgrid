@@ -121,10 +121,10 @@ const clothMat = (key: string, color: string, maps: () => PbrMaps, sheen: number
     () => new MeshPhysicalMaterial({ color, ...maps(), roughness: 1, specularIntensity: 0.5, sheen, sheenRoughness: 0.55, sheenColor: new Color(color).lerp(new Color('#ffffff'), 0.45) }),
   );
 
-/** 패브릭(의자·쿠션·헤드보드): 촘촘한 린넨 직조 요철 */
+/** 패브릭(소파·빈백·의자·쿠션·헤드보드): 촘촘한 린넨 직조 요철 */
 export const fabricMat = (color: string) => clothMat('fabric', color, () => pbr('fabric', () => createPbrMaps(fabricTexture())), 0.42);
 
-/** 부클레(소파·빈백·스툴·블랭킷): 동그란 실 고리가 도톨도톨한 포근한 천 */
+/** 부클레(스툴·소품 블랭킷): 동그란 실 고리가 도톨도톨한 포근한 천 */
 export const boucleMat = (color: string) => clothMat('boucle', color, () => pbr('boucle', () => createPbrMaps(boucleTexture())), 0.5);
 
 /** 침구(이불·베개·매트리스): 면 직조 + 완만한 구김 */
