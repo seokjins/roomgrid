@@ -3,7 +3,7 @@
  * 앱이 저장하는 것이 바뀌면 여기도 함께 고칠 것.
  */
 export const CONTACT_EMAIL = 'jseogjin46@gmail.com';
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 /** 문서와 앱 정보 아래에 두는 대가성 고지 */
 export const COUPANG_NOTICE = 'RoomGrid는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
