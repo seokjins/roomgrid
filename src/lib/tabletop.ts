@@ -102,7 +102,7 @@ export function tabletopSpot(item: Furniture, room: Room, openings: Opening[], f
     const [x0, x1] = [-table.w / 2 + left + item.w / 2, table.w / 2 - right - item.w / 2];
     const [y0, y1] = [-table.d / 2 + back + item.d / 2, table.d / 2 - front - item.d / 2];
     const across = x0 < x1 ? [x0, x1] : [0, 0];
-    // ㄱ자 책상은 두 상판이 만나는 구석부터, 서랍장은 책과 화병 사이인 가운데부터
+    // ㄱ자 책상은 두 상판이 만나는 구석부터, 서랍장은 가운데부터
     if (table.type === 'cornerDesk') across.reverse();
     if (table.type === 'drawers') across.unshift(0);
     for (const y of y0 < y1 ? [y0, y1] : [0]) {

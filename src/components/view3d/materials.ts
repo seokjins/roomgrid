@@ -18,6 +18,7 @@ import {
   veneerTexture,
   type PbrMaps,
 } from '../../lib/textures';
+import { bookTexture } from '../../lib/bookArt';
 import type { TraceTag } from '../../lib/trace/tags';
 
 /**
@@ -30,6 +31,7 @@ import type { TraceTag } from '../../lib/trace/tags';
  * 부위별 물성 (거칠기 · 금속성)
  *   원목 0.58~0.72 · 0 | 천 0.90~0.96 · 0 | 도장 0.42~0.55 · 0 | 브러시드 메탈 0.24~0.38 · 0.84
  *   도기 0.16 · 0 | 유리·화면 0.10~0.18 · 0 | 거울 0.06 · 0.86
+ *   수납장: 무늬목 0.62 · 0 | 도장 0.44~0.52 · 0 | 손잡이 0.25 · 0.85 | 화장대 거울 0.08 · 0.92
  * 주변이 비치는 세기는 장면의 환경맵 세기에 재질의 매끈함을 곱해 정해짐 (shaderTuning 의 REFLECT)
  *
  * 텍스처 구성이나 양면 여부가 다르면 셰이더도 따로 컴파일되어 첫 로딩이 길어진다.
@@ -85,20 +87,25 @@ export function disposeSharedMaterials() {
   shades.forEach((m) => m.dispose());
 }
 
-const veneer = (vertical: boolean) =>
-  pbr(`veneer-${vertical}`, () => {
+/** fine = 결을 그만큼 더 촘촘하게 (같은 그림을 쓰므로 GPU 메모리는 늘지 않음) */
+const veneer = (vertical: boolean, fine = 1) =>
+  pbr(`veneer-${vertical}-${fine}`, () => {
     const s = veneerTexture();
-    return createPbrMaps(s, 1 / s.tileW, 1 / s.tileH, vertical ? Math.PI / 2 : 0);
+    return createPbrMaps(s, fine / s.tileW, fine / s.tileH, vertical ? Math.PI / 2 : 0);
   });
 
 /** 원목(무늬목): 무광 마감 + 결을 따라 은은한 반광 */
 export const woodMat = (color: string, vertical = false) =>
   memo(`wood-${color}-${vertical}`, () => new MeshStandardMaterial({ color, ...veneer(vertical), normalScale: new Vector2(0.5, 0.5), roughness: 1 }));
 
+/** 수납장의 판재와 앞판: 결이 늘 무늬의 세로를 따라 흐르고, 가구 원목보다 조금 더 곱게 마감 (거칠기 그림의 평균 0.66 × 0.94 = 0.62) */
+const timberMat = (color: string) =>
+  memo(`timber-${color}`, () => new MeshStandardMaterial({ color, ...veneer(true, 1.6), normalScale: new Vector2(0.5, 0.5), roughness: 0.94 }));
+
 /** 오크·월넛처럼 나무로 보이는 색인지 */
-function isWoodTone(color: string) {
+function isWoodTone(color: string, lightest = 0.75) {
   const { h, s, l } = new Color(color).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);
-  return h > 17 / 360 && h < 45 / 360 && s > 0.25 && l < 0.75;
+  return h > 17 / 360 && h < 45 / 360 && s > 0.25 && l < lightest;
 }
 
 export const lacquerMaps = () => pbr('lacquer', () => createPbrMaps(lacquerTexture()));
@@ -109,6 +116,9 @@ export const lacquerMat = (color: string) =>
 
 /** 도장 가구(옷장·화장대·액자): 나무 색을 고르면 나뭇결을 살린 무늬목으로, 그 밖의 색은 반무광 도장면으로 */
 export const boardMat = (color: string, vertical = false) => (isWoodTone(color) ? woodMat(color, vertical) : lacquerMat(color));
+
+/** 수납장의 몸통과 문: 나무 색(밝은 애쉬·버치까지)이면 결이 살아 있는 무늬목, 그 밖의 색은 반무광 도장면 */
+export const cabinetMat = (color: string) => (isWoodTone(color, 0.8) ? timberMat(color) : lacquerMat(color));
 
 /** 실내뷰 천장판의 고운 엠보싱 (재질은 Ceiling 이 만듦) */
 export const plasterMaps = () => pbr('plaster', () => createPbrMaps(plasterTexture()));
@@ -139,9 +149,9 @@ export const metalMat = (color = '#c9ccd1') =>
 export const frameMat = (color: string) =>
   memo(`frame-${color}`, () => new MeshStandardMaterial({ color, ...brushedMaps(), normalScale: new Vector2(0.24, 0.24), metalness: 0.82, roughness: 0.91 }));
 
-/** 샌드블라스트 알루미늄(커피머신): 결 없이 고르게 번지는 반사 */
-export const alloyMat = (color: string) =>
-  memo(`alloy-${color}`, () => new MeshStandardMaterial({ color, ...lacquerMaps(), normalScale: new Vector2(0.12, 0.12), metalness: 0.8, roughness: 0.52 }));
+/** 수납장의 손잡이: 곱게 닦은 브러시드 메탈 (거칠기 그림의 평균 0.31 × 0.81 = 0.25) */
+export const pullMat = (color: string) =>
+  memo(`pull-${color}`, () => new MeshStandardMaterial({ color, ...brushedMaps(), normalScale: new Vector2(0.2, 0.2), metalness: 0.85, roughness: 0.81 }));
 
 /** 도장 강판(냉장고·세탁기·트롤리): 매끈한 새틴 도장 + 금속의 옅은 비침 */
 export const steelMat = (color: string) =>
@@ -151,14 +161,14 @@ export const steelMat = (color: string) =>
  * 거울면: 환경맵이 은은하게 비치고, 방이 비친 듯한 옅은 명암이 깔림.
  * 방을 한 번 더 그리는 진짜 반사는 태블릿에 무거워 쓰지 않는다. 무늬는 거울 가운데(UV 0,0)가 그림 가운데에 오게 맞춤
  */
-export const mirrorMat = () =>
-  memo('mirror', () => {
+export const mirrorMat = (metalness = 0.86, roughness = 0.06) =>
+  memo(`mirror-${metalness}-${roughness}`, () => {
     const map = tex('mirror', () => {
       const t = createTexture(mirrorTexture(), 1, 0.5);
       t.offset.set(0.5, 0.5);
       return t;
     });
-    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness: 0.86, roughness: 0.06, userData: { trace: 'mirror' satisfies TraceTag } });
+    return new MeshStandardMaterial({ map, normalMap: flatMap(), roughnessMap: blankMap(), metalness, roughness, userData: { trace: 'mirror' satisfies TraceTag } });
   });
 
 /** 반광 금속(잠금장치·경첩) */
@@ -171,6 +181,10 @@ export const paintMat = (color: string, roughness = 0.55) =>
 /** 플라스틱(의자 틀·바퀴·손잡이) */
 export const plasticMat = (color: string, roughness = 0.4) =>
   memo(`plastic-${color}-${roughness}`, () => new MeshStandardMaterial({ color, roughness, metalness: 0.05 }));
+
+/** 책: 책등과 표지, 속지를 담은 그림 한 장 (lib/bookArt) */
+export const bookMat = () =>
+  memo('books', () => new MeshStandardMaterial({ map: tex('books', () => createTexture(bookTexture())), normalMap: flatMap(), roughnessMap: blankMap(), roughness: 0.74 }));
 
 /** 도자기(머그·화분) */
 export const ceramicMat = (color: string) =>
@@ -281,6 +295,9 @@ export const flutedGlassMat = () => memo('glass-fluted', () => clearGlass('#606b
 
 /** 슬라이딩 중문의 반투명 유리: 모루유리보다 뽀얗고 짙어, 뒤가 형태만 비침 */
 export const milkyGlassMat = () => memo('glass-milky', () => clearGlass('#949e9c', 0.4, 0.95, 0.24, 'fluted', fluteMap(0.73)));
+
+/** 작은 유리병(디퓨저·향수): 안에 담긴 것이 비치는 맑은 유리 */
+export const bottleMat = () => memo('glass-bottle', () => clearGlass('#3b4a46', 0.55, 0.2, 0.05));
 
 const clearGlass = (color: string, specularIntensity: number, opacity: number, roughness = 0.04, trace: TraceTag = 'pane', map?: Texture) =>
   new MeshPhysicalMaterial({

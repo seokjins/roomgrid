@@ -1,12 +1,12 @@
 import { FURNITURE_CATALOG, WASHER_TOWER_H } from '../../data/furnitureCatalog';
 import { toneColor } from '../../lib/colors';
-import { shoeRackDoors, sinkDoors, sinkLayout } from '../../lib/furnitureSize';
+import { sinkDoors, sinkLayout } from '../../lib/furnitureSize';
 import type { PieceProps } from './CatalogModels';
 import { M } from './coords';
-import { BarPull, CORNERS, Fronts, Plinth, REVEAL, gripSide } from './joinery';
-import { boardMat, ceramicMat, chromeMat, drumMat, gapMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, tvScreenMat, woodMat } from './materials';
+import { CORNERS, Fronts, Plinth, REVEAL } from './joinery';
+import { boardMat, chromeMat, drumMat, gapMat, ledMat, metalMat, mirrorMat, paintMat, panelMat, plasticMat, steelMat, tvScreenMat } from './materials';
 import { RBox } from './parts';
-import { Ball, BowlInset, CutTop, Cyl, Dot, Flat, Rod, Slab, Turned, Vase, WIDE, discProfile, roundedRect } from './pieces';
+import { Ball, BowlInset, CutTop, Cyl, Dot, Flat, Rod, Slab, Turned, WIDE, discProfile, roundedRect } from './pieces';
 
 /**
  * 주방·가전·현관 가구의 상세 모델 (좌표 기준은 CatalogModels 와 같음: 중심 바닥 원점, 앞 = +z).
@@ -223,32 +223,6 @@ export function WallAC({ w, d, h, tint }: PieceProps) {
       {[-0.22, 0, 0.22].map((k) => (
         <RBox key={k} args={[w - 0.1, 0.003, 0.014]} radius={0.001} position={[0, h + 0.0005, k * d]} material={gapMat()} castShadow={false} />
       ))}
-    </>
-  );
-}
-
-/** 신발장: 바닥에서 띄운 몸통 + 문짝 + 원목 상판 선반 */
-export function ShoeRack({ w, d, h, tint }: PieceProps) {
-  const color = tint ?? FURNITURE_CATALOG.shoeRack.color;
-  const lift = Math.min(0.13, h * 0.14);
-  const topT = 0.024;
-  const bodyH = h - lift - topT;
-  const n = shoeRackDoors(w * 100);
-  const doorH = bodyH - REVEAL * 2;
-
-  return (
-    <>
-      {/* 뒤로 물러난 받침: 앞에서는 떠 보이고 아래에 신발을 넣을 수 있음 */}
-      <RBox args={[w - 0.08, lift + 0.004, d * 0.4]} radius={0.004} position={[0, lift / 2 + 0.002, -d * 0.26]} material={paintMat(toneColor(color, -0.45), 0.8)} />
-      <RBox args={[w - 0.006, bodyH, d - 0.034]} radius={0.005} position={[0, lift + bodyH / 2, -0.017]} material={boardMat(color, true)} />
-      {/* 두 짝씩 마주 보는 손잡이 */}
-      <Fronts overlay w={w - 0.012} h={doorH} cols={n} y={lift + REVEAL + doorH / 2} z={d / 2 - 0.012} material={boardMat(color, true)}>
-        {(c) => <BarPull upright len={0.16} position={[gripSide(c.col, n) * (c.w / 2 - 0.032), bodyH * 0.12]} reach={0.021} material={metalMat('#8d9299')} />}
-      </Fronts>
-      <RBox args={[w, topT, d]} radius={0.0095} position={[0, h - topT / 2, 0]} material={woodMat(FURNITURE_CATALOG.shoeRack.accent)} />
-      {/* 상판 위: 열쇠 접시와 작은 화병 */}
-      <Turned profile={[[0, 0], [0.05, 0], [0.075, 0.014], [0.072, 0.017], [0.046, 0.006], [0, 0.006]]} position={[-w * 0.26, h, 0.02]} material={ceramicMat('#c9d2d6')} />
-      <Vase body={[[0.03, 0], [0.042, 0.05], [0.036, 0.1], [0.0175, 0.133], [0.02, 0.155]]} position={[w * 0.3, h, -0.02]} material={ceramicMat('#b98b5e')} />
     </>
   );
 }

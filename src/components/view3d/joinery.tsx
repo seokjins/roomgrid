@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Material } from 'three';
 import { gapMat, metalMat, plasticMat, woodMat } from './materials';
-import { RBox, type V3 } from './parts';
-import { Cyl, Flat, Rod, Turned } from './pieces';
+import { RBox } from './parts';
+import { Cyl, Flat, Rod } from './pieces';
 
 /**
- * 수납장·테이블이 함께 쓰는 짜맞춤 부재: 틈을 둔 앞판, 안으로 들어간 걸레받이, 손잡이, 끝이 가는 다리, 상판 아래 보강틀.
+ * 하부장·테이블이 함께 쓰는 짜맞춤 부재: 틈을 둔 앞판, 안으로 들어간 걸레받이, 끝이 가는 다리, 상판 아래 보강틀. (수납장은 cabinetry)
  * 모두 실제 치수(m)라 가구가 커져도 틈·손잡이·다리 굵기는 그대로다.
  */
 
@@ -73,40 +73,13 @@ export function Fronts({ w, h, x = 0, y, z, cols = 1, rows = 1, t = 0.018, overl
 /** 두 짝씩 마주 보는 문에서 손잡이가 붙는 쪽 (1 = 오른쪽). 홀수의 마지막 짝은 안쪽, 한 짝이면 오른쪽 */
 export const gripSide = (i: number, n: number) => (n > 1 && (i % 2 === 1 || i === n - 1) ? -1 : 1);
 
-/** 슬림 바 손잡이: 네모난 봉 + 앞판에서 띄우는 고정 다리 둘. 원점 = 앞판 앞면 */
-export function BarPull({ len, upright = false, position: [x, y] = [0, 0], reach = 0.022, material }: { len: number; upright?: boolean; position?: readonly [number, number]; reach?: number; material: Material }) {
-  const size = (along: number, across: number, z: number): V3 => (upright ? [across, along, z] : [along, across, z]);
-  return (
-    <group position={[x, y, 0]}>
-      <RBox args={size(len, 0.01, 0.008)} radius={0.003} position={[0, 0, reach - 0.004]} material={material} />
-      {[-1, 1].map((s) => (
-        <RBox key={s} args={size(0.01, 0.008, reach - 0.004)} radius={0.002} position={upright ? [0, s * (len / 2 - 0.018), reach / 2 - 0.002] : [s * (len / 2 - 0.018), 0, reach / 2 - 0.002]} material={material} />
-      ))}
-    </group>
-  );
-}
-
-/** 버섯 모양 원형 노브. 원점 = 앞판 앞면 */
-export function Knob({ x = 0, y = 0, r = 0.0125, material }: { x?: number; y?: number; r?: number; material: Material }) {
-  const k = r / 0.0125;
-  return (
-    <Turned
-      seg={18}
-      profile={[[0, 0], [0.007 * k, 0], [0.0055 * k, 0.003], [0.005 * k, 0.009 * k], [0.0105 * k, 0.0125 * k], [r, 0.016 * k], [0.011 * k, 0.0195 * k], [0.006 * k, 0.0212 * k], [0, 0.0215 * k]]}
-      position={[x, y, 0]}
-      rotation={[Math.PI / 2, 0, 0]}
-      material={material}
-    />
-  );
-}
-
 /** 안으로 들어간 걸레받이: 앞에서 보면 장 아래에 발끝이 들어가는 그늘이 생김 */
 export function Plinth({ w, d, h, inset = 0.045, material }: { w: number; d: number; h: number; inset?: number; material: Material }) {
   return <RBox args={[w - 0.014, h + 0.004, d - inset]} radius={0.003} position={[0, h / 2 + 0.002, -inset / 2]} material={material} />;
 }
 
 /** 바닥에 닿는 다리 끝의 얇은 보호 캡 */
-export function Glide({ x, z, r }: { x: number; z: number; r: number }) {
+function Glide({ x, z, r }: { x: number; z: number; r: number }) {
   return <Cyl r={r} r2={r * 0.92} h={0.005} seg={14} position={[x, 0.0025, z]} material={plasticMat('#22262b', 0.8)} />;
 }
 
