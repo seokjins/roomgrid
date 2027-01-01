@@ -5,7 +5,7 @@ import { LayoutUnavailable, ShareRefused, loadLayout, uploadLayout } from '../li
 import { keepCurrentWork, NO_ROOM_TO_KEEP } from '../lib/myRooms';
 import { isNetworkError, isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
-import { DEFAULT_TITLE, useLayoutStore } from './layoutStore';
+import { DEFAULT_TITLE, onLocked, useLayoutStore } from './layoutStore';
 
 type Status = 'idle' | 'sharing' | 'loading' | 'error';
 
@@ -126,3 +126,13 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     }
   },
 }));
+
+const LOCKED = {
+  item: '잠금을 해제한 뒤 수정할 수 있어요',
+  door: '현관이 잠겨 있어요. 현관 잠금을 해제한 뒤 문을 수정할 수 있어요',
+};
+onLocked((why) => {
+  const { toast, showToast } = useCloudStore.getState();
+  // 슬라이더를 끄는 동안 같은 안내가 깜빡이지 않게
+  if (toast?.text !== LOCKED[why]) showToast('info', LOCKED[why]);
+});

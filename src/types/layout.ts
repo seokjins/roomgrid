@@ -120,6 +120,8 @@ export interface Furniture {
   lightTone?: LightTone;
   /** 화장실 문 (type 이 bathroom 일 때만) */
   bath?: BathDoor;
+  /** 잠금: 켜면 옮기기·회전·크기 변경·삭제를 막음. 없으면 잠그지 않은 것 (이전 저장본) */
+  locked?: boolean;
 }
 
 export type Wall = 'N' | 'E' | 'S' | 'W';
@@ -223,6 +225,8 @@ export interface Veranda extends WindowDressing {
   doorWidth?: number;
   /** 유리 중문의 자리. 없으면 가운데 (둘 다 없는 이전 저장본은 창문 자리에 맞춤) */
   doorAlign?: VerandaDoorAlign;
+  /** 잠금: 켜면 옮기기·회전·크기 변경·삭제를 막음. 없으면 잠그지 않은 것 (이전 저장본) */
+  locked?: boolean;
 }
 
 export type EntrywayTile = 'gray' | 'white' | 'beige' | 'charcoal';
@@ -239,6 +243,8 @@ export interface Entryway {
   /** 방바닥보다 낮은 정도 (cm). 0 이면 단차 없음 */
   step: number;
   tile: EntrywayTile;
+  /** 잠금: 켜면 옮기기·회전·크기 변경·삭제를 막음. 없으면 잠그지 않은 것 (이전 저장본) */
+  locked?: boolean;
 }
 
 /**
@@ -255,6 +261,8 @@ export interface Bathroom {
   w: number;
   d: number;
   door: BathDoor;
+  /** 잠금: 켜면 옮기기·회전·크기 변경·삭제를 막음. 없으면 잠그지 않은 것 (이전 저장본) */
+  locked?: boolean;
 }
 
 export interface Point {

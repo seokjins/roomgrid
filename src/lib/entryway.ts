@@ -1,6 +1,7 @@
 import type { DoorOpening, Entryway, EntrywayTile, Furniture, Opening, Point, Rect, Room, Wall } from '../types/layout';
 import { isBuilt, isWallMounted } from '../data/furnitureCatalog';
 import { footprint, rectsOverlap, wallFrame } from './geometry';
+import { lockField } from './lock';
 import { WALL_PLAN_LABEL, wallLength } from './openings';
 
 /**
@@ -43,7 +44,7 @@ const within = (v: unknown, lo: number, hi: number, otherwise: number) => (typeo
 /** 저장본의 현관. 없거나 쓸 수 없는 값이면 null */
 export function sanitizeEntryway(v: unknown): Entryway | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { door, width, depth, step, tile } = v as Partial<Entryway>;
+  const { door, width, depth, step, tile, locked } = v as Partial<Entryway>;
   return {
     id: ENTRYWAY_ID,
     ...(typeof door === 'string' && { door }),
@@ -51,6 +52,7 @@ export function sanitizeEntryway(v: unknown): Entryway | null {
     depth: within(depth, 60, 400, FIRST.depth),
     step: within(step, 0, 12, FIRST.step),
     tile: ENTRYWAY_TILES.some((t) => t.id === tile) ? (tile as EntrywayTile) : FIRST.tile,
+    ...lockField(locked),
   };
 }
 

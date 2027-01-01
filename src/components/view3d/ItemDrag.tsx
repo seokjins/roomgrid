@@ -115,6 +115,8 @@ export function ItemDrag({ items, room, enabled }: { items: RefObject<Object3D>;
       if (!first || owner(first.object) !== selectedId) return null;
       const { room: r } = latest.current;
       const item = furniture.find((f) => f.id === selectedId);
+      // 잠긴 것은 잡지 않음 → 끌어도 카메라만 돎
+      if (item?.locked) return null;
       if (item) {
         // 잡은 자리 바로 아래 바닥이 손가락을 따라오게: 키 큰 옷장 위쪽을 잡거나 실내뷰에서 눈높이 위를 잡아도 튀지 않음
         const level = FLOOR_Y + M(restHeight(item, furniture));

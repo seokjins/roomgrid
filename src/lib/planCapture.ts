@@ -6,6 +6,8 @@
 import type { Rect } from '../types/layout';
 
 export const PLAN_SVG_ATTR = 'data-roomgrid-plan';
+/** 편집 화면에만 보이고 4컷 시트에는 찍지 않는 것 */
+export const SCREEN_ONLY_ATTR = 'data-screen-only';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** 화면에서 CSS 로만 정해질 수 있는 속성들을 복제본에 인라인으로 고정 */
@@ -85,6 +87,7 @@ export async function capturePlan(space: Rect, cell: Size, label: Size, backgrou
 
   const clone = svg.cloneNode(true) as SVGSVGElement;
   inlineStyles(svg, clone);
+  clone.querySelectorAll(`[${SCREEN_ONLY_ATTR}]`).forEach((el) => el.remove());
   clone.setAttribute('xmlns', SVG_NS);
   for (const a of ['class', 'width', 'height']) clone.removeAttribute(a);
   clone.style.fontFamily = getComputedStyle(svg).fontFamily;

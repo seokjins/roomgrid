@@ -3,6 +3,7 @@ import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
 import type { Furniture, LayoutSnapshot, PlantStyle, WallFinish } from '../types/layout';
 import { normalizeColor } from './colors';
 import { sanitizeDoor } from './innerDoor';
+import { lockField } from './lock';
 
 type Obj = Record<string, unknown>;
 
@@ -65,12 +66,12 @@ export const lampFields = ({ isOn, lightTone }: Pick<Furniture, 'isOn' | 'lightT
 
 /** 이전 저장본에 없는 색·화분 종류는 비워 두고(기본값으로 그려짐), 잘못된 값은 버림 */
 export function sanitizeFurniture(f: Furniture): Furniture {
-  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, bath: _bath, isOn, lightTone, ...rest } = f;
+  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, bath: _bath, isOn, lightTone, locked, ...rest } = f;
   const color = normalizeColor(rawColor);
   const plantStyle = f.type === 'plant' && PLANT_STYLES.includes(rawStyle as PlantStyle) ? rawStyle : undefined;
   const finish = f.type === 'innerWall' && WALL_FINISHES.includes(rawFinish as WallFinish) ? rawFinish : undefined;
   const door = f.type === 'innerWall' ? sanitizeDoor(rawDoor) : undefined;
-  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }), ...(door && { door }), ...(f.type === 'deskLamp' && lampFields({ isOn, lightTone })) };
+  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }), ...(door && { door }), ...(f.type === 'deskLamp' && lampFields({ isOn, lightTone })), ...lockField(locked) };
 }
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

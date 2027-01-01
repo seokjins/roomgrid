@@ -20,7 +20,7 @@ const fromLocal = (p: Point, f: Furniture): Point => {
 };
 
 /** 상판 위에서 가장 가까운 점. 되도록 소품이 상판 밖으로 튀어나오지 않게 */
-function nearestOn(table: Furniture, p: Point, item: Furniture): Point {
+export function nearestOn(table: Furniture, p: Point, item: Furniture): Point {
   if (isRoundType(table.type)) {
     const r = Math.max(0, (table.w - Math.max(item.w, item.d)) / 2);
     const d = Math.hypot(p.x - table.x, p.y - table.y);

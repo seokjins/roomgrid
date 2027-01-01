@@ -137,7 +137,7 @@ export const FurnitureItem = memo(function FurnitureItem({
       transform={`translate(${item.x} ${item.y})`}
       onPointerDown={(e) => onPointerDown(e, item)}
       onDoubleClick={() => onDoubleClick(item)}
-      style={{ cursor: dragging ? 'grabbing' : 'grab' }}
+      style={{ cursor: item.locked ? 'pointer' : dragging ? 'grabbing' : 'grab' }}
       data-furniture={item.id}
     >
       {(small || isThin(item)) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}

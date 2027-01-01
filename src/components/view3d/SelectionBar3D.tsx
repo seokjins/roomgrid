@@ -10,6 +10,7 @@ import { removeVerandaOrExplain } from '../../lib/verandaActions';
 import { useDragStore } from '../../store/dragStore';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
+import { CopyButton, LockButton, TrashIcon, heldLook } from '../editor2d/ItemActions';
 import { RotateIcon } from '../editor2d/SizeParts';
 
 const BTN = 'touch-target flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold transition';
@@ -38,7 +39,10 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
   const target = item ?? frame ?? opening ?? veranda ?? entryway;
   if (!target || (sizable && sizeFor === target.id)) return null;
   const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
-  const label: ReactNode = <span className="max-w-[7.5rem] truncate">{name}</span>;
+  const lockable = item ?? veranda ?? entryway;
+  /** 휴대폰의 가구 줄은 버튼이 많아 아이콘만 */
+  const tight = sizable && item ? 'hidden' : '';
+  const label: ReactNode = <span className="min-w-0 max-w-[7.5rem] truncate">{name}</span>;
 
   return (
     <div
@@ -49,7 +53,7 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
       } ${className}`}
     >
       {sizable ? (
-        <button type="button" onClick={() => setSizeFor(target.id)} aria-label={`${name} ${item && isBathroom(item.type) ? '크기·문' : item && isTabletop(item.type) ? '전원·빛' : '크기·색'} 편집`} className={`${BTN} font-bold text-slate-800`}>
+        <button type="button" onClick={() => setSizeFor(target.id)} aria-label={`${name} ${item && isBathroom(item.type) ? '크기·문' : item && isTabletop(item.type) ? '전원·빛' : '크기·색'} 편집`} className={`${BTN} min-w-0 !shrink font-bold text-slate-800`}>
           {label}
           <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M2 6.5 5 3.5l3 3" />
@@ -60,16 +64,16 @@ export function SelectionBar3D({ sizable, className }: { sizable: boolean; class
       )}
       <span className="h-4 w-px shrink-0 bg-slate-300" aria-hidden />
       {item && (
-        <button type="button" {...rotateTap} aria-label="90° 회전" className={`${BTN} touch-manipulation text-indigo-700 hover:bg-indigo-50`}>
+        <button type="button" {...rotateTap} aria-label="90° 회전" aria-disabled={item.locked} className={`${BTN} ${heldLook(item.locked)} touch-manipulation text-indigo-700 hover:bg-indigo-50`}>
           <RotateIcon />
-          90°<span className="max-[359px]:hidden"> 회전</span>
+          <span className={tight}>90°<span className="max-[399px]:hidden"> 회전</span></span>
         </button>
       )}
-      <button type="button" onClick={() => (item ? removeFurniture(item.id) : opening ? removeOpeningOrExplain(opening.id) : veranda ? removeVerandaOrExplain() : entryway ? removeEntryway() : removeWallFrame(target.id))} aria-label="삭제" className={`${BTN} text-red-600 hover:bg-red-50`}>
-        <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5" />
-        </svg>
-        삭제
+      {item && !isBathroom(item.type) && <CopyButton id={item.id} className={`${BTN} text-slate-700 hover:bg-slate-100`} icon="h-3.5 w-3.5" text={tight} />}
+      {lockable && <LockButton id={lockable.id} locked={lockable.locked} className={BTN} idle="text-slate-700 hover:bg-slate-100" icon="h-3.5 w-3.5" text={lockable.locked ? '' : tight} />}
+      <button type="button" onClick={() => (item ? removeFurniture(item.id) : opening ? removeOpeningOrExplain(opening.id) : veranda ? removeVerandaOrExplain() : entryway ? removeEntryway() : removeWallFrame(target.id))} aria-label="삭제" aria-disabled={lockable?.locked} className={`${BTN} ${heldLook(lockable?.locked)} text-red-600 hover:bg-red-50`}>
+        <TrashIcon className="h-3.5 w-3.5" />
+        <span className={tight}>삭제</span>
       </button>
       <button type="button" onClick={() => select(null)} aria-label="선택 해제" className={`${BTN} w-8 !px-0 text-slate-500 hover:bg-slate-100`}>
         ✕

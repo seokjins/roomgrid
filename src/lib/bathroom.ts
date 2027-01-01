@@ -3,6 +3,7 @@ import type { BathDoor, BathDoorAlign, Bathroom, Furniture, Opening, Point, Rect
 import { bathLayout, innerRect, type BathCell, type BathLayout, type BathSide } from './bathLayout';
 import { clampSize, normalizeSize } from './furnitureSize';
 import { clamp, footprint, type DoorSwing } from './geometry';
+import { lockField } from './lock';
 import { WALLS, wallLength } from './openings';
 import { snapMove } from './planGuides';
 
@@ -59,13 +60,13 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 /** 저장본의 화장실 → 편집용. 없거나 쓸 수 없는 값이면 null */
 export function sanitizeBathroom(v: unknown, room: Room): Furniture | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { x, y, w, d, door } = v as Partial<Bathroom>;
+  const { x, y, w, d, door, locked } = v as Partial<Bathroom>;
   if (![x, y, w, d].every(isNum)) return null;
-  return { id: BATHROOM_ID, type: 'bathroom', x: x as number, y: y as number, w: w as number, d: d as number, h: room.wallHeight, rotation: 0, bath: sanitizeBathDoor(door) };
+  return { id: BATHROOM_ID, type: 'bathroom', x: x as number, y: y as number, w: w as number, d: d as number, h: room.wallHeight, rotation: 0, bath: sanitizeBathDoor(door), ...lockField(locked) };
 }
 
 /** 편집용 → 저장본 */
-export const packBathroom = (f: Furniture): Bathroom => ({ id: BATHROOM_ID, x: f.x, y: f.y, w: f.w, d: f.d, door: bathDoorOf(f) });
+export const packBathroom = (f: Furniture): Bathroom => ({ id: BATHROOM_ID, x: f.x, y: f.y, w: f.w, d: f.d, door: bathDoorOf(f), ...lockField(f.locked) });
 
 export const bathroomOf = (furniture: readonly Furniture[]) => furniture.find((f) => isBathroom(f.type)) ?? null;
 

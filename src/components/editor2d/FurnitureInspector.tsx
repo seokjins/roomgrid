@@ -21,6 +21,8 @@ import { ColorBar } from './ColorBar';
 import { InnerWallOptions } from './InnerWallOptions';
 import { LampOptions } from './LampOptions';
 import { NumberStepper } from './NumberStepper';
+import { CopyButton, LockButton, heldLook } from './ItemActions';
+import { LockedNote } from './LockedNote';
 import { PresetButton, RotateIcon } from './SizeParts';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
@@ -54,7 +56,7 @@ function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header'
           type="button"
           {...tap}
           aria-label={label}
-          className="flex h-8 min-w-0 flex-1 touch-manipulation items-center justify-between gap-1 rounded-md border border-slate-200 bg-white pl-2 pr-1 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 active:bg-indigo-100 coarse:h-[46px]"
+          className={`${heldLook(item.locked)} flex h-8 min-w-0 flex-1 touch-manipulation items-center justify-between gap-1 rounded-md border border-slate-200 bg-white pl-2 pr-1 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50 active:bg-indigo-100 coarse:h-[46px]`}
         >
           <span className="flex items-center gap-1 whitespace-nowrap">
             <RotateIcon className="h-3.5 w-3.5" />
@@ -72,7 +74,7 @@ function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header'
       type="button"
       {...tap}
       aria-label={label}
-      className={`flex shrink-0 touch-manipulation items-center gap-1 whitespace-nowrap border border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 transition hover:bg-indigo-100 active:bg-indigo-200 ${
+      className={`${heldLook(item.locked)} flex shrink-0 touch-manipulation items-center gap-1 whitespace-nowrap border border-indigo-200 bg-indigo-50 font-semibold text-indigo-700 transition hover:bg-indigo-100 active:bg-indigo-200 ${
         header ? 'touch-target rounded-md py-1 pl-2 pr-1 text-[11px]' : 'h-10 rounded-full pl-2.5 pr-1 text-xs coarse:h-11'
       }`}
     >
@@ -86,6 +88,9 @@ function RotateButton({ item, look }: { item: Furniture; look: 'chip' | 'header'
     </button>
   );
 }
+
+/** 하단 시트 머리줄의 버튼 */
+const HEAD = 'touch-target flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium';
 
 /**
  * 선택한 가구의 치수 편집기.
@@ -119,6 +124,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   /** 프리셋·초기화: 방에 안 들어가면 줄여서 적용하고 알려 줌 */
   const applySize = (target: Partial<Pick<Furniture, 'w' | 'd' | 'h' | 'plantStyle'>>, label: string) => {
     resizeFurniture(item.id, target);
+    if (item.locked) return;
     const fitted = (['w', 'd', 'h'] as SizeKey[]).some(
       (k) => target[k] !== undefined && clampSize(item.type, k, target[k] as number, item.rotation, room) !== target[k],
     );
@@ -166,6 +172,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
     // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
     return (
       <div className={className}>
+        <LockedNote locked={item.locked} />
         {steppers.length > 0 && <div className={`mb-1 grid ${cols} gap-x-2 gap-y-1.5`}>{steppers}</div>}
         <div className="space-y-1.5">{colors}</div>
         <div className="mt-1 flex items-center gap-1.5">
@@ -202,6 +209,8 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             {item.w}×{item.d}×{item.h}cm
           </span>
           <span className="ml-auto" />
+          <LockButton id={item.id} locked={item.locked} className={HEAD} idle="border-slate-200 text-slate-600 hover:bg-slate-50" icon="h-3.5 w-3.5" />
+          <CopyButton id={item.id} className={`${HEAD} border-slate-200 text-slate-600 hover:bg-slate-50`} icon="h-3.5 w-3.5" />
           <RotateButton item={item} look="header" />
           {!lamp && (
             <button
@@ -222,6 +231,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
             ✕
           </button>
         </div>
+        {item.locked && <div className="mt-2"><LockedNote locked /></div>}
         {steppers.length > 0 && <div className={`mt-2 grid ${cols} gap-2`}>{steppers}</div>}
         <div className="mt-1.5 space-y-1.5">{colors}</div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
@@ -238,6 +248,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
           <span className="truncate text-[11px] font-semibold text-slate-700">{name}</span>
         </span>
       </div>
+      <LockedNote locked={item.locked} />
       <div className="space-y-1.5">
         {steppers}
         <RotateButton item={item} look="row" />

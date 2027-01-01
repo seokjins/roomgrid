@@ -109,7 +109,7 @@ export function SelectionMark({ item, room, selected, conflict, movable }: Props
   const r = footprint(zone ? toZone(item, zone) : item);
   const { width, depth } = zone?.room ?? room;
   const arrows: Arrows =
-    selected && movable
+    selected && movable && !item.locked
       ? [r.x > ROOM_TO_MOVE, width - r.x - r.w > ROOM_TO_MOVE, r.y > ROOM_TO_MOVE, depth - r.y - r.h > ROOM_TO_MOVE]
       : NO_ARROWS;
   const key = arrows.map(Number).join('');

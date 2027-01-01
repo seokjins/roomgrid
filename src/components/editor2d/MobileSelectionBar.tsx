@@ -6,6 +6,7 @@ import { useRotateTap } from '../../hooks/useRotateTap';
 import { useLayoutStore } from '../../store/layoutStore';
 import { useUiStore } from '../../store/uiStore';
 import { FurnitureInspector } from './FurnitureInspector';
+import { CopyButton, LockButton, TrashIcon, heldLook } from './ItemActions';
 import { RotateIcon } from './SizeParts';
 import { FrameInspector } from './FrameInspector';
 import { RemoveOpeningButton } from './OpeningButtons';
@@ -18,7 +19,17 @@ const KIND_COLOR = { window: '#0ea5e9', door: '#f59e0b' } as const;
 
 const BTN =
   'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg border px-2.5 text-[13px] font-semibold transition';
+/** 아이콘 아래에 작은 이름: 가구는 버튼이 다섯이라 좁은 휴대폰에서도 한 줄에 들어가게 */
+const STACK = 'flex h-11 w-[42px] shrink-0 flex-col items-center justify-center gap-[3px] rounded-lg border text-[10px] font-semibold leading-none tracking-[-0.04em] transition min-[400px]:w-[46px]';
 const NEUTRAL = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+
+const SizeIcon = () => (
+  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5H4M7.5 11.5h6" />
+    <circle cx={10.2} cy={4.5} r={1.7} />
+    <circle cx={5.8} cy={11.5} r={1.7} />
+  </svg>
+);
 
 /**
  * 모바일 선택 편집 바: 가구·문·창문을 고르면 진단 바 바로 위에 1줄(52px)만 표시.
@@ -53,6 +64,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
   const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
   const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : veranda ? VERANDA_COLOR : entryway ? entrywayTile(entryway.tile).color : frameColor(frame!);
   const dims = item ? `${item.w}×${item.d}` : veranda ? `깊이 ${veranda.depth}` : entryway ? entryway.step ? `단차 ${entryway.step}` : '타일 바닥' : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
+  const lockable = item ?? veranda ?? entryway;
   const sizeLabel = item ? (isBathroom(item.type) ? '크기·문' : isTabletop(item.type) ? '전원·빛' : '크기·색') : opening ? '크기/위치' : veranda ? '중문·바닥재' : entryway ? '크기·타일' : '편집';
 
   return (
@@ -63,9 +75,9 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
         flush ? 'border-t [&_button]:h-9' : 'mx-2 mb-1 rounded-xl border shadow-[0_-4px_18px_rgba(15,23,42,0.10)]'
       }`}
     >
-      <div className={`flex items-center gap-1.5 px-1.5 ${flush ? 'h-10' : 'h-[50px]'}`}>
+      <div className={`flex items-center px-1.5 ${item ? 'gap-1 min-[400px]:gap-1.5' : 'gap-1.5'} ${flush ? 'h-10' : 'h-[50px]'}`}>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
-          <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: swatch }} />
+          <span className={`h-3 w-3 shrink-0 rounded-sm border border-slate-300 ${item ? 'max-[379px]:hidden' : ''}`} style={{ backgroundColor: swatch }} />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-[13px] font-bold text-slate-800">{name}</span>
             <span className="block truncate text-[11px] tabular-nums text-slate-500">{dims}</span>
@@ -76,12 +88,11 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
             type="button"
             {...rotateTap}
             aria-label="90° 회전"
-            className={`${BTN} touch-manipulation border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}
+            aria-disabled={item.locked}
+            className={`${STACK} ${heldLook(item.locked)} touch-manipulation border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}
           >
             <RotateIcon />
-            <span className="whitespace-nowrap">
-              90°<span className="max-[379px]:hidden"> 회전</span>
-            </span>
+            <span className="whitespace-nowrap">90° 회전</span>
           </button>
         )}
         <button
@@ -89,16 +100,21 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
           onClick={toggle}
           aria-expanded={expanded}
           aria-controls="mobile-size-panel"
-          className={`${BTN} ${expanded ? 'border-indigo-400 bg-indigo-600 text-white' : NEUTRAL}`}
+          className={`${item ? STACK : BTN} ${expanded ? 'border-indigo-400 bg-indigo-600 text-white' : NEUTRAL}`}
         >
-          {sizeLabel}
+          {item && <SizeIcon />}
+          <span className="whitespace-nowrap">{sizeLabel}</span>
         </button>
+        {item && !isBathroom(item.type) && <CopyButton id={item.id} className={`${STACK} ${NEUTRAL}`} />}
+        {lockable && <LockButton id={lockable.id} locked={lockable.locked} className={STACK} idle={NEUTRAL} />}
         {(item || frame) && (
           <button
             type="button"
             onClick={() => (item ? removeFurniture(item.id) : removeWallFrame(frame!.id))}
-            className={`${BTN} border-red-200 bg-white text-red-600 hover:bg-red-50`}
+            aria-disabled={item?.locked}
+            className={`${item ? STACK : BTN} ${heldLook(item?.locked)} border-red-200 bg-white text-red-600 hover:bg-red-50`}
           >
+            {item && <TrashIcon />}
             삭제
           </button>
         )}
@@ -109,7 +125,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
           type="button"
           onClick={close}
           aria-label={expanded ? `${sizeLabel} 패널 접기` : '선택 해제'}
-          className={`${BTN} border-transparent px-0 text-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600`}
+          className={`${BTN} !min-w-8 border-transparent px-0 text-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600`}
         >
           ×
         </button>

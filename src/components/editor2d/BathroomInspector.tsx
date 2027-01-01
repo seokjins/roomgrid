@@ -7,6 +7,7 @@ import { useCloudStore } from '../../store/cloudStore';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { BathDoorAlign, Furniture, Wall } from '../../types/layout';
 import { ACTION, Choices, twoLines } from './InnerWallOptions';
+import { heldLook } from './ItemActions';
 import { PresetButton, RotateIcon } from './SizeParts';
 import { CmStepper, DragSlider } from './SliderInput';
 import { SpaceSection } from './SpaceSection';
@@ -32,7 +33,7 @@ function SizePresets({ item, chip }: { item: Furniture; chip: boolean }) {
   const apply = (p: SizePreset) => {
     useLayoutStore.getState().resizeFurniture(item.id, { w: p.w, d: p.d });
     const now = useLayoutStore.getState().furniture.find((f) => f.id === item.id);
-    if (now && (now.w !== p.w || now.d !== p.d)) useCloudStore.getState().showToast('info', `${p.label}: 방 크기에 맞춰 ${now.w}×${now.d}cm로 조정했어요`);
+    if (now && !now.locked && (now.w !== p.w || now.d !== p.d)) useCloudStore.getState().showToast('info', `${p.label}: 방 크기에 맞춰 ${now.w}×${now.d}cm로 조정했어요`);
   };
   return (
     <div role="group" aria-label="빠른 규격" className={chip ? '-mx-3 flex gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]' : 'grid grid-cols-2 gap-1'}>
@@ -119,11 +120,12 @@ export function BathroomInspector({ item, variant, className }: { item: Furnitur
       variant={variant}
       className={className}
       name="화장실"
+      item={item}
       color={BATHROOM_COLOR}
       about={size}
       detail={`${size} · 문 ${BATH_SIDE_NAME[door.side]} · ${door.outward ? '밖으로' : '안으로'} 열림`}
       remove={(c) => (
-        <button type="button" onClick={() => removeFurniture(item.id)} aria-label="화장실 삭제" className={`border-red-200 text-red-600 hover:bg-red-50 ${c}`}>
+        <button type="button" onClick={() => removeFurniture(item.id)} aria-label="화장실 삭제" aria-disabled={item.locked} className={`${heldLook(item.locked)} border-red-200 text-red-600 hover:bg-red-50 ${c}`}>
           삭제
         </button>
       )}
@@ -137,7 +139,7 @@ export function BathroomInspector({ item, variant, className }: { item: Furnitur
         {/* 휴대폰은 펼친 패널 위의 편집 줄에 회전 버튼이 있음 */}
         {variant !== 'body' && (
           <div className="flex">
-            <button type="button" {...rotateTap} className={`${ACTION} flex touch-manipulation items-center justify-center gap-1`}>
+            <button type="button" {...rotateTap} className={`${ACTION} ${heldLook(item.locked)} flex touch-manipulation items-center justify-center gap-1`}>
               <RotateIcon className="h-3.5 w-3.5" />
               90° 회전
             </button>

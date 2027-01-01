@@ -16,6 +16,7 @@ import { fitLayout, normalizeRoom } from '../lib/roomSize';
 import { MAX_FURNITURE, lampFields, sanitizeFurniture } from '../lib/snapshot';
 import { MAX_HOUR, MIN_HOUR } from '../lib/sun';
 import { isTable, withoutRiders } from '../lib/footprints';
+import { copySpot } from '../lib/copySpot';
 import { carryRiders, keepInside, tabletopSpot } from '../lib/tabletop';
 import { FRAME_DEFAULT, clampFrame, findFrameSpot, frameOpeningOverlaps, placeFrame, resizedFrameOffset, sanitizeFrames, type FramePatch } from '../lib/wallFrames';
 import { findUnitSpot, moveOnWall, rehang, turnToNextWall, wallSpot } from '../lib/wallUnits';
@@ -122,6 +123,10 @@ export interface LayoutState {
   /** 책상 스탠드의 전원·빛 색 */
   setLamp: (id: string, patch: Pick<Furniture, 'isOn' | 'lightTone'>) => void;
   removeFurniture: (id: string) => void;
+  /** 가구·내부 벽·화장실·현관·베란다의 잠금을 켜고 끔. 잠근 것은 고를 수만 있고 옮기기·회전·크기 변경·삭제는 막힘 (색·전원·바닥재는 바꿀 수 있음) */
+  toggleLock: (id: string) => void;
+  /** 가구·내부 벽을 원본 옆에 하나 더 놓고 고름. 복제본은 늘 잠기지 않은 상태. 방에 하나만 두는 구조물이면 single, 문·창문·액자면 other, 가구가 MAX_FURNITURE 개면 limit */
+  duplicateFurniture: (id: string) => 'ok' | 'single' | 'other' | 'limit';
   /** 문·창문을 벽의 빈자리에 추가하고 고른 상태로. 기본 폭보다 좁게 넣었으면 그 폭을 돌려줌 */
   addOpening: (kind: Opening['kind']) => 'ok' | 'limit' | 'no-space' | { width: number };
   /** 문·창문 삭제. 방에 문이 하나는 남아야 하므로 마지막 문이면 false */
@@ -227,6 +232,26 @@ export interface HistoryEntry {
   /** 초기화처럼 방이 통째로 바뀐 기록에만: 그때 어느 방이었는지 */
   meta?: RoomMeta;
 }
+
+/** 잠겨서 막힌 것: 고른 것 자체가 잠겼거나(item), 잠긴 현관이 따라가는 문이거나(door) */
+export type LockReason = 'item' | 'door';
+let tellLocked: (why: LockReason) => void = () => {};
+/** 잠긴 것을 바꾸려 할 때 부를 안내 (cloudStore 가 알림으로 띄움) */
+export const onLocked = (tell: typeof tellLocked) => {
+  tellLocked = tell;
+};
+/** 잠겨 있으면 안내하고 true */
+const held = (item: { locked?: boolean } | null | undefined): boolean => {
+  if (item?.locked) tellLocked('item');
+  return !!item?.locked;
+};
+/** 잠긴 현관이 따라가는 문인지. 문을 옮기면 현관도 밀리므로 함께 막음 */
+export const isHeldDoor = (s: Pick<LayoutState, 'room' | 'openings' | 'entryway'>, id: string): boolean => !!s.entryway?.locked && entrywayPlace(s.entryway, s.room, s.openings)?.door.id === id;
+const heldDoor = (s: LayoutState, id: string): boolean => {
+  const yes = isHeldDoor(s, id);
+  if (yes) tellLocked('door');
+  return yes;
+};
 
 /** 어느 방을 편집 중인지 */
 export type RoomMeta = Pick<LayoutState, 'title' | 'cloudId' | 'visiting' | 'dirty' | 'roomId' | 'roomSavedAt'>;
@@ -407,7 +432,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   moveFurniture: (id, cx, cy, live) => {
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
-    if (!target) return;
+    if (!target || held(target)) return;
     if (isBathroom(target.type)) {
       const furniture = withBathroomAt(s, target, snapBathroom(target, cx, cy, s.room, standingItems(s.furniture, s.room)));
       if (furniture) set({ furniture, dirty: true, ...(!live && recordHistory(s, `move:${id}`)) });
@@ -452,7 +477,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   nudgeFurniture: (id, dirX, dirY, fine) => {
     const s = get();
     const target = s.furniture.find((f) => f.id === id);
-    if (!target) return;
+    if (!target || held(target)) return;
     if (isBathroom(target.type)) {
       const furniture = withBathroomAt(s, target, nudgeMove(target, dirX, dirY, fine, s.room));
       if (furniture) set({ furniture, dirty: true, ...recordHistory(s, `move:${id}`) });
@@ -473,6 +498,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   rotateFurniture: (id) => {
     const s = get();
+    if (held(s.furniture.find((f) => f.id === id))) return;
     const furniture = s.furniture.map((f) => {
       if (f.id !== id) return f;
       if (isWallMounted(f.type)) return turnToNextWall(f, s.room);
@@ -501,6 +527,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const cur = s.furniture.find((f) => f.id === id);
     if (!cur) return;
+    // 마감만 바꾸는 것은 잠겨 있어도 됨
+    if (Object.keys(patch).some((k) => k !== 'finish') && held(cur)) return;
     if (!sizeBase || sizeBase.id !== id || sizeBase.last !== s.furniture) sizeBase = { id, item: cur, before: s.furniture, last: s.furniture };
     if (isBathroom(cur.type)) {
       // 벽을 넘겨 문이 맞은편으로 옮겨 갔다가 이어서 다시 줄이면 처음 고른 벽면으로 돌아옴
@@ -537,7 +565,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   setInnerDoor: (id, patch, start) => {
     const s = get();
     const cur = s.furniture.find((f) => f.id === id);
-    if (!cur || !isStructure(cur.type) || (patch && !canHaveDoor(cur, patch.type ?? cur.door?.type))) return;
+    if (!cur || !isStructure(cur.type) || (patch && !canHaveDoor(cur, patch.type ?? cur.door?.type)) || held(cur)) return;
     const { door: before, ...wall } = cur;
     let next: Furniture = wall;
     if (patch) {
@@ -633,12 +661,40 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   removeFurniture: (id) => {
     const s = get();
+    if (held(s.furniture.find((f) => f.id === id))) return;
     set({
       furniture: s.furniture.filter((f) => f.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
       dirty: true,
       ...recordHistory(s, null),
     });
+  },
+
+  toggleLock: (id) => {
+    const s = get();
+    const flip = <T extends { locked?: boolean }>(item: T): T => {
+      const { locked, ...rest } = item;
+      return (locked ? rest : { ...rest, locked: true }) as T;
+    };
+    const next =
+      id === VERANDA_ID
+        ? s.veranda && { veranda: flip(s.veranda) }
+        : id === ENTRYWAY_ID
+          ? s.entryway && { entryway: flip(s.entryway) }
+          : s.furniture.some((f) => f.id === id) && { furniture: s.furniture.map((f) => (f.id === id ? flip(f) : f)) };
+    if (next) set({ ...next, dirty: true, ...recordHistory(s, null) });
+  },
+
+  duplicateFurniture: (id) => {
+    const s = get();
+    const from = s.furniture.find((f) => f.id === id);
+    if (!from) return id === VERANDA_ID || id === ENTRYWAY_ID ? 'single' : 'other';
+    if (isBathroom(from.type)) return 'single';
+    if (s.furniture.length >= MAX_FURNITURE) return 'limit';
+    const { locked: _locked, ...rest } = from;
+    const copy: Furniture = { ...rest, ...copySpot(from, s.room, s.veranda, s.furniture), id: newId(from.type) };
+    set({ furniture: [...s.furniture, copy], selectedId: copy.id, dirty: true, ...recordHistory(s, null) });
+    return 'ok';
   },
 
   addVeranda: () => {
@@ -659,6 +715,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = start ? { ...now, ...start.entry } : now;
     const cur = s.veranda;
     if (!cur || !now.veranda) return null;
+    if (held(now.veranda)) return 0;
     const veranda = fitDoor({ ...cur, ...patch, ...(patch.depth !== undefined && { depth: clampDepth(patch.depth) }) }, s.room);
     if (sameVeranda(veranda, now.veranda)) return 0;
     if (!canAttach(veranda.wall, s.openings)) return null;
@@ -688,7 +745,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
 
   removeVeranda: () => {
     const s = get();
-    if (!s.veranda) return 0;
+    if (!s.veranda || held(s.veranda)) return 0;
     const carried = carryOut(s.furniture, s.room, s.veranda, null, indoorSpot({ ...s, veranda: null }));
     set({
       veranda: null,
@@ -716,12 +773,14 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const cur = s.entryway;
     if (!cur || (Object.keys(patch) as (keyof typeof patch)[]).every((k) => patch[k] === cur[k])) return;
+    // 타일 색은 잠겨 있어도 바꿀 수 있음
+    if (Object.keys(patch).some((k) => k !== 'tile') && held(cur)) return;
     set({ entryway: { ...cur, ...patch }, dirty: true, ...recordHistory(s, null) });
   },
 
   removeEntryway: () => {
     const s = get();
-    if (!s.entryway) return;
+    if (!s.entryway || held(s.entryway)) return;
     set({ entryway: null, selectedId: s.selectedId === ENTRYWAY_ID ? null : s.selectedId, dirty: true, ...recordHistory(s, null) });
   },
 
@@ -740,7 +799,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   setBathDoor: (patch) => {
     const s = get();
     const cur = bathroomOf(s.furniture);
-    if (!cur) return;
+    if (!cur || held(cur)) return;
     const bath = sanitizeBathDoor({ ...bathDoorOf(cur), ...patch });
     if (sameBathDoor(bath, cur.bath) || (patch.side && !openSides(cur, s.room).includes(patch.side))) return;
     set({ furniture: s.furniture.map((f) => (f.id === cur.id ? { ...f, bath } : f)), dirty: true, ...recordHistory(s, null) });
@@ -758,7 +817,8 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   removeOpening: (id) => {
     const s = get();
     const cur = s.openings.find((o) => o.id === id);
-    if (!cur) return true;
+    // 잠긴 현관의 문은 따로 안내했으므로 설명을 더할 것이 없음
+    if (!cur || heldDoor(s, id)) return true;
     if (cur.kind === 'door' && s.openings.filter((o) => o.kind === 'door').length === 1) return false;
     set({
       openings: s.openings.filter((o) => o.id !== id),
@@ -773,6 +833,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const s = get();
     const cur = s.openings.find((o) => o.id === id);
     if (!cur) return false;
+    if (heldDoor(s, id)) return true;
     // 베란다가 붙은 벽에는 유리 중문이 있어 문을 놓을 수 없음
     if (cur.kind === 'door' && s.veranda?.wall === wall) return false;
     const next = placeOpening(cur, wall, offset, s.room, s.openings);
@@ -789,7 +850,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   updateOpening: (id, patch) => {
     const s = get();
     const cur = s.openings.find((o) => o.id === id);
-    if (!cur) return;
+    if (!cur || (patch.width !== undefined && patch.width !== cur.width && heldDoor(s, id))) return;
     // 종류에 맞는 필드만 반영 (창문에 경첩 등은 무시)
     const merged =
       cur.kind === 'door'
@@ -819,7 +880,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   resetOpening: (id) => {
     const s = get();
     const cur = s.openings.find((o) => o.id === id);
-    if (!cur) return;
+    if (!cur || heldDoor(s, id)) return;
     const base = defaultOpening(cur, s.room);
     if (cur.kind === 'door' && s.veranda?.wall === base.wall) base.wall = cur.wall;
     // 기본 자리가 다른 개구부와 겹치면 가장 가까운 빈 자리로

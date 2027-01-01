@@ -10,22 +10,23 @@ import { planFloorTint } from '../../lib/colors';
 import { BATH_DOORWAY } from '../../lib/diagnostics';
 import { isTable, rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
-import { footprintSize } from '../../lib/geometry';
+import { footprint, footprintSize } from '../../lib/geometry';
 import { innerDoorLabelSpot, innerSwings } from '../../lib/innerWalls';
 import { snapOffset } from '../../lib/openings';
-import { PLAN_SVG_ATTR } from '../../lib/planCapture';
+import { PLAN_SVG_ATTR, SCREEN_ONLY_ATTR } from '../../lib/planCapture';
 import { planLayout } from '../../lib/planLayout';
 import { FACING_AZIMUTH } from '../../lib/sun';
 import { forgetTap, rememberTap, repeatTapTarget, TAP_MAX_MS, TAP_SLOP_PX } from '../../lib/touchTap';
 import { isTyping } from '../../lib/typing';
 import { VERANDA_GAP, VERANDA_ID, beyond, roomItems, toZone, verandaZone, zoneOf } from '../../lib/veranda';
 import { ENTRYWAY_ID, entrywayPlace } from '../../lib/entryway';
-import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
+import { isHeldDoor, selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, Wall, WallFrame } from '../../types/layout';
 import { FurnitureItem } from './FurnitureItem';
 import { besideRiders } from './plan/riderLabel';
 import { bathLabelSpot } from './plan/BathroomSymbol';
 import { FrameSymbol } from './plan/FrameSymbol';
+import { LockBadge } from './plan/LockBadge';
 import { MoveGuides } from './plan/MoveGuides';
 import { OpeningSymbol } from './plan/OpeningSymbol';
 import { PlanBase } from './plan/PlanBase';
@@ -293,8 +294,18 @@ export function Editor2D() {
     const s = useLayoutStore.getState();
     if (pr.target.kind === 'furniture') {
       const f = s.furniture.find((x) => x.id === pr.target.id);
+      if (f?.locked) {
+        // 잠긴 것은 밀리지 않음: 한 번 알려 주고, 손을 뗄 때까지 아무 일도 하지 않음
+        s.moveFurniture(f.id, f.x, f.y);
+        return null;
+      }
       s.beginMove(); // 지금 상판 위에 있는 스탠드만 함께 옮김
       return f ? { kind: 'furniture', id: f.id, dx: p.x - f.x, dy: p.y - f.y } : null;
+    }
+    if (pr.target.kind === 'opening' && isHeldDoor(s, pr.target.id)) {
+      const door = s.openings.find((o) => o.id === pr.target.id);
+      if (door) s.moveOpening(door.id, door.wall, door.offset);
+      return null;
     }
     const op = (pr.target.kind === 'frame' ? s.wallFrames : s.openings).find((o) => o.id === pr.target.id);
     return op ? { kind: pr.target.kind, id: op.id, wall: op.wall, grab: alongOf(op.wall, p) - op.offset } : null;
@@ -313,7 +324,12 @@ export function Editor2D() {
       const slop = pr.pointerType === 'mouse' ? DRAG_SLOP_MOUSE_PX : TAP_SLOP_PX;
       if (Math.hypot(e.clientX - pr.startX, e.clientY - pr.startY) < slop) return; // 아직 탭: 움직이지 않음
       pr.drag = beginDrag(e, pr);
-      if (!pr.drag) return;
+      if (!pr.drag) {
+        // 끌 수 없는 것을 끈 것도 탭은 아님
+        press.current = null;
+        forgetTap();
+        return;
+      }
       forgetTap();
       setDraggingId(pr.drag.id);
       // 실제로 끌기 시작할 때만 포인터를 잡아 손가락이 가구 밖으로 나가도 계속 따라오게
@@ -505,8 +521,15 @@ export function Editor2D() {
 
       <SunOverlay room={room} openings={seen} walls={walls} facing={facing} unit={unit} />
 
+      {/* 잠금 배지: 화면에만 보이고 4컷 시트에는 찍지 않음 */}
+      <g pointerEvents="none" {...{ [SCREEN_ONLY_ATTR]: '' }}>
+        {furniture.map((f) => f.locked && <LockBadge key={f.id} id={f.id} rect={footprint(f)} unit={unit} />)}
+        {entryway?.locked && place && <LockBadge id={ENTRYWAY_ID} rect={place.rect} unit={unit} />}
+        {veranda?.locked && zone && <LockBadge id={VERANDA_ID} rect={{ x: zone.x, y: zone.y, w: zone.room.width, h: zone.room.depth }} unit={unit} />}
+      </g>
+
       {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
-      {selectedItem && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
+      {selectedItem && !selectedItem.locked && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
       {movingItem &&
         (movingZone ? (
           <g transform={`translate(${movingZone.x} ${movingZone.y})`}>

@@ -5,6 +5,7 @@ import { frameColor, planFill } from '../../lib/colors';
 import { footprint } from '../../lib/geometry';
 import { OPENING_LABEL, WALL_PLAN_LABEL, wallEnds, wallLength } from '../../lib/openings';
 import { FACING_LABEL, wallFacing } from '../../lib/sun';
+import { duplicateOrExplain } from '../../lib/itemActions';
 import { isTyping } from '../../lib/typing';
 import { frameSummary } from '../../lib/wallFrames';
 import { removeOpeningOrExplain } from '../../lib/openingActions';
@@ -14,9 +15,13 @@ import { removeVerandaOrExplain } from '../../lib/verandaActions';
 import { ENTRYWAY_ID, entrywayPlace, entrywayTile } from '../../lib/entryway';
 import { RemoveOpeningButton } from './OpeningButtons';
 import { RemoveEntrywayButton, useSelectedEntryway } from './EntrywayInspector';
+import { CopyButton, LockButton, heldLook } from './ItemActions';
 import { RemoveVerandaButton, VERANDA_COLOR, useSelectedVeranda } from './VerandaInspector';
 
-/** 선택된 가구 정보 + 회전/삭제 버튼, 단축키(R, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
+const LOCK = 'touch-target flex shrink-0 items-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium shadow-sm transition';
+const PLAIN = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+
+/** 선택된 가구 정보 + 잠금/복제/회전/삭제 버튼, 단축키(R, Ctrl+D, Delete/Backspace, Esc). 문·창문 선택 시에는 위치·치수 요약 */
 export function SelectionToolbar() {
   const selected = useLayoutStore((s) => s.furniture.find((f) => f.id === s.selectedId) ?? null);
   const opening = useLayoutStore((s) => s.openings.find((o) => o.id === s.selectedId) ?? null);
@@ -37,6 +42,13 @@ export function SelectionToolbar() {
       if (isTyping(e)) return;
       const { selectedId: id, furniture, wallFrames, openings } = useLayoutStore.getState();
       if (e.key === 'Escape') return select(null);
+      // 한글 자판에서는 key 가 'ㅇ' 으로 올 수 있어 자리(code)로도 봄
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key.toLowerCase() === 'd' || e.code === 'KeyD')) {
+        if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return;
+        e.preventDefault(); // 브라우저의 북마크 창
+        if (id && !e.repeat) duplicateOrExplain(id);
+        return;
+      }
       if (!id) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && wallFrames.some((f) => f.id === id)) {
         e.preventDefault();
@@ -113,7 +125,8 @@ export function SelectionToolbar() {
         <span className="truncate text-xs tabular-nums text-slate-500">
           {WALL_PLAN_LABEL[veranda.wall]} 바깥 · {wallLength(veranda.wall, room)}×{veranda.depth}cm · {FACING_LABEL[wallFacing(veranda.wall, facing)]}
         </span>
-        <RemoveVerandaButton className="touch-target ml-auto shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
+        <LockButton id={veranda.id} locked={veranda.locked} className={`${LOCK} ml-auto`} idle={PLAIN} icon="h-3.5 w-3.5" />
+        <RemoveVerandaButton className="touch-target shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
       </div>
     );
   }
@@ -126,7 +139,8 @@ export function SelectionToolbar() {
         <span className="truncate text-xs tabular-nums text-slate-500">
           {WALL_PLAN_LABEL[place.wall]} 문 앞 · {place.to - place.from}×{place.depth}cm · {place.step ? `단차 ${place.step}cm` : '단차 없음'}
         </span>
-        <RemoveEntrywayButton className="touch-target ml-auto shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
+        <LockButton id={ENTRYWAY_ID} locked={entryway?.locked} className={`${LOCK} ml-auto`} idle={PLAIN} icon="h-3.5 w-3.5" />
+        <RemoveEntrywayButton className="touch-target shrink-0 rounded-md border bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm" />
       </div>
     );
   }
@@ -152,10 +166,13 @@ export function SelectionToolbar() {
         </span>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <LockButton id={selected.id} locked={selected.locked} className={LOCK} idle={PLAIN} icon="h-3.5 w-3.5" />
+        {!bath && <CopyButton id={selected.id} className={`${LOCK} ${PLAIN}`} icon="h-3.5 w-3.5" />}
         <button
           type="button"
           onClick={() => rotateFurniture(selected.id)}
-          className="touch-target flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+          aria-disabled={selected.locked}
+          className={`${heldLook(selected.locked)} touch-target flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50`}
         >
           <span aria-hidden>⟳</span> 90° 회전
           <kbd className="hidden rounded bg-slate-100 px-1 text-[10px] text-slate-500 xl:inline">R</kbd>
@@ -163,7 +180,8 @@ export function SelectionToolbar() {
         <button
           type="button"
           onClick={() => removeFurniture(selected.id)}
-          className="touch-target flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 shadow-sm hover:bg-red-50"
+          aria-disabled={selected.locked}
+          className={`${heldLook(selected.locked)} touch-target flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 shadow-sm hover:bg-red-50`}
         >
           <span aria-hidden>✕</span> 삭제
           <kbd className="hidden rounded bg-red-50 px-1 text-[10px] text-red-400 xl:inline">Del</kbd>

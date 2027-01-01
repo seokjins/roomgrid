@@ -1,6 +1,7 @@
 import { ENTRYWAY_DEPTHS, ENTRYWAY_ID, ENTRYWAY_LEAVE, ENTRYWAY_STEPS, ENTRYWAY_TILES, ENTRYWAY_WIDTHS, doorNames, entrywayPlace, entrywayTile } from '../../lib/entryway';
 import { useLayoutStore } from '../../store/layoutStore';
 import { Choices } from './InnerWallOptions';
+import { heldLook } from './ItemActions';
 import { SpaceSection } from './SpaceSection';
 
 /** 고른 현관 구역. 고르지 않았으면 null */
@@ -8,8 +9,9 @@ export const useSelectedEntryway = () => useLayoutStore((s) => (s.selectedId ===
 
 export function RemoveEntrywayButton({ className = '' }: { className?: string }) {
   const removeEntryway = useLayoutStore((s) => s.removeEntryway);
+  const locked = useLayoutStore((s) => s.entryway?.locked);
   return (
-    <button type="button" onClick={removeEntryway} aria-label="현관 삭제" className={`border-red-200 text-red-600 hover:bg-red-50 ${className}`}>
+    <button type="button" onClick={removeEntryway} aria-label="현관 삭제" aria-disabled={locked} className={`${heldLook(locked)} border-red-200 text-red-600 hover:bg-red-50 ${className}`}>
       삭제
     </button>
   );
@@ -34,6 +36,7 @@ export function EntrywayInspector({ variant, className }: { variant: 'panel' | '
       variant={variant}
       className={className}
       name="현관"
+      item={entryway}
       color={entrywayTile(entryway.tile).color}
       about={stepLabel(entryway.step)}
       detail={`${place.to - place.from}×${place.depth}cm · ${stepLabel(entryway.step)}`}

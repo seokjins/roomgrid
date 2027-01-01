@@ -2,6 +2,7 @@ import { isBuilt, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDoorAlign, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
 import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
+import { lockField } from './lock';
 import { EDGE_MARGIN, HEAD_MARGIN, WALLS, dressingOf, isHorizontalWall, sanitizeDressing, wallLength } from './openings';
 import { mainWindow } from './sun';
 import { clearWindow, coverOf } from './treatments';
@@ -67,7 +68,7 @@ export function newVeranda(openings: Opening[]): Veranda | null {
 /** 저장본의 베란다. 없거나 쓸 수 없는 값이면 null */
 export function sanitizeVeranda(v: unknown, openings: Opening[], room: Room): Veranda | null {
   if (typeof v !== 'object' || v === null) return null;
-  const { wall, depth, floorMaterial, doorWidth, doorAlign } = v as Partial<Veranda>;
+  const { wall, depth, floorMaterial, doorWidth, doorAlign, locked } = v as Partial<Veranda>;
   if (!WALLS.includes(wall as Wall) || !canAttach(wall as Wall, openings)) return null;
   const made: Veranda = {
     id: VERANDA_ID,
@@ -78,6 +79,7 @@ export function sanitizeVeranda(v: unknown, openings: Opening[], room: Room): Ve
     ...(typeof doorWidth === 'number' && Number.isFinite(doorWidth) && { doorWidth }),
     ...(DOOR_ALIGNS.includes(doorAlign as VerandaDoorAlign) && { doorAlign }),
     ...sanitizeDressing(v as Partial<Veranda>),
+    ...lockField(locked),
   };
   return fitDoor(made, room);
 }
