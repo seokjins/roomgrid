@@ -334,24 +334,45 @@ export const mirrorLeans = (dCm: number) => dCm < 20;
 export const shoeRackDoors = (wCm: number) => (wCm < 90 ? 2 : Math.min(5, Math.round(wCm / 34)));
 export const sinkDoors = (wCm: number) => Math.max(2, Math.round(wCm / 40));
 
+interface Burner {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** 나란히 둔 큰 화구와 작은 화구 */
+function sideBySide(cook: Rect): Burner[] {
+  const r = Math.min(11.5, cook.h / 2 - 4);
+  return [-13.5, 13.5].map((dx, i) => ({ x: cook.x + cook.w / 2 + dx, y: cook.y + cook.h / 2 - 2, r: i ? r * 0.82 : r }));
+}
+
+/** 좁은 쿡탑의 뒤쪽 작은 화구와 앞쪽 큰 화구. 맨 앞 4.4cm 는 터치 조절부 */
+function frontAndBack(cook: Rect): Burner[] {
+  const room = cook.h - 4.4;
+  const k = Math.min(1, (room - 3) / 28.4);
+  const [big, small] = [7.7 * k, 6.5 * k];
+  const gap = (room - (big + small) * 2) / 3;
+  const x = cook.x + cook.w / 2;
+  return [
+    { x, y: cook.y + gap + small, r: small },
+    { x, y: cook.y + gap * 2 + small * 2 + big, r: big },
+  ];
+}
+
 /**
- * 싱크대 상판 배치 (cm, 중심 원점, 앞 = +y): 왼쪽 쿡탑, 오른쪽 싱크볼, 볼 뒤 수전. 폭 150cm 미만은 1구, 그 이상은 2구.
+ * 싱크대 상판 배치 (cm, 중심 원점, 앞 = +y): 왼쪽 쿡탑, 오른쪽 싱크볼, 볼 뒤 수전. 화구는 늘 둘: 폭 150cm 미만은 좁은 쿡탑에 앞뒤로, 그 이상은 나란히.
  * 2D 도면과 3D 모델이 함께 씀
  */
 export function sinkLayout(w: number, d: number) {
   const depth = Math.min(36, d - 21);
   const y = -d / 2 + 8;
-  const two = w >= 150;
-  const cookW = two ? 56 : 30;
+  const wide = w >= 150;
+  const cookW = wide ? 56 : 30;
   const bowlW = w < 150 ? 48 : w < 190 ? 60 : 78;
   const side = Math.min(10, (w - cookW - bowlW) / 3);
   const cook: Rect = { x: -w / 2 + side, y, w: cookW, h: depth };
   const bowl: Rect = { x: w / 2 - side - bowlW, y, w: bowlW, h: depth };
-  const r = Math.min(two ? 11.5 : 12, depth / 2 - 4);
-  const cx = cook.x + cookW / 2;
-  const cy = y + depth / 2 - 2;
-  const burners = (two ? [-13.5, 13.5] : [0]).map((dx, i) => ({ x: cx + dx, y: cy, r: i ? r * 0.82 : r }));
-  return { cook, bowl, burners, faucet: { x: bowl.x + bowlW / 2, y: -d / 2 + 4.5 } };
+  return { cook, bowl, burners: wide ? sideBySide(cook) : frontAndBack(cook), faucet: { x: bowl.x + bowlW / 2, y: -d / 2 + 4.5 } };
 }
 
 /** 화장대 상판 높이 (cm): 앉아서 쓰는 높이(66~76cm). 나머지 높이는 거울이 채움 */

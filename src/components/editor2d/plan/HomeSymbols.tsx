@@ -37,7 +37,7 @@ export function Sink({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
       <g stroke={LINE} strokeWidth={thin}>
         <rect x={cook.x} y={cook.y} width={cook.w} height={cook.h} rx={2} fill="#475569" />
         {burners.map((b) => (
-          <g key={b.x} fill="none" stroke="#f1f5f9">
+          <g key={`${b.x},${b.y}`} fill="none" stroke="#f1f5f9">
             <circle cx={b.x} cy={b.y} r={b.r} strokeWidth={thin * 1.3} />
             <circle cx={b.x} cy={b.y} r={b.r * 0.5} />
           </g>

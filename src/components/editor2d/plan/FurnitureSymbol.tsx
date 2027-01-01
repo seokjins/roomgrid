@@ -5,28 +5,19 @@ import { LINE, THIN } from './planStyle';
 
 /**
  * 가구 탑뷰 심볼 (회전 전 로컬 좌표, 중심 원점, 앞면 = +y, 단위 cm).
- * 3D 모델과 같은 기준(침대 125cm 이상 베개 2개, 책상 140cm 이상 모니터, 옷장 문짝 수, 책장 칸 수)을 쓰고
+ * 3D 모델과 같은 기준(침대 125cm 이상 베개 2개, 옷장 문짝 수, 책장 칸 수)을 쓰고
  * 소품은 실제 크기를 유지해 가구가 커져도 늘어나 보이지 않게 한다.
  */
 
 
-/** 이 폭 이상이면 책상 소품을 왼쪽에 두고 글자는 오른쪽에 */
-const DESK_SPLIT = 100;
-
 /** 이름·치수를 쓸 로컬 영역 (중심 원점 기준 좌상단 + 크기) */
 export function labelArea({ type, w, d }: Pick<Furniture, 'type' | 'w' | 'd'>): Rect {
   if (type === 'bed') return { x: -w / 2 + 5, y: -d / 2 + 74, w: w - 10, h: d - 82 };
-  if (type === 'desk' && w >= DESK_SPLIT) {
-    const left = deskDeviceX(w) + deviceWidth(w, d) / 2 + 3;
-    return { x: left, y: -d / 2 + 3, w: w / 2 - 3 - left, h: d - 11 };
-  }
+  // 앞쪽의 방향 삼각형에 닿지 않게
+  if (type === 'desk') return { x: -w / 2 + 4, y: -d / 2 + 3, w: w - 8, h: d - 15 };
   if (type === 'chair') return { x: -w / 2 + 5, y: -d / 2 + 2, w: w - 10, h: d - 13 };
   return catalogLabelArea({ type, w, d }) ?? { x: -w / 2 + 3, y: -d / 2 + 3, w: w - 6, h: d - 6 };
 }
-
-const hasMonitor = (w: number, d: number) => w >= 140 && d >= 60;
-const deviceWidth = (w: number, d: number) => (hasMonitor(w, d) ? Math.min(66, w * 0.42) : 32);
-const deskDeviceX = (w: number) => -w * 0.23;
 
 function Bed({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   const hw = w / 2;
@@ -81,37 +72,15 @@ function Bed({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   );
 }
 
+/** 책상: 3D 처럼 빈 상판. 앉는 쪽(전면)에 안쪽 이중선과 방향 삼각형 */
 function Desk({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   const hw = w / 2;
   const hd = d / 2;
-  const monitor = hasMonitor(w, d);
-  const split = w >= DESK_SPLIT;
-  const dw = deviceWidth(w, d);
-  const cx = split ? deskDeviceX(w) : 0;
   return (
     <>
       <rect x={-hw} y={-hd} width={w} height={d} rx={2} fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-      {/* 앉는 쪽(전면): 안쪽 이중선 + 방향 삼각형 */}
       <line x1={-hw + 4} y1={hd - 4} x2={hw - 4} y2={hd - 4} stroke={LINE} strokeWidth={thin * 1.3} />
-      <path d={`M ${cx - 4.5} ${hd - 10} H ${cx + 4.5} L ${cx} ${hd - 5} Z`} fill={LINE} />
-      {monitor ? (
-        <g stroke={LINE} strokeWidth={thin}>
-          <rect x={cx - 11} y={-hd + 6} width={22} height={13} rx={2} fill="#ffffff" />
-          <rect x={cx - dw / 2} y={-hd + 9} width={dw} height={3.6} rx={1} fill="#334155" />
-          <rect x={cx - 21} y={-hd + 26} width={42} height={13} rx={1.5} fill="#ffffff" />
-          <path d={`M ${cx - 19} ${-hd + 30.3} H ${cx + 19} M ${cx - 19} ${-hd + 34.7} H ${cx + 19}`} fill="none" strokeWidth={thin * 0.7} />
-        </g>
-      ) : split ? (
-        <g stroke={LINE} strokeWidth={thin}>
-          {/* 노트북: 뒤로 젖힌 화면 + 본체 + 키보드·터치패드 */}
-          <path d={`M ${cx - 16} ${-hd + 10} L ${cx - 14.5} ${-hd + 5} H ${cx + 14.5} L ${cx + 16} ${-hd + 10} Z`} fill="#334155" strokeLinejoin="round" />
-          <rect x={cx - 16} y={-hd + 10} width={32} height={Math.min(21, d - 24)} rx={1.5} fill="#ffffff" />
-          <rect x={cx - 13} y={-hd + 12.5} width={26} height={7.5} rx={0.8} fill="#cbd5e1" strokeWidth={thin * 0.6} />
-          {d >= 50 && <rect x={cx - 4.5} y={-hd + 22.5} width={9} height={5.5} rx={0.8} fill="none" strokeWidth={thin * 0.7} />}
-        </g>
-      ) : (
-        <rect x={-16} y={-hd + 4} width={32} height={3} rx={1} fill="#334155" />
-      )}
+      <path d={`M -4.5 ${hd - 10} H 4.5 L 0 ${hd - 5} Z`} fill={LINE} />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { metaOf, useLayoutStore, type LayoutState } from '../store/layoutStore';
+import { pauseDay, useDayClock } from '../store/dayClock';
+import { metaOf, toHour, useLayoutStore, type LayoutState } from '../store/layoutStore';
 import { store } from './deviceStore';
 import { contentKey, keepCurrentWork, keepHidden, keepWork, removeKept } from './myRooms';
 import { isSnapshot, setUrlLayoutId, urlLayoutId } from './snapshot';
@@ -25,7 +26,7 @@ interface AutosaveState {
 export const useAutosave = create<AutosaveState>()(() => ({ ok: true, otherTab: false }));
 
 const CONTENT = ['room', 'openings', 'furniture', 'wallFrames', 'interior', 'facing', 'veranda', 'entryway', 'title'] as const satisfies readonly (keyof LayoutState)[];
-const FIELDS = [...CONTENT, 'cloudId', 'visiting', 'dirty', 'roomId', 'roomSavedAt'] as const satisfies readonly (keyof LayoutState)[];
+const FIELDS = [...CONTENT, 'cloudId', 'visiting', 'dirty', 'linkHour', 'roomId', 'roomSavedAt'] as const satisfies readonly (keyof LayoutState)[];
 
 const randomId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 /** 고르기 전까지 이 탭의 작업을 맡겨 두는 자동 보관 칸. 고르고 나면 새 칸을 써서 앞의 것을 덮지 않음 */
@@ -45,6 +46,7 @@ interface Saved {
   cloudId?: unknown;
   visiting?: unknown;
   dirty?: unknown;
+  linkHour?: unknown;
   roomId?: unknown;
   roomSavedAt?: unknown;
   stamp?: string;
@@ -62,8 +64,9 @@ const text = (v: unknown) => (typeof v === 'string' ? v : null);
 
 function apply(v: Saved): boolean {
   if (!isSnapshot(v.snapshot)) return false;
+  pauseDay();
   useLayoutStore.getState().applySnapshot(v.snapshot, { id: text(v.cloudId), title: String(v.title), roomId: text(v.roomId), roomSavedAt: text(v.roomSavedAt) });
-  useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty === true });
+  useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty === true, linkHour: toHour(v.linkHour) });
   seen = v.stamp;
   edited = false;
   return true;
@@ -92,7 +95,7 @@ function write(stamp: string | undefined = randomId()) {
 
 function save() {
   if (otherTabSaved()) {
-    keepCurrentWork(slot);
+    if (edited) keepCurrentWork(slot);
     if (!useAutosave.getState().otherTab) useAutosave.setState({ otherTab: true });
     return;
   }
@@ -143,14 +146,22 @@ export function startAutosave() {
   if (!otherTabSaved()) write(seen);
   else useAutosave.setState({ otherTab: true });
 
+  const later = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(flush, DELAY_MS);
+  };
   useLayoutStore.subscribe((s, prev) => {
-    if (FIELDS.every((k) => s[k] === prev[k])) return;
+    if (FIELDS.every((k) => s[k] === prev[k])) {
+      // 채광을 재생하는 동안 흐르는 시각은 쓰지 않고, 멈춘 뒤의 시각만 남김
+      if (s.hour !== prev.hour && !useDayClock.getState().playing) later();
+      return;
+    }
     if (CONTENT.some((k) => s[k] !== prev[k])) edited = true;
     // 공유 링크로 연 방을 고치면 더는 그 링크의 내용이 아니므로, 새로고침해도 고친 방이 열리게 주소에서 뺌
     if (s.dirty && urlLayoutId()) setUrlLayoutId(null);
-    window.clearTimeout(timer);
-    timer = window.setTimeout(flush, DELAY_MS);
+    later();
   });
+  useDayClock.subscribe((s, prev) => prev.playing && !s.playing && later());
   // 앱을 바로 닫거나 다른 앱으로 넘어가도 마지막 변경까지 저장
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? flush() : look()));

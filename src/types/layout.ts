@@ -320,6 +320,8 @@ export interface LayoutSnapshot {
   /** 색·포인트월·천장 조명은 이전 저장본에 없음 → normalizeInterior 가 기본값으로 채움 */
   interior?: Partial<InteriorSettings>;
   facing?: Facing;
+  /** 보던 시각 6~24. 이전 저장본에는 없음 → 열 때 보던 시각을 그대로 둠 */
+  hour?: number;
   /** 베란다가 있을 때만. 없던 저장본은 베란다 없는 방으로 열림 */
   veranda?: Veranda;
   /** 현관 구역이 있을 때만 */

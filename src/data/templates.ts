@@ -13,7 +13,7 @@ import { DEFAULT_INTERIOR } from './interiorCatalog';
 
 export type TemplateId = 'campus' | 'officetel' | 'corridor' | 'homecafe';
 
-/** 불러올 때 바꾸는 것 전부. hour 는 저장되지 않는 보기 설정이라 함께 정해 둠 */
+/** 불러올 때 바꾸는 것 전부. hour 는 처음 보이는 시각 */
 export type TemplateLayout = Pick<LayoutState, 'room' | 'openings' | 'furniture' | 'wallFrames' | 'interior' | 'facing' | 'veranda' | 'entryway' | 'hour'>;
 
 export interface RoomTemplate {

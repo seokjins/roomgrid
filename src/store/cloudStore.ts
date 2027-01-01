@@ -5,7 +5,7 @@ import { LayoutUnavailable, ShareRefused, loadLayout, uploadLayout } from '../li
 import { keepCurrentWork, NO_ROOM_TO_KEEP } from '../lib/myRooms';
 import { isNetworkError, isOnline, NETWORK_MESSAGE } from '../lib/network';
 import { setUrlLayoutId, shareUrl } from '../lib/snapshot';
-import { DEFAULT_TITLE, onLocked, useLayoutStore } from './layoutStore';
+import { DEFAULT_HOUR, DEFAULT_TITLE, onLocked, useLayoutStore } from './layoutStore';
 
 type Status = 'idle' | 'sharing' | 'loading' | 'error';
 
@@ -29,12 +29,15 @@ interface CloudState {
   load: (id: string, signal?: AbortSignal) => Promise<boolean>;
   /** 마지막 불러오기가 연결 문제로 실패해 다시 시도할 만한지 */
   retryable: boolean;
-  /** 지금 배치의 공유 주소. 아직 올리지 않았거나 고쳤으면 먼저 올림. 만들 수 없으면 안내를 띄우고 null */
+  /** 지금 배치의 공유 주소. 아직 올리지 않았거나 고쳤거나 시각을 바꿨으면 먼저 올림. 만들 수 없으면 안내를 띄우고 null */
   share: () => Promise<string | null>;
   /** 공유 주소를 만들어 복사. 주소는 만들었지만 복사가 막혔으면 그 주소를 돌려줌 */
   copyShareLink: () => Promise<string | null>;
   showToast: (kind: ToastKind, text: string, ms?: number, action?: ToastAction) => void;
 }
+
+/** 주소를 새로 연 것이 아니라 보던 화면을 새로고침한 것인지 */
+const isReload = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let toastSeq = 0;
@@ -62,7 +65,11 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
         get().showToast('error', NO_ROOM_TO_KEEP, 5000);
         return false;
       }
-      useLayoutStore.getState().applySnapshot(row.room_data, { id: row.id, title: row.title });
+      const { cloudId, dirty, hour, applySnapshot, setHour } = useLayoutStore.getState();
+      applySnapshot(row.room_data, { id: row.id, title: row.title });
+      // 보던 링크를 새로고침했으면 맞춰 둔 시각 그대로. 시각이 담기지 않은 이전 링크는 처음 시각으로
+      if (isReload() && cloudId === row.id && !dirty) setHour(hour);
+      else if (useLayoutStore.getState().linkHour === null) setHour(DEFAULT_HOUR);
       setUrlLayoutId(row.id);
       set({ status: 'idle' });
       get().showToast('info', '방을 불러왔습니다', 1500);
@@ -85,7 +92,9 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
     // 기다리는 버튼이 여럿이면 앞의 것이 실패했을 때도 한 번에 하나씩만 다시 올림
     while (uploading) await uploading;
     const layout = useLayoutStore.getState();
-    if (layout.cloudId && !layout.dirty) return shareUrl(layout.cloudId);
+    // 내가 올린 링크인데 그 뒤로 시각을 바꿨으면 바꾼 시각으로 다시 올림. 받은 링크는 둘러보며 시각을 바꿔도 받은 그대로 전함
+    const sameHour = layout.visiting || layout.hour === (layout.linkHour ?? DEFAULT_HOUR);
+    if (layout.cloudId && !layout.dirty && sameHour) return shareUrl(layout.cloudId);
 
     set({ status: 'sharing' });
     uploading = uploadLayout(layout.title.trim().slice(0, 80) || DEFAULT_TITLE, layout.getSnapshot()).then(

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createMockFurniture, DEFAULT_OPENINGS, DEFAULT_ROOM } from '../data/mockLayout';
 import { DEFAULT_INTERIOR } from '../data/interiorCatalog';
 import { useCloudStore } from '../store/cloudStore';
+import { pauseDay } from '../store/dayClock';
 import { useLayoutStore } from '../store/layoutStore';
 import type { LayoutSnapshot } from '../types/layout';
 import { KEPT_KEY, store } from './deviceStore';
@@ -424,6 +425,8 @@ export function renameRoom(id: string, input: string): boolean {
 export function openRoom(room: SavedRoom): boolean {
   if (!keepCurrentWork()) return false;
   const saved = !isOldKept(room) && currentRoom(readRooms(), room.id);
+  // 재생 중이던 시계가 이 방의 시각을 덮지 않게
+  pauseDay();
   useLayoutStore.getState().applySnapshot(room.snapshot, { id: null, title: room.title, ...(saved && { roomId: room.id, roomSavedAt: room.savedAt }) });
   return true;
 }
@@ -446,10 +449,16 @@ function keptId(): string {
   return `${KEPT_ID}-${device}`;
 }
 
-/** 항목 순서와 상관없이 내용이 같으면 같은 글자 */
-export const contentKey = (v: unknown) =>
-  JSON.stringify(v, (_, x: unknown) =>
-    x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+/** 저장본의 항목 순서와 상관없이 내용이 같으면 같은 글자. 보던 시각(hour)만 다른 방은 같은 방으로 봄 */
+export const contentKey = (snapshot: unknown) =>
+  JSON.stringify(snapshot, (key, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.entries(x)
+            .filter(([k]) => key !== '' || k !== 'hour')
+            .sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : x,
   );
 
 /** 최근 것부터 정해진 수만큼만 남김 */
@@ -487,7 +496,7 @@ export function keepWork(snapshot: LayoutSnapshot, title: string, slot = newId()
   if (readRooms().some((r) => r.id !== replacing && contentKey(r.snapshot) === now)) return true;
   const kept = readKept();
   const twin = kept.find((r) => contentKey(r.snapshot) === now);
-  const room = twin ?? { id: slot, title, snapshot };
+  const room = twin ? { ...twin, snapshot } : { id: slot, title, snapshot };
   return writeKept([{ ...room, savedAt: new Date().toISOString() }, ...kept.filter((r) => r !== twin && r.id !== slot)]);
 }
 

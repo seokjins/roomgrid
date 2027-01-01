@@ -68,20 +68,6 @@ interface Burner {
   r: number;
 }
 
-/** 화구 자리 (m). 2D 심볼이 화구를 하나만 그리는 좁은 쿡탑에는 같은 유리 안에 크고 작은 화구를 앞뒤로 둠 */
-function burnerSpots({ cook, burners }: ReturnType<typeof sinkLayout>): Burner[] {
-  if (burners.length > 1) return burners.map((b) => ({ x: M(b.x), z: M(b.y), r: M(b.r) }));
-  const room = cook.h - 4.4;
-  const k = Math.min(1, (room - 3) / 28.4);
-  const [big, small] = [7.7 * k, 6.5 * k];
-  const gap = (room - (big + small) * 2) / 3;
-  const x = M(cook.x + cook.w / 2);
-  return [
-    { x, z: M(cook.y + gap + small), r: M(small) },
-    { x, z: M(cook.y + gap * 2 + small * 2 + big), r: M(big) },
-  ];
-}
-
 /** 유리 위의 가는 인쇄선: 화구마다 겹친 원 둘과 가운데 십자, 앞쪽의 터치 조절선 */
 function printed(list: readonly Burner[], front: number) {
   const skin = new Skin();
@@ -130,7 +116,7 @@ export function Sink({ w, d, h, tint }: PieceProps) {
   const arch = h + 0.27;
   const reach = Math.min(0.17, bz - fz + 0.01);
   const tap = faucetMat();
-  const spots = burnerSpots(layout);
+  const spots = layout.burners.map((b): Burner => ({ x: M(b.x), z: M(b.y), r: M(b.r) }));
   const [cx, cz, cw, cd] = [M(cook.x + cook.w / 2), M(cook.y + cook.h / 2), M(cook.w), M(cook.h)];
   const glass = h + 0.0062;
   const touch = cz + cd / 2 - 0.021;

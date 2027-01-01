@@ -60,6 +60,11 @@ export type OpeningPatch = Partial<{
 const FACINGS: Facing[] = ['S', 'E', 'W', 'N'];
 const toFacing = (v: unknown): Facing => (FACINGS.includes(v as Facing) ? (v as Facing) : 'S');
 
+/** 처음 여는 방과, 시각이 담기지 않은 이전 공유 링크의 시각 */
+export const DEFAULT_HOUR = 14;
+/** 저장본의 시각. 없거나 잘못된 값이면 null */
+export const toHour = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, MIN_HOUR), MAX_HOUR) : null);
+
 export const DEFAULT_TITLE = '내 방';
 
 export interface LayoutState {
@@ -78,8 +83,10 @@ export interface LayoutState {
   cloudId: string | null;
   /** cloudId 가 내가 공유한 것이 아니라 링크로 받아 연 것인지 */
   visiting: boolean;
-  /** cloudId 이후 변경 사항이 있는지 */
+  /** cloudId 이후 변경 사항이 있는지 (시각은 세지 않음) */
   dirty: boolean;
+  /** cloudId 의 링크를 열면 보이는 시각. 시각이 담기지 않은 이전 링크거나 링크가 없으면 null */
+  linkHour: number | null;
   /** 저장함의 어느 방을 편집 중인지. 저장하면 그 방에 덮어씀. 저장한 적 없으면 null */
   roomId: string | null;
   /** 그 방을 열거나 저장했을 때의 savedAt. 저장함의 것과 다르면 그사이 다른 곳에서 바뀐 것 */
@@ -89,7 +96,7 @@ export interface LayoutState {
   interior: InteriorSettings;
   /** 창문 방위 (room_data 에 함께 저장) */
   facing: Facing;
-  /** 시뮬레이션 시각 6~24 (보기 전용, 저장하지 않음) */
+  /** 시뮬레이션 시각 6~24 (room_data 에 함께 저장). 보기 설정이라 바꿔도 고친 방(dirty)으로 치지 않고 되돌리기에도 남지 않음 */
   hour: number;
 
   /** 되돌리기/다시 실행 기록 (방·문·창문·가구·액자·마감재·방위) */
@@ -256,7 +263,7 @@ const heldDoor = (s: LayoutState, id: string): boolean => {
 };
 
 /** 어느 방을 편집 중인지 */
-export type RoomMeta = Pick<LayoutState, 'title' | 'cloudId' | 'visiting' | 'dirty' | 'roomId' | 'roomSavedAt'>;
+export type RoomMeta = Pick<LayoutState, 'title' | 'cloudId' | 'visiting' | 'dirty' | 'linkHour' | 'roomId' | 'roomSavedAt'>;
 
 /**
  * 화장실 문의 기준. 끌다가 문이 난 면이 방 벽에 닿으면 문이 맞은편으로 옮겨 가는데, 이어서 떼어 내면 처음 고른 면으로 돌아오도록
@@ -271,7 +278,7 @@ export interface MoveStart {
 }
 
 const entryOf = ({ room, openings, furniture, wallFrames, interior, facing, veranda, entryway }: HistoryEntry): HistoryEntry => ({ room, openings, furniture, wallFrames, interior, facing, veranda, entryway });
-export const metaOf = ({ title, cloudId, visiting, dirty, roomId, roomSavedAt }: RoomMeta): RoomMeta => ({ title, cloudId, visiting, dirty, roomId, roomSavedAt });
+export const metaOf = ({ title, cloudId, visiting, dirty, linkHour, roomId, roomSavedAt }: RoomMeta): RoomMeta => ({ title, cloudId, visiting, dirty, linkHour, roomId, roomSavedAt });
 /** 방이 통째로 바뀌기 직전의 상태 */
 const wholeOf = (s: LayoutState): HistoryEntry => ({ ...entryOf(s), meta: { ...metaOf(s), hour: s.hour } });
 /** 되돌리거나 다시 실행할 기록을 적용할 때, 지금 상태를 반대쪽 기록으로 */
@@ -361,11 +368,12 @@ const initialLayout = () => ({
   cloudId: null,
   visiting: false,
   dirty: false,
+  linkHour: null as number | null,
   roomId: null,
   roomSavedAt: null,
   interior: { ...DEFAULT_INTERIOR },
   facing: 'S' as Facing,
-  hour: 14,
+  hour: DEFAULT_HOUR,
 });
 
 /** 화장실을 옮긴 뒤의 가구 목록. 문이 난 면이 방 벽에 닿으면 문을 맞은편으로 옮김. 바뀐 것이 없으면 null */
@@ -947,10 +955,10 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   },
 
   getSnapshot: () => {
-    const { room, openings, furniture, wallFrames, interior, facing, veranda, entryway } = get();
+    const { room, openings, furniture, wallFrames, interior, facing, hour, veranda, entryway } = get();
     // 화장실은 가구 목록에서 떼어 따로 저장: 화장실을 모르는 이전 버전의 앱에서도 나머지 방이 그대로 열림
     const bathroom = bathroomOf(furniture);
-    return { version: 1, room, openings, furniture: bathroom ? furniture.filter((f) => f !== bathroom) : furniture, wallFrames, interior, facing, ...(veranda && { veranda }), ...(entryway && { entryway }), ...(bathroom && { bathroom: packBathroom(bathroom) }) };
+    return { version: 1, room, openings, furniture: bathroom ? furniture.filter((f) => f !== bathroom) : furniture, wallFrames, interior, facing, hour, ...(veranda && { veranda }), ...(entryway && { entryway }), ...(bathroom && { bathroom: packBathroom(bathroom) }) };
   },
 
   applySnapshot: (snapshot, meta) => {
@@ -960,6 +968,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
     const bathroom = sanitizeBathroom(snapshot.bathroom, room);
     const furniture = snapshot.furniture.filter((f) => !isBathroom(f.type)).map(sanitizeFurniture);
     const fitted = fitLayout(snapshot.room, room, snapshot.openings, bathroom ? [bathroom, ...furniture] : furniture, sanitizeFrames(snapshot.wallFrames), true, veranda);
+    const hour = toHour(snapshot.hour);
     lastRecord = { key: '', time: 0 };
     set({
       room,
@@ -972,11 +981,13 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
       // 이전 버전 저장본에는 없을 수 있으므로 기본값으로 보정
       interior: normalizeInterior(snapshot.interior),
       facing: toFacing(snapshot.facing),
+      ...(hour !== null && { hour }),
       selectedId: null,
       title: meta.title,
       cloudId: meta.id,
       visiting: meta.id !== null,
       dirty: false,
+      linkHour: meta.id === null ? null : hour,
       roomId: meta.roomId ?? null,
       roomSavedAt: meta.roomSavedAt ?? null,
     });
@@ -985,7 +996,7 @@ const layoutState: StateCreator<LayoutState> = (set, get) => ({
   markShared: (id, uploaded) => {
     const s = get();
     const same = (['room', 'openings', 'furniture', 'wallFrames', 'interior', 'facing', 'veranda', 'entryway', 'title'] as const).every((k) => s[k] === uploaded[k]);
-    set({ cloudId: id, visiting: false, dirty: !same });
+    set({ cloudId: id, visiting: false, dirty: !same, linkHour: uploaded.hour });
   },
 });
 

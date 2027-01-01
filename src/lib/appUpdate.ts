@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { create } from 'zustand';
-import { metaOf, useLayoutStore } from '../store/layoutStore';
+import { metaOf, toHour, useLayoutStore } from '../store/layoutStore';
 import { autosaveStamp, setAutosaveStamp } from './autosave';
 import { timedFetch } from './network';
 import { isSnapshot } from './snapshot';
@@ -84,10 +84,10 @@ export function resumeLayout(): boolean {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return false;
     sessionStorage.removeItem(KEY);
-    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; visiting?: boolean; dirty: boolean; roomId?: string | null; roomSavedAt?: string | null; stamp?: string | null };
+    const v = JSON.parse(raw) as { snapshot: unknown; id: string | null; title: string; visiting?: boolean; dirty: boolean; linkHour?: number | null; roomId?: string | null; roomSavedAt?: string | null; stamp?: string | null };
     if (!isSnapshot(v.snapshot)) return false;
     useLayoutStore.getState().applySnapshot(v.snapshot, { id: v.id, title: String(v.title), roomId: v.roomId, roomSavedAt: v.roomSavedAt });
-    useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty });
+    useLayoutStore.setState({ visiting: v.visiting === true, dirty: v.dirty, linkHour: toHour(v.linkHour) });
     // 다시 여는 사이에 다른 탭이 저장했으면 덮어쓰지 않게 (이전 버전이 맡긴 것에는 없음)
     if (v.stamp !== undefined) setAutosaveStamp(v.stamp ?? undefined);
     return true;

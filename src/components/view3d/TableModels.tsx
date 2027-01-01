@@ -5,14 +5,15 @@ import { cornerDeskParts } from '../../lib/furnitureSize';
 import { M } from './coords';
 import { CORNERS } from './joinery';
 import { BentTube, Foot, GAP, Leg, Part, Post, Rail, SPLAY, boardGeometry, capMat, shadowGap } from './legs';
-import { boardMat, frameMat, gapMat, plasticMat, woodMat } from './materials';
+import { flow, spun, type Groove } from './casing';
+import { boardMat, frameMat, gapMat, plasticMat, steelMat, woodMat } from './materials';
 import type { V3 } from './parts';
-import { roundedRect } from './pieces';
-import { clamp01, ease, smooth } from './skin';
+import { WIDE, roundedRect } from './pieces';
+import { between, clamp01, ease, smooth } from './skin';
 import { fillet, oval, shaded, type Pt } from './sweep';
 
 /**
- * 책상·ㄱ자 책상·식탁·바 테이블 (좌표 기준은 FurnitureModels 와 같음: 중심 바닥 원점, 앞 = +z). 단위 m.
+ * 책상·ㄱ자 책상·식탁·바 테이블·원형 테이블·좌식 테이블 (좌표 기준은 FurnitureModels 와 같음: 중심 바닥 원점, 앞 = +z). 단위 m.
  * 상판의 윗면은 늘 정확히 y = h 이고 그 위에는 아무것도 두지 않는다. 책상 스탠드가 그 높이에 얹히기 때문(footprints 의 restHeight).
  * 상판은 2.2cm 로 얇게, 그 밑에는 안으로 들어간 보강틀과 가는 그늘 틈을 두어 얇아도 떠 보이지 않게 한다.
  */
@@ -265,3 +266,93 @@ function BarTable({ w, d, h, tint }: Props) {
 
 /** 높이에 따라 식탁 또는 바 테이블 */
 export const DiningTable = (p: Props) => (p.h * 100 >= BAR_TABLE_H ? <BarTable {...p} /> : <WoodTable {...p} />);
+
+/* ---------- 원형 테이블 ---------- */
+
+/** 기둥 받침과 기둥이 만나는 높이. 그 자리를 황동 고리가 감쌈 */
+const COLLAR = 0.03;
+
+/**
+ * 원형 테이블의 기둥: 얇은 원반 받침이 완만하게 솟아 가는 기둥이 되고, 상판 밑에서 다시 나팔처럼 벌어져 받침판이 됨.
+ * 한 번에 돌려 깎은 몸이라 이음새가 없음. base = 받침의 반지름, post = 기둥의 반지름, plate = 받침판의 반지름, top = 윗면의 높이
+ */
+const pedestal = (base: number, post: number, plate: number, top: number) =>
+  spun(
+    [
+      [base - 0.006, 0.004, 0.5],
+      [base - 0.0012, 0.0055, 0.2],
+      [base, 0.008],
+      [base - 0.0012, 0.0105],
+      [base - 0.005, 0.0122],
+      [base * 0.62, 0.0158],
+      [post * 2.4, 0.0205, 0.06],
+      [post * 1.55, 0.0245, 0.2],
+      [post * 1.16, COLLAR, 0.34],
+      [post, COLLAR + 0.012, 0.16],
+      [post * 0.94, top * 0.36],
+      ...flow([[post * 0.94, top - 0.17], [post, top - 0.1], [post * 1.3, top - 0.055], [post * 2, top - 0.026], [Math.max(post * 2.9, plate * 0.62), top - 0.011], [plate - 0.002, top - 0.0055]], 14).map(([r, y]): Groove => [r, y, 0.66 * ease(top - 0.19, top - 0.012, y)]),
+      [plate, top - 0.004, 0.55],
+      [plate, top, 0.75],
+      [0, top, 0.8],
+    ],
+    WIDE,
+    0.9,
+  );
+
+/** 원형 테이블: 밑면을 깊게 깎아 가장자리가 날렵한 원판 + 나팔처럼 벌어진 기둥 하나 + 얇은 원반 받침 */
+export function CafeTable({ w, h, tint }: Props) {
+  const { color, accent } = FURNITURE_CATALOG.cafeTable;
+  const r = w / 2;
+  const under = h - TOP;
+  const post = between(r * 0.066, 0.021, 0.032);
+  const base = r * 0.56;
+  const plate = Math.min(0.15, r * 0.42);
+  const tuck = (x: number, z: number): Pt => {
+    const k = 0.016 / (Math.hypot(x, z) || 1);
+    return Math.hypot(x, z) > r * 0.5 ? [x * k, z * k] : [0, 0];
+  };
+  return (
+    <>
+      <Top id={`cafetop|${w}`} make={() => boardGeometry(oval(r, r, 48), TOP, { tuck })} h={h} material={boardMat(tint ?? color)} />
+      <Part id={`cafegap|${plate}`} make={() => spun([[plate - 0.003, -GAP - 0.001], [plate - 0.003, 0.0005]], WIDE)} position={[0, under, 0]} material={gapMat()} />
+      <Part id={`cafepost|${base}|${post}|${plate}|${under}`} make={() => pedestal(base, post, plate, under - GAP)} material={steelMat(accent)} />
+      <Part
+        id={`cafecollar|${post}`}
+        make={() => spun([[post * 1.1, -0.0035, 0.3], [post * 1.28, -0.0028], [post * 1.3, 0], [post * 1.28, 0.0028], [post * 1.02, 0.0036, 0.3]], 24)}
+        position={[0, COLLAR + 0.004, 0]}
+        material={capMat()}
+      />
+      <Part id={`cafepad|${base}`} make={() => spun([[base - 0.012, 0], [base - 0.012, 0.0055]], WIDE)} material={plasticMat('#1b1e22', 0.8)} />
+    </>
+  );
+}
+
+/* ---------- 좌식 테이블 ---------- */
+
+/** 좌식 테이블: 귀를 크게 굴린 낮은 상판 + 활처럼 들린 얇은 에이프런 + 안쪽에서 벌어진 짧은 원목 다리와 황동 캡 */
+export function FloorTable({ w, d, h, tint }: Props) {
+  const color = tint ?? FURNITURE_CATALOG.floorTable.color;
+  const leg = tint ? toneColor(tint, -0.2) : FURNITURE_CATALOG.floorTable.accent;
+  const wood = boardMat(leg);
+  const under = h - TOP;
+  const corner = 0.08;
+  const lean = under * Math.tan(SPLAY);
+  // 다리의 자리는 2D 도면과 같이 귀에서 9cm 안쪽
+  const [x, z] = [w / 2 - 0.09, d / 2 - 0.09];
+  const [tall, t] = [between(h * 0.11, 0.03, 0.042), 0.018];
+  return (
+    <>
+      <Top id={`floortop|${w}|${d}`} make={() => boardGeometry(roundedRect(w, d, corner, 8), TOP, { tuck: tuckOf(w, d, corner) })} h={h} material={boardMat(color)} />
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Part id={`floorarch|${x}|${tall}`} make={() => archRail(x * 2 - 0.02, tall, 0.01, t)} position={[0, under - GAP, s * (z + 0.003)]} material={wood} />
+          <Part id={`floorgap|${x}`} make={() => shadowGap(x * 2 - 0.02, t + 0.0004, 0.0032)} position={[0, under, s * (z + 0.003)]} material={gapMat()} />
+          <Rail len={z * 2 - 0.02} h={tall - 0.002} t={t} along="z" at={[s * (x + 0.003), 0]} y={under} material={wood} />
+        </group>
+      ))}
+      {CORNERS.map(([sx, sz]) => (
+        <Leg key={`${sx}${sz}`} h={under} r={0.0165} foot={0.0108} out={[sx * lean * 0.72, sz * lean * 0.69]} x={sx * x} z={sz * z} cap={0.024} dusk={0.08} material={boardMat(leg, true)} />
+      ))}
+    </>
+  );
+}

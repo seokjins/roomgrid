@@ -95,18 +95,12 @@ function CornerDesk({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   const x1 = main.x + main.w;
   const y1 = main.y + main.h;
   const y2 = side.y + side.h;
-  const cx = -side.w / 2;
   return (
     <>
       {/* 안쪽 빈 자리도 눌러서 잡을 수 있게 투명하게 채움 */}
       <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="#ffffff" fillOpacity={0.01} />
       <path d={`M ${main.x} ${main.y} H ${x1} V ${y2} H ${side.x} V ${y1} H ${main.x} Z`} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
       <line x1={side.x} y1={y1} x2={x1} y2={y1} stroke={THIN} strokeWidth={thin} />
-      <g stroke={LINE} strokeWidth={thin}>
-        <rect x={cx - 10} y={main.y + 5} width={20} height={11} rx={2} fill="#ffffff" />
-        <rect x={cx - 27} y={main.y + 8} width={54} height={3.4} rx={1} fill="#334155" />
-        <rect x={side.x + side.w / 2 - 9} y={side.y + 6} width={18} height={Math.min(24, side.h - 10)} rx={1} fill="#ffffff" />
-      </g>
     </>
   );
 }
@@ -580,7 +574,7 @@ export function catalogLabelArea({ type, w, d }: Pick<Furniture, 'type' | 'w' | 
       return box(5, Math.min(20, d * 0.24) + 4, 5, 14);
     case 'cornerDesk': {
       const { main } = cornerDeskParts(w, d);
-      return { x: main.x + 4, y: main.y + 19, w: w - 8, h: main.h - 22 };
+      return { x: main.x + 4, y: main.y + 4, w: w - 8, h: main.h - 8 };
     }
     case 'drawers':
     case 'tvStand':
