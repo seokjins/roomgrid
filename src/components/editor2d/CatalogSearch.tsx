@@ -7,8 +7,19 @@ export const focusSearch = (input: RefObject<HTMLInputElement>) => {
   if (finePointer()) input.current?.focus();
 };
 
-/** 가구·공간 검색창. 휴대폰·태블릿은 글자를 16px 로 두어 누를 때 화면이 확대되지 않게 함 */
-export function SearchBox({ value, onChange, inputRef }: { value: string; onChange: (text: string) => void; inputRef: RefObject<HTMLInputElement> }) {
+interface SearchBoxProps {
+  value: string;
+  onChange: (text: string) => void;
+  inputRef: RefObject<HTMLInputElement>;
+  /** 무엇을 찾는 칸인지 (예: 가구·공간 검색) */
+  label: string;
+  /** 안내 글자에 붙일 검색어 예시 */
+  examples: string;
+}
+
+/** 가구·인테리어 탭이 함께 쓰는 검색창. 휴대폰·태블릿은 글자를 16px 로 두어 누를 때 화면이 확대되지 않게 함 */
+export function SearchBox({ value, onChange, inputRef, label, examples }: SearchBoxProps) {
+  const hint = `${label} (예: ${examples})`;
   const composing = useRef(false);
   /** 한글을 조합하던 중에 지웠으면, 조합이 끝나며 되살아나는 글자까지 지움 */
   const dropped = useRef(false);
@@ -60,9 +71,9 @@ export function SearchBox({ value, onChange, inputRef }: { value: string; onChan
           if (dropped.current) onChange('');
           dropped.current = false;
         }}
-        placeholder="가구·공간 검색 (예: 스탠드, 쇼파, 화장실)"
-        title={value ? undefined : '가구·공간 검색 (예: 스탠드, 쇼파, 화장실)'}
-        aria-label="가구·공간 검색"
+        placeholder={hint}
+        title={value ? undefined : hint}
+        aria-label={label}
         className="h-9 w-full text-ellipsis rounded-lg border border-slate-300 bg-white pl-8 pr-9 text-[13px] text-slate-800 outline-none placeholder:text-xs placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 max-md:h-11 max-md:pr-11 max-md:text-base max-md:placeholder:text-[12.5px] coarse:h-11 coarse:pr-11 coarse:text-base coarse:placeholder:text-[12.5px]"
       />
       {value && (

@@ -34,6 +34,7 @@ import { readyThumb, requestThumb } from '../../lib/finishes';
 import { selectRoomOpenings, useLayoutStore } from '../../store/layoutStore';
 import { accentStart, wallNotes } from '../../lib/wallNotes';
 import type { AccentWall, Wall } from '../../types/layout';
+import { SearchBox } from '../editor2d/CatalogSearch';
 import { SwatchBar } from '../editor2d/ColorBar';
 import { WallPicker } from '../editor2d/WallControls';
 import { CeilingCaption, CeilingTypePicker, LightColorPicker, PowerPicker, TreatmentCaption, TreatmentPicker } from './StylePickers';
@@ -348,9 +349,12 @@ function WindowSection({ wide }: { wide: boolean }) {
   );
 }
 
-/** 인테리어(마감재 서치) 패널. wide: 가로로 넓은 휴대폰 서랍 (그리드 4칸, 검색과 탭을 한 줄에) */
+/** 인테리어(마감재 서치) 패널. wide: 가로로 넓은 휴대폰 서랍 (그리드 4칸) */
 export function InteriorSearch({ wide = false }: { wide?: boolean }) {
-  const [query, setQuery] = useState('');
+  const [text, setText] = useState('');
+  const query = text.trim();
+  const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const lampOn = useLayoutStore((s) => s.interior.lampOn);
   const hasWindow = useLayoutStore((s) => selectRoomOpenings(s).some((o) => o.kind === 'window'));
@@ -366,40 +370,38 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
   const showCeiling = inLight && matchesQuery(query, CEILING_WORDS);
   const showLamp = inLight && (lights.length > 0 || matchesQuery(query, LAMP_KEYWORDS));
   const showWindow = hasWindow && (filter === 'all' || filter === 'window') && matchesQuery(query, TREATMENT_WORDS);
+  // 검색어가 바뀌면 맨 위 결과부터
+  useEffect(() => {
+    if (query) root.current?.parentElement?.scrollTo({ top: 0 });
+  }, [query]);
+
   const nothing = results.length === 0 && !showCeiling && !showLamp && !showWindow;
 
   return (
-    <div className="flex flex-col gap-3">
-      <MoodSection wide={wide} />
-      <div className={wide ? 'flex items-center gap-2' : 'flex flex-col gap-2'}>
-        <div className="relative min-w-0 flex-1">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">⌕</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="오크, 타일, 커튼…"
-            aria-label="마감재·조명·창문 스타일 검색"
-            className="w-full rounded-md border border-slate-300 py-1.5 pl-7 pr-2 text-xs coarse:h-11 coarse:text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-          />
-        </div>
-        <div className={`flex shrink-0 ${wide ? 'gap-1' : 'gap-0.5'}`} role="radiogroup" aria-label="카테고리">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="radio"
-              aria-checked={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={`touch-target whitespace-nowrap rounded-full py-1 text-[11px] font-medium transition ${wide ? 'px-2.5' : 'min-w-0 flex-auto px-1.5'} ${
-                filter === f.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+    <div ref={root} className="flex flex-col gap-3">
+      {/* 가구 탭과 같은 자리·모양의 검색창. 검색하는 동안에는 위에 붙어 있음 */}
+      <div className={`-mx-3 -mt-3 bg-white/95 px-3 pt-2.5 max-md:pt-2 ${query ? 'sticky -top-3 z-10 -mb-3 pb-2' : '-mb-1'}`}>
+        <SearchBox value={text} onChange={setText} inputRef={input} label="마감재·조명·창문 검색" examples="오크, 타일, 커튼" />
       </div>
+      <div className="flex gap-1" role="radiogroup" aria-label="카테고리">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            role="radio"
+            aria-checked={filter === f.id}
+            onClick={() => setFilter(f.id)}
+            className={`min-w-0 flex-1 whitespace-nowrap rounded-full py-1 text-[11.5px] font-semibold transition coarse:min-h-10 ${
+              filter === f.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 찾는 중이거나 한 분류만 볼 때는 결과가 바로 보이게 */}
+      {!query && filter === 'all' && <MoodSection wide={wide} />}
 
       {nothing && (
         <div className="rounded-md bg-slate-50 px-3 py-4 text-center">
@@ -410,7 +412,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
                 key={s}
                 type="button"
                 onClick={() => {
-                  setQuery(s);
+                  setText(s);
                   setFilter('all');
                 }}
                 className="touch-target rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300"
@@ -422,8 +424,10 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
         </div>
       )}
 
-      {floors.length > 0 && <FloorSection items={floors} wide={wide} searching={query.trim() !== ''} />}
-      {walls.length > 0 && <WallSection items={walls} wide={wide} searching={query.trim() !== ''} />}
+      {floors.length > 0 && <FloorSection items={floors} wide={wide} searching={query !== ''} />}
+      {walls.length > 0 && <WallSection items={walls} wide={wide} searching={query !== ''} />}
+      {/* 커튼을 찾으면 간접등(커튼박스)보다 창문 스타일이 먼저 */}
+      {query && showWindow && <WindowSection wide={wide} />}
       {(showCeiling || lights.length > 0) && <LightSection ceiling={showCeiling} colors={lights} wide={wide} />}
 
       {showLamp && (
@@ -438,7 +442,7 @@ export function InteriorSearch({ wide = false }: { wide?: boolean }) {
         </label>
       )}
 
-      {showWindow && <WindowSection wide={wide} />}
+      {!query && showWindow && <WindowSection wide={wide} />}
 
       <p className="text-[11px] leading-relaxed text-slate-400">고르면 3D와 2D 바닥에 바로 반영되고 걸레받이는 벽 색을 따라가요. 바꾸면 바로 자동 저장돼요.</p>
     </div>

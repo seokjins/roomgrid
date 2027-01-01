@@ -44,7 +44,7 @@ export function Palette({ gridClass = 'grid-cols-2 min-[480px]:grid-cols-3 sm:gr
     <div ref={root}>
       {/* 검색하는 동안에는 분류 탭 대신 검색창이 위에 붙어 있음 (모든 분류에서 찾으므로 탭은 잠시 숨김) */}
       <div className={`-mx-3 -mt-3 bg-white/95 px-3 pt-2.5 max-md:pt-2 ${query ? 'sticky -top-3 z-10 pb-2' : ''}`}>
-        <SearchBox value={text} onChange={setText} inputRef={input} />
+        <SearchBox value={text} onChange={setText} inputRef={input} label="가구·공간 검색" examples="스탠드, 쇼파, 화장실" />
       </div>
       <div
         role="tablist"

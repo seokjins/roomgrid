@@ -197,7 +197,7 @@ input::-ms-reveal {
 }
 
 /*
- * 가구 검색 중: 결과가 보일 자리를 냄 (검색어를 지우거나 결과를 골라 서랍이 닫히면 원래대로).
+ * 가구·인테리어 검색 중: 결과가 보일 자리를 냄 (검색어를 지우거나 결과를 골라 서랍이 닫히면 원래대로).
  * 태블릿·데스크톱: 좌측 아래의 편집 패널이 목록을 거의 덮지 않게
  */
 [data-side-drawer]:has([data-catalog-search]:not(:placeholder-shown)) > section {
