@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, Path, PlaneGeometry, Quaternion, Shape, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3, type Material } from 'three';
+import { BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, LatheGeometry, PlaneGeometry, Quaternion, Shape, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3, type Material } from 'three';
 import { useSharedGeometry } from './geometryPool';
 import { ceramicMat, paintMat } from './materials';
 import type { V3 } from './parts';
@@ -180,55 +180,6 @@ export function Dot({ r, seg = 20, ...part }: { r: number; seg?: number } & Part
 export function Ball({ r, seg = 18, ...part }: { r: number; seg?: number } & PartProps) {
   const geo = useSharedGeometry(`ball|${r}|${seg}`, () => new SphereGeometry(r, seg, Math.round(seg * 0.66)));
   return <mesh geometry={geo} castShadow receiveShadow {...part} />;
-}
-
-/** 위에서 본 외곽(points)대로 자른 상판. hole = 뚫린 자리. 두께 = y, 위아래 모서리는 살짝 굴림 */
-export function CutTop({ id, points, hole, t, ...part }: { id: string; points: () => [number, number][]; hole?: () => [number, number][]; t: number } & PartProps) {
-  const geo = useSharedGeometry(`cut|${id}|${t}`, () => {
-    const b = Math.min(0.004, t * 0.3);
-    // 평면의 앞(+z)이 도형의 아래(-y)가 되도록 뒤집음
-    const s = new Shape(points().map(([x, z]) => new Vector2(x, -z)));
-    if (hole) s.holes.push(new Path(hole().map(([x, z]) => new Vector2(x, -z))));
-    const g = new ExtrudeGeometry(s, { depth: t - b * 2, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 1 });
-    g.translate(0, 0, b - t / 2);
-    g.rotateX(-Math.PI / 2);
-    return g;
-  });
-  return <mesh geometry={geo} castShadow receiveShadow {...part} />;
-}
-
-/** 상판에 끼운 볼 (싱크볼): 상판 위 얇은 테두리 → 둥근 귀의 벽 → 안으로 오므라드는 바닥. 로컬 y = 0 이 상판 윗면 */
-export function BowlInset({ w, d, deep, r, ...part }: { w: number; d: number; deep: number; r: number } & PartProps) {
-  const geo = useSharedGeometry(`bowl|${w}|${d}|${deep}|${r}`, () => {
-    // [바깥으로 넓힌 폭, 높이]
-    const rings: [number, number][] = [[0.013, 0], [0.011, 0.0028], [0.002, 0.0028], [0, 0], [-0.004, -0.012], [-0.01, 0.03 - deep], [-0.018, 0.01 - deep], [-0.04, -deep]];
-    const position: number[] = [];
-    const uv: number[] = [];
-    const index: number[] = [];
-    const per = roundedRect(w, d, r, 4).length + 1;
-    rings.forEach(([out, y], j) => {
-      const loop = roundedRect(w + out * 2, d + out * 2, Math.max(0.004, r + out), 4);
-      for (let i = 0; i < per; i++) {
-        const [x, z] = loop[i % loop.length];
-        position.push(x, y, z);
-        uv.push(x, j < 4 || j === rings.length - 1 ? z : y);
-        if (!i || !j) continue;
-        const q = j * per + i;
-        index.push(q - per - 1, q, q - per, q - per - 1, q - 1, q);
-      }
-    });
-    const centre = position.length / 3;
-    position.push(0, -deep - 0.004, 0);
-    uv.push(0, 0);
-    for (let i = 1; i < per; i++) index.push(centre - per + i - 1, centre, centre - per + i);
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(position, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-    g.setIndex(index);
-    g.computeVertexNormals();
-    return g;
-  });
-  return <mesh geometry={geo} receiveShadow {...part} />;
 }
 
 /** 위에서 본 모서리가 둥근 판 (좌식 테이블 상판·거울) */

@@ -1,17 +1,15 @@
-import type { ReactNode } from 'react';
 import type { Material } from 'three';
-import { gapMat, metalMat, plasticMat, woodMat } from './materials';
+import { metalMat, plasticMat, woodMat } from './materials';
 import { RBox } from './parts';
-import { Cyl, Flat, Rod } from './pieces';
+import { Cyl, Rod } from './pieces';
 
 /**
- * 하부장·테이블이 함께 쓰는 짜맞춤 부재: 틈을 둔 앞판, 안으로 들어간 걸레받이, 끝이 가는 다리, 상판 아래 보강틀. (수납장은 cabinetry)
+ * 가구들이 함께 쓰는 짜맞춤 부재: 안으로 들어간 걸레받이, 끝이 가는 다리, 상판 아래 보강틀. (수납장과 하부장의 앞판은 cabinetry)
  * 모두 실제 치수(m)라 가구가 커져도 틈·손잡이·다리 굵기는 그대로다.
  */
 
-/** 앞판 사이의 틈 · 앞판 모서리를 깎은 폭 (m). 전체뷰에서도 가는 그늘선과 하이라이트로 보이는 만큼 */
+/** 앞판 사이의 틈 (m). 전체뷰에서도 가는 그늘선으로 보이는 만큼 */
 export const REVEAL = 0.005;
-const EDGE = 0.0045;
 
 export const CORNERS: readonly [number, number][] = [
   [-1, -1],
@@ -19,56 +17,6 @@ export const CORNERS: readonly [number, number][] = [
   [-1, 1],
   [1, 1],
 ];
-
-export interface Cell {
-  col: number;
-  row: number;
-  /** 앞판 한 장의 크기 */
-  w: number;
-  h: number;
-}
-
-interface FrontsProps {
-  /** 앞판들이 차지하는 전체 폭·높이와 그 가운데 */
-  w: number;
-  h: number;
-  x?: number;
-  y: number;
-  /** 앞판의 앞면 */
-  z: number;
-  cols?: number;
-  rows?: number;
-  t?: number;
-  /** 앞판이 옆판까지 덮는 장. 어두운 면이 옆으로 비어져 나와 테두리처럼 보이지 않게 앞판 폭 안에 둠 */
-  overlay?: boolean;
-  material: Material;
-  /** 앞판마다 다는 손잡이. 원점 = 앞판 앞면의 가운데 */
-  children?: (cell: Cell) => ReactNode;
-}
-
-/**
- * 수납장의 앞면: 문짝·서랍 앞판이 틈을 두고 나란히 붙고, 틈 사이로 안쪽의 어두운 면이 보인다.
- * 앞판은 모두 한 평면에 둔다. (앞뒤 깊이가 다르면 창살을 스친 햇빛이 앞판마다 어긋난 띠로 맺힘)
- */
-export function Fronts({ w, h, x = 0, y, z, cols = 1, rows = 1, t = 0.018, overlay = false, material, children }: FrontsProps) {
-  const cw = (w - REVEAL * (cols - 1)) / cols;
-  const ch = (h - REVEAL * (rows - 1)) / rows;
-  return (
-    <group position={[x, y, z]}>
-      {/* 앞면에서 7mm 뒤의 어두운 면: 비스듬히 봐도 틈이 끊기지 않음 */}
-      <Flat w={w + (overlay ? -0.006 : REVEAL * 2)} h={h + REVEAL * 2} position={[0, 0, -0.007]} material={gapMat()} />
-      {Array.from({ length: cols * rows }, (_, i) => {
-        const [col, row] = [i % cols, Math.floor(i / cols)];
-        return (
-          <group key={i} position={[-w / 2 + cw / 2 + col * (cw + REVEAL), -h / 2 + ch / 2 + row * (ch + REVEAL), 0]}>
-            <RBox args={[cw, ch, t]} radius={EDGE} position={[0, 0, -t / 2]} material={material} />
-            {children?.({ col, row, w: cw, h: ch })}
-          </group>
-        );
-      })}
-    </group>
-  );
-}
 
 /** 두 짝씩 마주 보는 문에서 손잡이가 붙는 쪽 (1 = 오른쪽). 홀수의 마지막 짝은 안쪽, 한 짝이면 오른쪽 */
 export const gripSide = (i: number, n: number) => (n > 1 && (i % 2 === 1 || i === n - 1) ? -1 : 1);

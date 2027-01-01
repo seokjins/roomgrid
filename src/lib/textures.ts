@@ -470,55 +470,49 @@ function drawRug(ctx: CanvasRenderingContext2D, w: number, h: number, base: stri
   }
 }
 
-/** 직접 놓는 러그의 무채색 무늬 (재질 색을 곱해 씀). 크기를 조절할 때마다 새로 그리므로 캐시에 쌓지 않음 */
-export function drawRugPattern(wCm: number, hCm: number, round: boolean): HTMLCanvasElement {
+/** 러그 둘레에서 inset 만큼 들어온 선. r = 귀를 굴린 반지름 (원형이면 폭의 절반) */
+function rugPath(ctx: CanvasRenderingContext2D, w: number, h: number, inset: number, r: number) {
+  const k = Math.max(0, r - inset);
+  ctx.beginPath();
+  ctx.moveTo(inset + k, inset);
+  ctx.arcTo(w - inset, inset, w - inset, h - inset, k);
+  ctx.arcTo(w - inset, h - inset, inset, h - inset, k);
+  ctx.arcTo(inset, h - inset, inset, inset, k);
+  ctx.arcTo(inset, inset, w - inset, inset, k);
+  ctx.closePath();
+}
+
+/**
+ * 직접 놓는 러그의 무채색 무늬 (재질 색을 곱해 씀): 가로로 촘촘히 짠 골 + 실마다 조금씩 다른 농담 + 둘레를 따라 도는 띠 두 줄.
+ * corner = 귀를 굴린 반지름 (cm). 크기를 조절할 때마다 새로 그리므로 캐시에 쌓지 않음
+ */
+export function drawRugPattern(wCm: number, hCm: number, corner: number): HTMLCanvasElement {
   const px = Math.min(3, SIZE / Math.max(wCm, hCm));
   const canvas = document.createElement('canvas');
   const w = (canvas.width = Math.max(32, Math.round(wCm * px)));
   const h = (canvas.height = Math.max(32, Math.round(hCm * px)));
   const ctx = canvas.getContext('2d', CPU_CANVAS);
   if (!ctx) return canvas;
-  if (!round) {
-    drawRug(ctx, w, h, '#f4f4f4', '#a29d96', px);
-    return canvas;
-  }
-  ctx.fillStyle = '#f4f4f4';
+  const rand = rng(31);
+  ctx.fillStyle = '#f2f2f2';
   ctx.fillRect(0, 0, w, h);
-  speckle(ctx, w, h, rng(31), Math.round((w * h) / 10), ['#ffffff', '#9e9e9e'], [0.04, 0.14]);
+  // 씨실 한 줄 = 픽셀 두 줄. 줄마다 굵기와 농담이 조금씩 다름
+  for (let y = 0; y < h; y += 2) {
+    ctx.fillStyle = y % 4 ? '#ffffff' : '#8d8a86';
+    ctx.globalAlpha = (y % 4 ? 0.1 : 0.07) + rand() * 0.07;
+    ctx.fillRect(0, y, w, 1);
+  }
+  speckle(ctx, w, h, rand, Math.round((w * h) / 9), ['#ffffff', '#8f8f8f'], [0.04, 0.15]);
+  speckle(ctx, w, h, rand, Math.round((w * h) / 90), ['#ffffff', '#9a9a9a'], [0.03, 0.08], 3);
   ctx.strokeStyle = '#a29d96';
-  for (const [inset, width, alpha] of [[7, 2.5, 0.85], [11, 0.9, 0.5]]) {
+  for (const [inset, width, alpha] of [[6.5, 2.2, 0.8], [10, 0.8, 0.5]]) {
     ctx.globalAlpha = alpha;
     ctx.lineWidth = width * px;
-    ctx.beginPath();
-    ctx.arc(w / 2, h / 2, w / 2 - inset * px, 0, Math.PI * 2);
+    rugPath(ctx, w, h, inset * px, Math.max(corner, inset + 2.5) * px);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
   return canvas;
-}
-
-/** 이동식 TV 화면: 노을 진 능선 (상표·로고 없음). 좌표는 1280×800 기준 */
-function drawRidges(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.scale(w / 1280, h / 800);
-  const sky = ctx.createLinearGradient(0, 0, 0, 800);
-  for (const [at, color] of [[0, '#48698f'], [0.42, '#8fb0c9'], [0.68, '#e9cdb1'], [1, '#f3dcc3']] as const) sky.addColorStop(at, color);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1280, 800);
-  const sun = ctx.createRadialGradient(930, 470, 0, 930, 470, 300);
-  sun.addColorStop(0, 'rgba(255,240,214,0.95)');
-  sun.addColorStop(0.14, 'rgba(255,232,198,0.5)');
-  sun.addColorStop(1, 'rgba(255,226,190,0)');
-  ctx.fillStyle = sun;
-  ctx.fillRect(0, 0, 1280, 800);
-  // 멀수록 옅은 능선 네 겹
-  for (const [y, amp, freq, phase, color] of [[520, 34, 0.0052, 0.4, '#a3b6c0'], [578, 42, 0.0041, 2.1, '#7d97a5'], [646, 38, 0.0049, 4.4, '#557382'], [716, 30, 0.0036, 1.2, '#33505e']] as const) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, 800);
-    for (let x = 0; x <= 1280; x += 8) ctx.lineTo(x, y - amp * Math.sin(x * freq + phase) - amp * 0.4 * Math.sin(x * freq * 2.7 + phase * 3));
-    ctx.lineTo(1280, 800);
-    ctx.fill();
-  }
 }
 
 /** 스탠드 갓 발광: 안쪽 전구 높이가 가장 밝고 위아래로 갈수록 은은하게. 빛이 천을 지나며 드러나는 실 결을 살짝 */
@@ -531,6 +525,14 @@ function drawLampShade(ctx: CanvasRenderingContext2D, w: number, h: number) {
     // 위 가장자리 0.42 → 전구 높이 1 → 아래 가장자리 0.66
     const glow = t < 0.56 ? 0.42 + 0.58 * Math.sin((t / 0.56) * (Math.PI / 2)) ** 1.6 : 1 - 0.34 * ((t - 0.56) / 0.44) ** 1.7;
     return glow * (0.9 + 0.06 * across(x) + 0.05 * down(y) + 0.04 * drift(x));
+  });
+}
+
+/** 오팔 유리 갓이 안쪽에서 비치는 빛: 이음매 없이 고르고, 전구 높이에서 가장 밝아 꼭대기로 갈수록 가라앉음 */
+function drawOpalGlow(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  paintTone(ctx, w, h, '#ffffff', (_, _x, y) => {
+    const t = y / (h - 1);
+    return t < 0.6 ? 0.2 + 0.8 * Math.sin((t / 0.6) * (Math.PI / 2)) ** 1.5 : 1 - 0.54 * ((t - 0.6) / 0.4) ** 1.5;
   });
 }
 
@@ -567,55 +569,6 @@ function drawMirror(ctx: CanvasRenderingContext2D, w: number, h: number) {
     ctx.fillStyle = band;
     ctx.fillRect(-h, y - width / 2, h * 2, width);
   }
-}
-
-/** 세탁기 유리문 안쪽: 깊숙이 보이는 스테인리스 드럼과 구멍, 날개 셋. 가운데 = 문의 가운데 */
-function drawDrum(ctx: CanvasRenderingContext2D, w: number) {
-  const c = w / 2;
-  const disc = (r: number, stops: [number, string][], dy = 0) => {
-    const g = ctx.createRadialGradient(c, c + dy, 0, c, c, r);
-    for (const [at, color] of stops) g.addColorStop(at, color);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  ctx.fillStyle = '#06080a';
-  ctx.fillRect(0, 0, w, w);
-  // 드럼 옆면: 문 가까이는 그늘, 안으로 갈수록 희미하게 밝아짐
-  disc(c * 0.9, [[0, '#3a4148'], [0.62, '#343a41'], [0.86, '#1b2026'], [1, '#090b0e']]);
-  // 옆면의 물구멍: 안쪽으로 갈수록 촘촘하고 작게
-  for (const [ring, n, size] of [[0.8, 30, 0.018], [0.71, 30, 0.0145], [0.635, 30, 0.012], [0.575, 30, 0.01]]) {
-    for (let i = 0; i < n; i++) {
-      const a = ((i + (ring * 100) % 2) / n) * Math.PI * 2;
-      ctx.fillStyle = 'rgba(5,7,9,0.75)';
-      ctx.beginPath();
-      ctx.arc(c + Math.cos(a) * ring * c, c + Math.sin(a) * ring * c, size * c, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  // 옆면에서 튀어나온 날개 셋
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.5;
-    const g = ctx.createLinearGradient(c + Math.cos(a) * c * 0.5, c + Math.sin(a) * c * 0.5, c + Math.cos(a) * c * 0.86, c + Math.sin(a) * c * 0.86);
-    g.addColorStop(0, '#59626b');
-    g.addColorStop(1, '#14181c');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(c, c, c * 0.86, a - 0.11, a + 0.11);
-    ctx.arc(c, c, c * 0.5, a + 0.09, a - 0.09, true);
-    ctx.fill();
-  }
-  // 뒤판과 축
-  disc(c * 0.52, [[0, '#525a63'], [0.7, '#444b53'], [0.94, '#2b3137'], [1, '#171b1f']]);
-  disc(c * 0.12, [[0, '#7a838c'], [0.8, '#4a525a'], [1, '#262b30']]);
-  // 위쪽은 문틀 그늘, 왼쪽 위에는 유리에 비친 옅은 빛
-  const shade = ctx.createLinearGradient(0, 0, 0, w);
-  shade.addColorStop(0, 'rgba(0,0,0,0.6)');
-  shade.addColorStop(0.5, 'rgba(0,0,0,0.05)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.2)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, w, w);
 }
 
 /** 창 모양으로 은은하게 밝은 빛 (발광맵: 가운데 60% = 창, 바깥으로 갈수록 어두움). 커튼·롤스크린에 비친 햇빛 */
@@ -749,11 +702,10 @@ export const rugWeaveTexture = () =>
   makeSpec('rug-weave', [SIZE, SIZE], [0.56, 0.56], (c, w, h) => drawCloth(c, w, h, boucleField(72, 31), 0.2, 31), () => clothRelief('rug-weave', boucleField(72, 31), 1.7), true);
 export const brushedTexture = () => makeSpec('brushed', [SIZE, SIZE], [0.6, 0.5], drawBrushed, () => brushedRelief('brushed'));
 export const skyTexture = (night: boolean) => makeSpec(`sky-${night ? 'night' : 'day'}`, [SIZE, SIZE], [1, 1], night ? drawSkyNight : drawSkyDay);
-export const tvScreenTexture = () => makeSpec('tv-screen', [640, 400], [1, 1], drawRidges);
 export const lampShadeTexture = () => makeSpec('lamp-shade', [128, 64], [1, 1], drawLampShade);
+export const opalGlowTexture = () => makeSpec('opal-glow', [8, 64], [1, 1], drawOpalGlow);
 export const edgeFadeTexture = () => makeSpec('edge-fade', [8, 64], [1, 1], drawEdgeFade);
 export const mirrorTexture = () => makeSpec('mirror', [256, SIZE], [1, 2], drawMirror);
-export const drumTexture = () => makeSpec('drum', [256, 256], [0.4, 0.4], drawDrum);
 export const softSpotTexture = () => makeSpec('soft-spot', [64, 64], [1, 1], drawSoftSpot);
 export const paneGlowTexture = () => makeSpec('pane-glow', [64, 64], [1, 1], drawPaneGlow);
 /** 러그 크기(cm)에 맞춰 테두리 두께가 일정하도록 캔버스 비율을 맞춤 */

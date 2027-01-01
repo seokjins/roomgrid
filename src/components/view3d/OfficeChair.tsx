@@ -156,7 +156,7 @@ function casterHood(): BufferGeometry {
 }
 
 /** 두 바퀴 캐스터: 고무 바퀴 둘 + 축 캡 + 덮개 + 발에 꽂히는 쇠 축. 바퀴는 축보다 조금 뒤로 물러남 */
-function Caster({ x, z, turn }: { x: number; z: number; turn: number }) {
+export function Caster({ x, z, turn }: { x: number; z: number; turn: number }) {
   const rubber = plasticMat('#15181d', 0.5);
   const grey = plasticMat('#3a4048', 0.5);
   const trail = -0.007;

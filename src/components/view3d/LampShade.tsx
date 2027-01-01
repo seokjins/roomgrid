@@ -1,55 +1,50 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3, type Material } from 'three';
+import { LatheGeometry, Vector2, type BufferGeometry, type Material } from 'three';
+import { flow } from './casing';
 import { useSharedGeometry } from './geometryPool';
 import type { V3 } from './parts';
 import { WIDE } from './pieces';
-
-/** 주름갓의 주름 하나 폭 · 주름이 들고 나는 깊이 (m) */
-const PLEAT = 0.021;
-const FOLD = 0.0017;
+import { smooth } from './skin';
+import type { Pt } from './sweep';
 
 /**
- * 스탠드 갓: 위아래가 트인 천 통. 매끈한 갓은 위아래 단을 접어 박은 두께가 살짝 나오고,
- * 주름갓은 촘촘한 세로 주름이 잡힘. UV 는 둘레·높이를 0~1 로 두어 전구 높이가 가장 밝은 빛 무늬(lampShadeTexture)와 맞춤
+ * 스탠드 갓의 단면 (원점 = 갓 높이의 가운데, 아래에서 위로). 둘 다 안팎이 한 장인 얇은 면이라 안쪽의 빛이 그대로 비쳐 나온다.
  */
-function shadeGeometry(top: number, bottom: number, height: number, pleated: boolean): BufferGeometry {
-  const pleats = Math.round((Math.PI * (top + bottom)) / PLEAT);
-  const seg = pleated ? pleats * 4 : WIDE;
-  // [위에서 아래로 0~1, 단의 두께]
-  const rows: [number, number][] = pleated ? [[0, 0], [0.5, 0], [1, 0]] : [[0, 0.0016], [0.042, 0.0016], [0.05, 0], [0.5, 0], [0.95, 0], [0.958, 0.0016], [1, 0.0016]];
-  const position: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  rows.forEach(([t, hem], j) => {
-    for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2;
-      const wave = pleated ? Math.cos((i / 4) * Math.PI * 2) : 0;
-      const r = top + (bottom - top) * t + hem + wave * FOLD;
-      position.push(Math.sin(a) * r, (0.5 - t) * height, Math.cos(a) * r);
-      // 겹쳐 접힌 골은 빛이 덜 새어 나옴: 빛 무늬의 어두운 위쪽을 조금 끌어다 씀
-      uv.push(i / seg, 1 - t * (1 - 0.13 * (1 - wave)));
-      if (!i || !j) continue;
-      const q = j * (seg + 1) + i;
-      const p = q - seg - 1;
-      index.push(p - 1, q - 1, q, p - 1, q, p);
-    }
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(position, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  // 한 바퀴 돌아 만나는 자리의 음영이 이어지도록
-  const n = g.attributes.normal;
-  for (let j = 0; j < rows.length; j++) {
-    const [a, b] = [j * (seg + 1), j * (seg + 1) + seg];
-    const v = new Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
-    for (const k of [a, b]) n.setXYZ(k, v.x, v.y, v.z);
-  }
-  return g;
+
+/** 천을 팽팽하게 씌운 원통 갓: 아래위 단을 접어 박은 두께만 살짝 나옴 */
+export const drumShade = (top: number, bottom: number, height: number): Pt[] =>
+  (
+    [
+      [0, -0.0022],
+      [0, 0.0016],
+      [0.036, 0.0016],
+      [0.042, 0],
+      [0.5, 0.0012],
+      [0.958, 0],
+      [0.964, 0.0016],
+      [1, 0.0016],
+      [1, -0.0022],
+    ] as const
+  ).map(([t, out]) => [bottom + (top - bottom) * t + out - 0.0018, (t - 0.5) * height]);
+
+/** 입으로 분 듯 이음매 없이 둥근 오팔 유리 갓: 아래 입술은 안으로 말리고 꼭대기는 꼭지쇠 자리만 남음 */
+export const opalShade = (r: number, height: number): Pt[] => [
+  [r * 0.9, height * -0.465],
+  [r * 0.925, height * -0.494],
+  ...flow([[0.955, -0.5], [0.99, -0.45], [1, -0.3], [0.965, -0.04], [0.85, 0.21], [0.64, 0.39], [0.36, 0.478], [0.07, 0.5]], 14).map(([x, y]): Pt => [r * x, height * y]),
+];
+
+/** 단면을 돌려 깎음. 무늬 좌표의 세로는 높이(0~1)라 전구 높이가 가장 밝은 빛 그림과 맞음 */
+function turned(line: readonly Pt[], seg: number): BufferGeometry {
+  const g = new LatheGeometry(line.map(([r, y]) => new Vector2(r, y)), seg);
+  const { uv, position: p } = g.attributes;
+  const ys = line.map(([, y]) => y);
+  const [low, high] = [Math.min(...ys), Math.max(...ys)];
+  for (let i = 0; i < p.count; i++) uv.setY(i, (p.getY(i) - low) / (high - low));
+  return smooth(g, 0.6, true);
 }
 
-/** 스탠드 갓 (원점 = 갓 가운데). 재질은 켜고 끌 때 혼자 밝아져야 해서 스탠드마다 따로 받음 */
-export function LampShade({ top, bottom, height, pleated = false, position, material }: { top: number; bottom: number; height: number; pleated?: boolean; position: V3; material: Material }) {
-  const geometry = useSharedGeometry(`shade|${top}|${bottom}|${height}|${pleated}`, () => shadeGeometry(top, bottom, height, pleated));
+/** 스탠드 갓. 재질은 켜고 끌 때 혼자 밝아져야 해서 스탠드마다 따로 받음 */
+export function LampShade({ line, seg = WIDE, position, material }: { line: readonly Pt[]; seg?: number; position: V3; material: Material }) {
+  const geometry = useSharedGeometry(`shade|${line.flat().join()}|${seg}`, () => turned(line, seg));
   return <mesh geometry={geometry} position={position} material={material} castShadow />;
 }
