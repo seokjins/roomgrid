@@ -9,6 +9,7 @@ import { spaceRect } from './veranda';
 import { PASSAGE_LEVEL_LABEL, minPassage } from './passage';
 import { loadAppIcon } from './appIcon';
 import { capturePlan } from './planCapture';
+import { waitForLayout } from './layoutReady';
 import { roomArea } from './roomSize';
 import { saveImage } from './saveImage';
 import { CELL_H, CELL_W, composeSheet, fileStamp, labelArea, type SheetInfo } from './sheet';
@@ -136,13 +137,6 @@ export async function exportSheet(): Promise<void> {
     if (prevSelected && (prevSelected === s.veranda?.id || [s.furniture, s.openings, s.wallFrames].some((list) => list.some((x) => x.id === prevSelected)))) s.select(prevSelected);
     if (prevView !== 'split') useUiStore.setState({ view: prevView });
   }
-}
-
-/** 공유 링크를 막 연 직후처럼 배치를 불러오는 중이면 끝날 때까지 대기 (2D 와 3D 가 서로 다른 배치로 찍히지 않게) */
-async function waitForLayout() {
-  if (useCloudStore.getState().status !== 'loading') return;
-  for (let i = 0; i < READY_FRAMES && useCloudStore.getState().status === 'loading'; i++) await nextFrames(1);
-  await nextFrames(4);
 }
 
 /**

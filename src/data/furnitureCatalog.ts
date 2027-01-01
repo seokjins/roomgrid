@@ -132,6 +132,10 @@ export function furnitureName({ type, h }: Pick<Furniture, 'type' | 'h'>): strin
   return FURNITURE_CATALOG[type].label;
 }
 
+/** 도면에 쓰는 짧은 이름 */
+export const planName = (f: Pick<Furniture, 'type' | 'h'>): string =>
+  f.type === 'diningTable' || f.type === 'innerWall' ? furnitureName(f) : FURNITURE_CATALOG[f.type].planLabel ?? FURNITURE_CATALOG[f.type].label;
+
 /** 공간을 나누는 얇은 가벽 (바닥부터 천장 가까이까지) */
 export const isPartition = (type: FurnitureType) => type === 'slatPartition' || type === 'flutedPartition';
 

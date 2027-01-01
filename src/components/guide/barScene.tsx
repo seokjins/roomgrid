@@ -21,7 +21,7 @@ type IconName = keyof typeof ICON;
 
 const LEGEND: { icon: IconName; name: string; what: string }[] = [
   { icon: 'folder', name: '내 방 저장함', what: '자동 저장 확인 · 여러 배치 저장/불러오기' },
-  { icon: 'share', name: '공유 · 4컷', what: '링크 복사 · QR 공유 · 4컷 이미지 저장' },
+  { icon: 'share', name: '공유 · 저장', what: '링크 복사 · QR 공유 · 4컷과 치수 도면 저장' },
   { icon: 'bag', name: '가구 찾기', what: '내 방 치수에 맞는 실물 가구 확인' },
   { icon: 'ruler', name: '방 크기', what: '가로·세로 치수와 천장 높이 변경' },
   { icon: 'cube', name: '2D / 3D', what: '평면도 편집과 3D 실시간 보기 전환' },

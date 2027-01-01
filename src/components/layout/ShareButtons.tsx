@@ -6,6 +6,7 @@ import { useLayoutStore } from '../../store/layoutStore';
 import { useSheetStore } from '../../store/sheetStore';
 import { FLAG, useReport } from '../report/ReportButton';
 import { GHOST } from './ghost';
+import { ImageRows } from './ImageRows';
 import { lazyPanel } from './lazyPanel';
 import { Panel } from './Panel';
 import { SheetRow } from './SheetRow';
@@ -77,15 +78,15 @@ export function ShareButtons() {
   );
 }
 
-/** 휴대폰 상단 [공유 · 저장]: 링크, QR, 4컷 이미지를 한곳에서 고름 */
+/** 휴대폰 상단 [공유 · 저장]: 링크, QR, 4컷, 치수 도면을 한곳에서 고름 */
 export function ShareMenuButton() {
   const { sharing, copyLink, openQr, panel } = useShare();
-  const drawing = useSheetStore((s) => s.busy);
-  const exportSheet = useSheetStore((s) => s.exportSheet);
+  const shooting = useSheetStore((s) => s.busy);
+  const drawing = useSheetStore((s) => s.drawing);
   const [open, setOpen] = useState(false);
   const visiting = useLayoutStore((s) => s.visiting);
   const { openReport, reportPanel } = useReport();
-  const busy = sharing || drawing;
+  const busy = sharing || shooting || drawing;
   const pick = (run: () => void) => () => {
     setOpen(false);
     run();
@@ -99,8 +100,8 @@ export function ShareMenuButton() {
         disabled={busy}
         aria-busy={busy}
         aria-haspopup="dialog"
-        aria-label={drawing ? '4개 시점 생성 중' : '공유 · 저장'}
-        title="링크 복사 · QR 공유 · 4컷 이미지 저장"
+        aria-label={shooting ? '4개 시점 생성 중' : drawing ? '도면 그리는 중' : '공유 · 저장'}
+        title="링크 복사 · QR 공유 · 4컷과 치수 도면 저장"
         className={GHOST}
       >
         {busy ? (
@@ -141,17 +142,7 @@ export function ShareMenuButton() {
                 </>
               }
             />
-            <SheetRow
-              title="4컷 이미지 저장"
-              note="평면도와 3D 세 장면을 사진 한 장으로 저장해요"
-              onClick={pick(() => void exportSheet())}
-              icon={
-                <>
-                  <rect x="3" y="3" width="14" height="14" rx="2" />
-                  <path d="M10 3v14M3 10h14" />
-                </>
-              }
-            />
+            <ImageRows onPick={() => setOpen(false)} />
             <SheetRow
               title="신고하기"
               note={visiting ? '지금 보고 있는 공유된 방에 문제가 있으면 알려 주세요' : '공유받은 방에 문제가 있으면 알려 주세요'}

@@ -1,5 +1,5 @@
 import { memo, type PointerEvent } from 'react';
-import { FURNITURE_CATALOG, furnitureName, isStructure, isTabletop } from '../../data/furnitureCatalog';
+import { isStructure, isTabletop, planName } from '../../data/furnitureCatalog';
 import type { BathPlan } from '../../lib/bathroom';
 import { planFill } from '../../lib/colors';
 import { isThin } from '../../lib/furnitureSize';
@@ -112,7 +112,6 @@ export const FurnitureItem = memo(function FurnitureItem({
   onPointerDown,
   onDoubleClick,
 }: Props) {
-  const meta = FURNITURE_CATALOG[item.type];
   const { fw, fd } = footprintSize(item);
   const stroke = conflict ? DANGER : selected ? ACCENT : '#334155';
   const fill = conflict ? '#fee2e2' : planFill(item);
@@ -123,7 +122,7 @@ export const FurnitureItem = memo(function FurnitureItem({
   const sideways = !labelSpot && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const name = item.type === 'diningTable' || isStructure(item.type) ? furnitureName(item) : meta.planLabel ?? meta.label;
+  const name = planName(item);
   const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit, bath && 13);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);

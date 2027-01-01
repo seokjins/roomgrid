@@ -40,6 +40,14 @@ interface Obstacle {
   label: string;
 }
 
+/** 통로로 보는 구간 하나. 자리까지 알려 줘 치수 도면이 같은 값을 화살표로 그림 */
+export interface PassageRun extends Passage {
+  /** 잰 방향: 가구의 어느 면에서 바깥으로 쟀는지 */
+  side: Wall;
+  /** 통로가 차지하는 빈 바닥 (cm) */
+  area: Rect;
+}
+
 /** 축 하나로 일반화: along = 면을 따라가는 축, out = 면에서 바깥 방향 */
 interface Side {
   wall: Wall;
@@ -61,8 +69,8 @@ const SIDES: Side[] = [
   { wall: 'N', edge: (r) => r.y, facing: (o) => o.y + o.h, sign: -1, span: (r) => [r.x, r.x + r.w], wallPos: () => 0 },
 ];
 
-/** openings 를 주면 벽 앞의 통로 가운데 베란다 유리 중문 앞인 것은 이름을 중문으로 알려 줌 (폭 계산은 같음) */
-export function minPassage(room: Room, all: Furniture[], openings: Opening[] = []): Passage | null {
+/** 통로로 보는 모든 구간 (가구마다 네 면에서 잰 순서대로). openings 를 주면 벽 앞의 통로 가운데 베란다 유리 중문 앞인 것은 이름을 중문으로 알려 줌 (폭 계산은 같음) */
+export function passageRuns(room: Room, all: Furniture[], openings: Opening[] = []): PassageRun[] {
   // 베란다는 드나드는 통로가 아니라 물건을 두는 자리라 방 안만 잼
   const furniture = roomItems(all, room);
   const obstacles: Obstacle[] = furniture
@@ -73,7 +81,7 @@ export function minPassage(room: Room, all: Furniture[], openings: Opening[] = [
   /** 벽을 따라 from 부터 len 만큼이 반 넘게 유리 중문 앞인지 */
   const atDoor = (wall: Wall, from: number, len: number) => door?.wall === wall && Math.min(from + len, door.offset + door.width) - Math.max(from, door.offset) > len / 2;
 
-  let best: Passage | null = null;
+  const runs: PassageRun[] = [];
 
   for (const ob of obstacles) {
     for (const side of SIDES) {
@@ -85,9 +93,16 @@ export function minPassage(room: Room, all: Furniture[], openings: Opening[] = [
       let runLen = 0;
       let runStart = s0;
       const flush = () => {
-        if (runTarget !== null && runLen >= MIN_RUN && runGap >= MIN_GAP && (!best || runGap < best.width)) {
-          best = { width: Math.round(runGap), from: ob.label, to: runTarget === WALL_LABEL[side.wall] && atDoor(side.wall, runStart, runLen) ? '베란다 중문' : runTarget, level: levelOf(runGap) };
-        }
+        if (runTarget === null || runLen < MIN_RUN || runGap < MIN_GAP) return;
+        const from = side.sign > 0 ? edge : edge - runGap;
+        runs.push({
+          width: runGap,
+          from: ob.label,
+          to: runTarget === WALL_LABEL[side.wall] && atDoor(side.wall, runStart, runLen) ? '베란다 중문' : runTarget,
+          level: levelOf(runGap),
+          side: side.wall,
+          area: side.wall === 'E' || side.wall === 'W' ? { x: from, y: runStart, w: runGap, h: runLen } : { x: runStart, y: from, w: runLen, h: runGap },
+        });
       };
 
       for (let s = s0; s < s1 - EPS; s += STEP) {
@@ -119,5 +134,12 @@ export function minPassage(room: Room, all: Furniture[], openings: Opening[] = [
       flush();
     }
   }
+  return runs;
+}
+
+/** 가장 좁은 통로. 없으면 null */
+export function minPassage(room: Room, all: Furniture[], openings: Opening[] = []): Passage | null {
+  let best: Passage | null = null;
+  for (const { width, from, to, level } of passageRuns(room, all, openings)) if (!best || width < best.width) best = { width: Math.round(width), from, to, level };
   return best;
 }
