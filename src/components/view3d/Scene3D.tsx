@@ -364,11 +364,11 @@ export function Scene3D() {
             <GroundPad room={room} veranda={veranda} />
             <ShadowGate />
             <GroundShadows furniture={furniture} room={room} veranda={veranda} high={quality === 'high'} />
-            {!inside && <OverviewLoop />}
+            {!inside && <OverviewLoop sharp={!light} />}
             {inside ? (
               <>
                 <InteriorControls key={showroom ?? 'mine'} room={room} openings={openings} furniture={furniture} request={shot} memory={insideMemory} onCut={cut} onMove={roam} />
-                <InsideLoop high={quality === 'high'} />
+                <InsideLoop high={quality === 'high'} sharp={!light} />
               </>
             ) : showroom ? (
               <ShowroomOrbit key={showroom} room={room} />

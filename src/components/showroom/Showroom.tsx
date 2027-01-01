@@ -154,11 +154,11 @@ export function ShowroomAction({ id }: { id: TemplateId }) {
     moveIn(template);
   };
   return (
-    <div className="px-safe flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white py-1.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
-      <p className="min-w-0 flex-1 break-keep text-xs font-semibold leading-snug tabular-nums text-slate-700">
+    <div className="px-safe flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white py-1.5 max-md:py-1 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+      <p className="min-w-0 flex-1 break-keep text-xs font-semibold leading-snug tabular-nums text-slate-700 max-[389px]:text-[11px] max-[389px]:tracking-tight">
         <span className="whitespace-nowrap text-indigo-700">{templatePyeong(template)}</span> · <span className="whitespace-nowrap">{sizeOf(id)}</span> · <span className="whitespace-nowrap">가구 {templateCount(template)}개</span>
       </p>
-      <button type="button" onClick={() => (hasAnything() ? setAsking(true) : take())} className="min-h-11 shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
+      <button type="button" onClick={() => (hasAnything() ? setAsking(true) : take())} className="min-h-11 shrink-0 whitespace-nowrap rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 max-md:min-h-9 max-md:px-3.5 max-md:text-[13px]">
         이 배치로 내 방 꾸미기
       </button>
       {asking && (
@@ -193,17 +193,18 @@ export function ShowroomBar() {
     if (ul && li) ul.scrollTo({ left: li.offsetLeft - (ul.clientWidth - li.offsetWidth) / 2, behavior: 'smooth' });
   }, [key]);
 
+  const notice = 'break-keep text-[11px] leading-snug text-slate-600 max-md:leading-tight';
   return (
-    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 max-md:pb-[max(0.375rem,env(safe-area-inset-bottom))] max-md:pt-1 [@media(max-height:500px)]:pt-1">
+    <section aria-label="이 방의 상품" className="shrink-0 border-t border-slate-200 bg-slate-50 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] max-md:pt-1 [@media(max-height:500px)]:pt-1">
       <div className="px-safe [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
-        <AffiliateDisclosure variant="compact" inline className="md:text-xs" />
+        <AffiliateDisclosure variant="compact" inline className="md:text-xs max-sm:text-[10.5px] max-sm:tracking-tight" />
       </div>
-      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 max-md:no-scrollbar max-md:mt-1 max-md:pb-1 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
+      <ul ref={list} aria-busy={loading} className="px-safe relative mt-2 flex gap-2 max-md:no-scrollbar max-md:mt-1 max-md:gap-1.5 max-md:pb-0.5 [@media(max-height:500px)]:mt-1 overflow-x-auto overscroll-x-contain pb-2.5 [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">
         {items.map((item) => (
           <li
             key={item.key}
             data-selected={item.key === key}
-            className={`flex w-60 shrink-0 flex-col gap-2 rounded-xl max-md:w-auto max-md:flex-row max-md:items-center max-md:py-1 [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center border bg-white p-2 ${item.key === key ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}
+            className={`flex w-60 shrink-0 flex-col gap-2 rounded-xl max-md:w-auto max-md:flex-row max-md:items-center max-md:gap-2.5 max-md:rounded-lg max-md:px-2 max-md:py-[3px] [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center border bg-white p-2 ${item.key === key ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'}`}
           >
             <button
               type="button"
@@ -218,31 +219,33 @@ export function ShowroomBar() {
               <span className="max-md:hidden [@media(max-height:500px)]:hidden">
                 <Preview item={item} />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 max-md:grid max-md:grid-cols-[auto_auto] max-md:items-center max-md:justify-start max-md:gap-x-1.5 max-md:leading-tight">
                 {item.product?.badge && <span className="inline-block rounded bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">{item.product.badge}</span>}
-                <span className="block truncate text-sm font-bold text-slate-900">
+                <span className="block truncate text-sm font-bold text-slate-900 max-md:text-[13px] max-md:leading-tight">
                   {itemName(item)}
                   {item.count > 1 && <span className="ml-1 text-xs font-semibold text-indigo-700">×{item.count}</span>}
                 </span>
-                <span className="block truncate text-xs tabular-nums text-slate-600">{item.size}</span>
+                <span className="block truncate text-xs tabular-nums text-slate-600 max-md:col-span-2 max-md:text-[11px] max-md:leading-tight">{item.size}</span>
               </span>
             </button>
             {loading ? (
-              <div className="h-11 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-11 animate-pulse rounded-lg bg-slate-100 max-md:h-9 max-md:w-24" />
             ) : item.product ? (
-              <CoupangLink item={item} product={item.product} source="showroom_bar" roomSize={roomSize} className="px-3 text-sm" />
+              <CoupangLink item={item} product={item.product} source="showroom_bar" roomSize={roomSize} className="px-3 text-sm max-md:!min-h-9 max-md:px-2.5 max-md:text-xs" />
             ) : (
               <CopyButton
                 text={item.keyword}
                 label="치수 검색어 복사"
                 done="검색어를 복사했어요"
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 max-md:min-h-9 max-md:whitespace-nowrap max-md:px-2.5 max-md:text-xs"
               />
             )}
           </li>
         ))}
+        {/* 휴대폰에서는 3D 를 넓히려고 목록 끝으로 */}
+        <li className={`${notice} w-60 shrink-0 self-center md:hidden`}>{SECURITY_NOTICE}</li>
       </ul>
-      <p className="px-safe break-keep text-[11px] leading-snug text-slate-600 max-md:leading-tight [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]">{SECURITY_NOTICE}</p>
+      <p className={`${notice} px-safe max-md:hidden [--safe-pad:0.75rem] sm:[--safe-pad:1.25rem]`}>{SECURITY_NOTICE}</p>
     </section>
   );
 }

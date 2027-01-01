@@ -18,7 +18,7 @@ function InfoIcon() {
 
 interface Props {
   variant: 'banner' | 'compact';
-  /** compact 두 문구를 구분점으로 이어 쓰기 (가로로 긴 상품 바). 첫 문구가 한 줄에 딱 맞는 휴대폰 폭에서는 위아래로 나눔 */
+  /** compact 두 문구를 구분점으로 이어 쓰기 (가로로 긴 상품 바). 휴대폰 폭에서는 두 줄로 끝나게 위아래로 나눔 */
   inline?: boolean;
   className?: string;
 }
@@ -39,8 +39,8 @@ export function AffiliateDisclosure({ variant, inline = false, className = '' }:
   return (
     <p role="note" className={`break-keep text-[11px] leading-tight text-slate-600 ${className}`}>
       <span className={inline ? '' : 'block'}>{PRODUCT_NOTICE.compact}</span>
-      {inline && <span className="min-[380px]:max-sm:hidden"> · </span>}
-      <span className={`font-semibold text-slate-800 ${inline ? 'min-[380px]:max-sm:block' : 'mt-0.5 block'}`}>{AFFILIATE_DISCLOSURE}</span>
+      {inline && <span className="max-sm:hidden"> · </span>}
+      <span className={`font-semibold text-slate-800 ${inline ? 'max-sm:block' : 'mt-0.5 block'}`}>{AFFILIATE_DISCLOSURE}</span>
     </p>
   );
 }

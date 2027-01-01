@@ -7,6 +7,15 @@ export const TARGET = 22;
 /** 속도를 판단할 때 모아 보는 프레임 수. 가운데 값을 써서 한두 번 튀는 프레임은 무시 */
 export const SAMPLE = 7;
 
+/** 멈춘 화면 한 장의 최대 픽셀 수. 휴대폰 화면 전체를 2배율로 그리는 것보다 많아지지 않음 (그래픽 메모리 보호) */
+const STILL_PIXELS = 1_600_000;
+
+/**
+ * 멈춘 화면의 해상도 배율. 바뀔 때 한 장만 그리고 쉬므로, 움직일 때의 배율(base)보다 높여 기기 화면에 맞춰 선명하게 그린다.
+ * 화면 배율이 3인 휴대폰에서 표준 화질(1.25)로만 그리면 늘려 보여 주느라 모서리가 계단처럼 보인다.
+ */
+export const stillRatio = (base: number, area: number, most: number) => Math.max(base, Math.min(window.devicePixelRatio || 1, most, Math.sqrt(STILL_PIXELS / Math.max(1, area))));
+
 /** 이 기기에서 찾아 둔 해상도 단계 [실내뷰 기본 렌더, 실내뷰 후처리, 전체뷰] (화면을 다시 열어도 이어서 사용) */
 export const found = [0, 0, 0];
 

@@ -18,7 +18,20 @@ export const OVERVIEWS: Record<OverviewMode, { label: string; position: [number,
   corner: { label: '코너', position: [4.6, 3.4, -3.8], target: [0, 0.6, 0] },
 };
 
-type ControlsLike = { target: Vector3; update: () => void };
+type ControlsLike = { target: Vector3; dampingFactor: number; update: () => void };
+
+/** 손을 뗀 뒤 미끄러지다 멈추는 정도 (60분의 1초마다 줄어드는 비율) */
+const GLIDE = 0.1;
+
+/**
+ * 미끄러지는 시간을 기기 속도와 상관없이 같게 함. OrbitControls 는 프레임마다 같은 비율로 줄이므로,
+ * 그대로 두면 느린 휴대폰에서는 몇 초씩 미세하게 움직이느라 선명한 그림으로 바뀌지 않음
+ */
+function useSteadyGlide(controls: ControlsLike | null) {
+  useFrame((_, seconds) => {
+    if (controls) controls.dampingFactor = 1 - (1 - GLIDE) ** Math.min(12, Math.max(1, seconds * 60));
+  }, -2);
+}
 type Pose = { position: Vector3; target: Vector3 };
 
 /** 실내뷰에 들어가기 직전의 전체뷰 시점. 돌아오면 그대로 이어서 봄 */
@@ -121,6 +134,7 @@ export function ShowroomOrbit({ room }: { room: Room }) {
     [layout, controls, camera],
   );
 
+  useSteadyGlide(controls);
   const reach = useMemo(() => roomReach(room) + AROUND, [room]);
   useFrame(() => {
     rangeOverview(camera, reach);
@@ -140,7 +154,7 @@ export function ShowroomOrbit({ room }: { room: Room }) {
     home.current = null;
   };
 
-  return <OrbitControls makeDefault onStart={grab} enableDamping dampingFactor={0.1} minDistance={2} maxDistance={farthest(span(pose), 20)} maxPolarAngle={Math.PI / 2.05} />;
+  return <OrbitControls makeDefault onStart={grab} enableDamping dampingFactor={GLIDE} minDistance={2} maxDistance={farthest(span(pose), 20)} maxPolarAngle={Math.PI / 2.05} />;
 }
 
 /**
@@ -163,6 +177,7 @@ export function OverviewControls({ mode, nonce, room, veranda, phone, memory }: 
     return filledPose({ width, depth, wallHeight }, [p[0] - t[0], p[1] - t[1], p[2] - t[2]], across / clear, clear / tall, phone ? 0.96 : 0.92, veranda);
   }, [mode, width, depth, wallHeight, veranda, across, tall, phone]);
   const reach = useMemo(() => roomReach({ width, depth, wallHeight }, veranda) + AROUND, [width, depth, wallHeight, veranda]);
+  useSteadyGlide(controls);
   useFrame(() => rangeOverview(camera, reach));
   const touched = useRef(false);
   const latest = useRef({ key, controls });
@@ -211,7 +226,7 @@ export function OverviewControls({ mode, nonce, room, veranda, phone, memory }: 
       makeDefault
       target={OVERVIEWS.persp.target}
       enableDamping
-      dampingFactor={0.1}
+      dampingFactor={GLIDE}
       minDistance={2}
       maxDistance={farthest(filled ? span(filled) : roomReach(room, veranda) * 2.5, 16)}
       onStart={() => {

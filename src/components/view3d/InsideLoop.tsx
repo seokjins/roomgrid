@@ -9,7 +9,7 @@ import { repeatDaylight, showDaylight } from './daylight';
 import { holdEnvironment } from './environment';
 import { gpuCost, timeGpu } from './gpuSpeed';
 import { drawFrame, finishFrame, markMoved, useLookStore } from './look';
-import { SAMPLE, STEPS, TARGET, adapt, changed, drawsAsked, found } from './pace';
+import { SAMPLE, STEPS, TARGET, adapt, changed, drawsAsked, found, stillRatio } from './pace';
 import { requestShadowUpdate } from './shadowUpdate';
 import { capSunMap } from './sunMap';
 
@@ -29,6 +29,8 @@ const LATE = 3;
 const CALM = 140;
 /** 고화질로 멈췄을 때의 해상도 배율과 최대 픽셀 수 (그래픽 메모리 보호) */
 const SHARP = { ratio: 1.5, pixels: isMobileGPU() ? MOBILE_LIMIT.pixels : 3_200_000 };
+/** 휴대폰처럼 작은 화면은 멈췄을 때 여기까지 */
+const STILL = 2;
 /** 재생 중 매 프레임 방 전체를 새로 그려도 되는 그래픽 장치인지: 한 장에 이만큼(ms) 안에 그릴 수 있을 때 */
 const BUDGET = { sharp: 9.5, plain: 11.5 };
 /** 재생을 멈추고 이만큼 지나면 미리 그린 그림의 메모리를 돌려줌 (ms) */
@@ -58,7 +60,7 @@ function chooseMap(size: number) {
  *    느린 장치는 미리 그려 둔 두 시각의 그림에 지금의 햇빛 그림자를 입힌다 (dayBlend).
  *  - 카메라나 가구가 움직일 때: 화면 전체가 벽·바닥이라 무거우므로, 재생 중이 아니면 기기 속도에 맞춰 해상도를 잠깐 낮춘다.
  */
-export function InsideLoop({ high }: { high: boolean }) {
+export function InsideLoop({ high, sharp }: { high: boolean; sharp: boolean }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -150,7 +152,7 @@ export function InsideLoop({ high }: { high: boolean }) {
       stopBlend();
       if (s.sharp || now - s.moved < SETTLE) return;
       chooseMap(Infinity);
-      draw(still, true, false);
+      draw(sharp ? stillRatio(still, area, STILL) : still, true, false);
       s.sharp = s.shaded = true;
       return;
     }
