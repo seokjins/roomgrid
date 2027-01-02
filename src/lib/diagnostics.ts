@@ -3,7 +3,7 @@ import type { Furniture, Opening, Rect, Room, WallFrame } from '../types/layout'
 import { blocksWalkway } from './access';
 import { BATH_FRONT, alongWall, bathDoorOf, bathDoorRoom, bathFront, bathroomOf } from './bathroom';
 import { footprintParts, restHeight, surfaceUnder, topOf } from './footprints';
-import { doorSwing, doorwayRect, footprint, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
+import { doorSwing, doorwayRect, footprint, partIn, rectIntersectsSwing, rectsOverlap, wallFrame } from './geometry';
 import { innerSwings, swingHitsRoom } from './innerWalls';
 import { OPENING_LABEL } from './openings';
 import { frameOpeningOverlaps, framesOverlap } from './wallFrames';
@@ -37,9 +37,17 @@ function doorBlockers(door: Pick<Opening, 'wall' | 'offset' | 'width'>, room: Ro
   const { origin, dir, normal } = wallFrame(door.wall, room);
   const [start, end] = [door.offset, door.offset + door.width];
   const spans: { f: Furniture; a: number; b: number }[] = [];
+  const [p, q] = [
+    { x: origin.x + dir.x * start, y: origin.y + dir.y * start },
+    { x: origin.x + dir.x * end + normal.x * DOOR_FRONT, y: origin.y + dir.y * end + normal.y * DOOR_FRONT },
+  ];
+  const front: Rect = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) };
   for (const f of furniture) {
     if (isMovableSeat(f.type) || surfaceUnder(f, furniture)) continue;
-    for (const r of footprintParts(f)) {
+    for (const whole of footprintParts(f)) {
+      // 비스듬한 가구는 문 앞에 들어온 모서리만큼만 막음
+      const r = partIn(whole, front);
+      if (!r) continue;
       const along = [r.x, r.x + r.w].map((x) => (x - origin.x) * dir.x).map((v, i) => v + ([r.y, r.y + r.h][i] - origin.y) * dir.y);
       const deep = [r.x, r.x + r.w].map((x, i) => (x - origin.x) * normal.x + ([r.y, r.y + r.h][i] - origin.y) * normal.y);
       const [a, b] = [Math.max(start, Math.min(...along)), Math.min(end, Math.max(...along))];
@@ -71,7 +79,7 @@ function bathDoorway(bath: Furniture, furniture: Furniture[], hosts: (string | u
   furniture.forEach((f, i) => {
     if (f.id === bath.id || hosts[i]) return;
     if (parts[i].some((r) => rectsOverlap(r, front))) items.push(f);
-    for (const r of parts[i]) if (rectsOverlap(r, near)) spans.push({ f, a: Math.max(start, flat ? r.x : r.y), b: Math.min(end, flat ? r.x + r.w : r.y + r.h) });
+    for (const r of parts[i].flatMap((p) => (rectsOverlap(p, near) ? partIn(p, near) ?? [] : []))) spans.push({ f, a: Math.max(start, flat ? r.x : r.y), b: Math.min(end, flat ? r.x + r.w : r.y + r.h) });
   });
   spans.sort((p, q) => p.a - q.a);
   let [at, widest] = [start, 0];

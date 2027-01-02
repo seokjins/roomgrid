@@ -1,8 +1,8 @@
 import { isRoundType, isTabletop } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Point, Room, Rotation, Veranda } from '../types/layout';
+import type { Furniture, Opening, Point, Room, Veranda } from '../types/layout';
 import { TABLES, footprintParts, isTable, overTop, tableUnder } from './footprints';
 import { tvWidth, vanityMirror } from './furnitureSize';
-import { clamp, footprint, footprintSize, rectsOverlap } from './geometry';
+import { clamp, footprint, footprintSize, isTilted, normalizeAngle, rectsOverlap, spin } from './geometry';
 import { curtainOver } from './treatments';
 import { inVeranda, seatOut } from './veranda';
 
@@ -11,7 +11,6 @@ import { inVeranda, seatOut } from './veranda';
  * 어느 가구 위에 있는지는 footprints 의 tableUnder 가 지금 자리에서 구한다.
  */
 
-const spin = ({ x, y }: Point, rotation: number): Point => (rotation === 90 ? { x: -y, y: x } : rotation === 180 ? { x: -x, y: -y } : rotation === 270 ? { x: y, y: -x } : { x, y });
 /** 방 좌표의 점을 가구의 회전 전 좌표(중심 원점)로 */
 const toLocal = (p: Point, f: Furniture): Point => spin({ x: p.x - f.x, y: p.y - f.y }, (360 - f.rotation) % 360);
 const fromLocal = (p: Point, f: Furniture): Point => {
@@ -25,6 +24,11 @@ export function nearestOn(table: Furniture, p: Point, item: Furniture): Point {
     const r = Math.max(0, (table.w - Math.max(item.w, item.d)) / 2);
     const d = Math.hypot(p.x - table.x, p.y - table.y);
     return d <= r ? p : { x: table.x + ((p.x - table.x) * r) / d, y: table.y + ((p.y - table.y) * r) / d };
+  }
+  // 비스듬한 상판은 상판을 똑바로 놓고 본 좌표에서 찾은 뒤 되돌림
+  if (isTilted(table)) {
+    const flat = { ...table, x: 0, y: 0, rotation: 0 };
+    return fromLocal(nearestOn(flat, toLocal(p, table), { ...item, rotation: normalizeAngle(item.rotation - table.rotation) }), table);
   }
   const { fw, fd } = footprintSize(item);
   const fit = (v: number, start: number, len: number, mine: number) => (len <= mine ? start + len / 2 : clamp(v, start + mine / 2, start + len - mine / 2));
@@ -62,7 +66,7 @@ export function carryRiders(before: Furniture[], after: Furniture[], room: Room,
     }
     const local = toLocal(item, from);
     const at = fromLocal({ x: (local.x * to.w) / from.w, y: (local.y * to.d) / from.d }, to);
-    const moved: Furniture = { ...cur, rotation: ((item.rotation + to.rotation - from.rotation + 360) % 360) as Rotation, x: at.x, y: at.y };
+    const moved: Furniture = { ...cur, rotation: normalizeAngle(item.rotation + to.rotation - from.rotation), x: at.x, y: at.y };
     const shrunk = to.w < from.w || to.d < from.d;
     const seated = keepInside(shrunk || !overTop(to, moved) ? { ...moved, ...nearestOn(to, moved, moved) } : moved, room, veranda);
     carried.set(item.id, cur.x === seated.x && cur.y === seated.y && cur.rotation === seated.rotation ? cur : seated);
@@ -84,7 +88,7 @@ export function standOff(item: Furniture, table: Furniture): Point {
   const block = standing(table);
   if (!block) return { x: 0, y: 0 };
   const at = toLocal(item, table);
-  const { fw, fd } = footprintSize({ ...item, rotation: ((item.rotation - table.rotation + 360) % 360) as Rotation });
+  const { fw, fd } = footprintSize({ ...item, rotation: normalizeAngle(item.rotation - table.rotation) });
   const short = -table.d / 2 + block.depth + fd / 2 - at.y;
   return Math.abs(at.x) - fw / 2 < block.half && short > 0 ? spin({ x: 0, y: short }, table.rotation) : { x: 0, y: 0 };
 }

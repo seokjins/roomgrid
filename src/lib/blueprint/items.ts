@@ -1,7 +1,7 @@
 import { CATALOG_ORDER, furnitureName, isBuilt, isFloorDecor, isRoundType, planName } from '../../data/furnitureCatalog';
 import type { Furniture, Room, WallFrame } from '../../types/layout';
 import { SIZE_PRESETS, activePresetId, isRoundRug } from '../furnitureSize';
-import { wallFrame } from '../geometry';
+import { tiltNote, wallFrame } from '../geometry';
 
 /** 치수 도면의 번호 하나: 도면의 번호 배지와 아래 치수표의 한 줄이 같은 번호를 씀 */
 export interface DrawingItem {
@@ -30,7 +30,7 @@ const isRound = (f: Furniture) => isRoundType(f.type) || (f.type === 'rug' && is
 /** 가로 × 깊이 × 높이. 둥근 것은 지름 × 높이, 러그는 두께를 적지 않음 */
 function sizeOf(f: Furniture): string {
   const plan = isRound(f) ? `지름 ${f.w}` : `${f.w} × ${f.d}`;
-  return `${plan}${isFloorDecor(f.type) ? '' : ` × ${f.h}`} cm`;
+  return `${plan}${isFloorDecor(f.type) ? '' : ` × ${f.h}`} cm${tiltNote(f)}`;
 }
 
 /**
@@ -46,7 +46,7 @@ export function numberItems(room: Room, furniture: readonly Furniture[], frames:
   };
   const pictures = [...frames].sort((a, b) => at(a).y - at(b).y || at(a).x - at(b).x);
   return [
-    ...goods.map((f) => ({ furniture: f, short: planName(f), shortSize: isRound(f) ? `Ø${f.w}` : `${f.w}×${f.d}`, name: furnitureName(f) + kindOf(f), size: sizeOf(f) })),
+    ...goods.map((f) => ({ furniture: f, short: planName(f), shortSize: isRound(f) ? `Ø${f.w}` : `${f.w}×${f.d}${tiltNote(f)}`, name: furnitureName(f) + kindOf(f), size: sizeOf(f) })),
     ...pictures.map((w) => ({ frame: w, short: '액자', shortSize: `${w.width}×${w.height}`, name: '벽걸이 액자', size: `${w.width} × ${w.height} cm` })),
   ].map((item, i) => ({ no: i + 1, ...item }));
 }

@@ -1,6 +1,6 @@
 import type { Facing, Furniture, Opening, Rect, Room } from '../types/layout';
 import { footprintParts, rectGap } from './footprints';
-import { footprint, wallFrame } from './geometry';
+import { footprint, spin, wallFrame } from './geometry';
 import { WALL_PLAN_LABEL } from './openings';
 import { FACING_LABEL, wallFacing } from './sun';
 import { roomItems } from './veranda';
@@ -26,10 +26,9 @@ type Vec = { x: number; y: number };
  * 가구 로컬 '앞쪽(-y)'을 회전시킨 평면 방향.
  * 책상: 앉은 사람이 바라보는 방향(모니터 쪽) / 침대: 머리(헤드) 방향
  */
-function headingOf(rotation: number): Vec {
-  const t = (rotation * Math.PI) / 180;
-  return { x: Math.round(Math.sin(t)), y: Math.round(-Math.cos(t)) };
-}
+const headingOf = (rotation: number): Vec => spin({ x: 0, y: -1 }, rotation);
+/** 이만큼(약 41° 이내) 창 쪽을 향해야 마주 본 것으로 봄. 45° 로 비스듬한 책상은 어느 벽도 마주 보지 않음 */
+const TOWARD = 0.75;
 
 function spanOnWall(rect: Rect, dir: Vec): [number, number] {
   return dir.x !== 0 ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h];
@@ -96,8 +95,8 @@ export function getCoaching(room: Room, openings: Opening[], all: Furniture[], f
         // 북향 창은 직사광선이 거의 들지 않으므로 제외
         const when = GLARE_WHEN[winFacing];
         if (!when) continue;
-        const facingWindow = dot > 0.7 && overlapLength(span, [winSpan[0] - 20, winSpan[1] + 20]) > 0 && dist <= 150;
-        const backlit = dot < -0.7 && overlapLength(span, [winSpan[0] - 30, winSpan[1] + 30]) > 0 && dist <= 250;
+        const facingWindow = dot > TOWARD && overlapLength(span, [winSpan[0] - 20, winSpan[1] + 20]) > 0 && dist <= 150;
+        const backlit = dot < -TOWARD && overlapLength(span, [winSpan[0] - 30, winSpan[1] + 30]) > 0 && dist <= 250;
         if (!facingWindow && !backlit) continue;
         if (result.has(`glare:${f.id}`)) continue;
         result.set(`glare:${f.id}`, {
@@ -110,7 +109,7 @@ export function getCoaching(room: Room, openings: Opening[], all: Furniture[], f
             : `${label}을 등지고 앉으면 모니터에 햇빛이 반사되는 역광 배치예요. 책상을 창과 직각으로 두거나 블라인드를 활용하세요.`,
         });
       } else {
-        const headTowardWindow = dot > 0.7 && dist <= 30 && overlapLength(span, winSpan) >= 10;
+        const headTowardWindow = dot > TOWARD && dist <= 30 && overlapLength(span, winSpan) >= 10;
         if (!headTowardWindow || result.has(`draft:${f.id}`)) continue;
         const text = DRAFT_TEXT[winFacing];
         result.set(`draft:${f.id}`, {

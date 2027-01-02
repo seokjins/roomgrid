@@ -1,5 +1,6 @@
 import { furnitureName, isBathroom, isTabletop } from '../../data/furnitureCatalog';
 import { frameColor, planFill } from '../../lib/colors';
+import { tiltNote } from '../../lib/geometry';
 import { OPENING_LABEL } from '../../lib/openings';
 import { useBackLayer } from '../../hooks/useBackLayer';
 import { useRotateTap } from '../../hooks/useRotateTap';
@@ -63,7 +64,7 @@ export function MobileSelectionBar({ flush = false }: { flush?: boolean }) {
 
   const name = item ? furnitureName(item) : opening ? OPENING_LABEL[opening.kind] : veranda ? '베란다' : entryway ? '현관' : '벽걸이 액자';
   const swatch = item ? planFill(item) : opening ? KIND_COLOR[opening.kind] : veranda ? VERANDA_COLOR : entryway ? entrywayTile(entryway.tile).color : frameColor(frame!);
-  const dims = item ? `${item.w}×${item.d}` : veranda ? `깊이 ${veranda.depth}` : entryway ? entryway.step ? `단차 ${entryway.step}` : '타일 바닥' : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
+  const dims = item ? `${item.w}×${item.d}${tiltNote(item)}` : veranda ? `깊이 ${veranda.depth}` : entryway ? entryway.step ? `단차 ${entryway.step}` : '타일 바닥' : `${(opening ?? frame)!.width}×${(opening ?? frame)!.height}`;
   const lockable = item ?? veranda ?? entryway;
   const sizeLabel = item ? (isBathroom(item.type) ? '크기·문' : isTabletop(item.type) ? '전원·빛' : '크기·색') : opening ? '크기/위치' : veranda ? '중문·바닥재' : entryway ? '크기·타일' : '편집';
 

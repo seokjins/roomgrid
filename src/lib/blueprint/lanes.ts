@@ -1,6 +1,6 @@
 import { isBuilt, isFloorDecor } from '../../data/furnitureCatalog';
-import type { Furniture, Opening, Rect, Room } from '../../types/layout';
-import { footprint, rectsOverlap } from '../geometry';
+import type { Furniture, Opening, Point, Rect, Room } from '../../types/layout';
+import { beam, footprint, rectsOverlap } from '../geometry';
 import { passageRuns, type PassageRun } from '../passage';
 
 /** 도면에 화살표로 그릴 통로 하나 */
@@ -13,6 +13,8 @@ export interface Lane {
   from: number;
   to: number;
   at: number;
+  /** 비스듬한 가구 옆의 통로: 가장 좁은 곳의 양 끝 (from·to·at 대신) */
+  line?: readonly [Point, Point];
 }
 
 const MOST = 4;
@@ -47,6 +49,12 @@ export function pickLanes(room: Room, furniture: Furniture[], openings: Opening[
     const across = isAcross(run);
     const { area } = run;
     const [from, to] = across ? [area.x, area.x + area.w] : [area.y, area.y + area.h];
+    if (run.line) {
+      // 가장 좁은 곳이 한 군데뿐이라 옮겨 볼 자리가 없음
+      const lane: Lane = { width: Math.round(run.width), across, from, to, at: 0, line: run.line };
+      if (!things.some((s) => rectsOverlap(s, beam(...run.line!, 3, 1))) && [0, 1, 2].some((tidy) => fits(lane, tidy))) picked.push({ run, lane });
+      continue;
+    }
     const [start, len] = across ? [area.y, area.h] : [area.x, area.w];
     // 구간의 가운데에서 양 끝으로 가며 자리를 찾음
     const steps = Math.floor((len / 2 - 8) / 6);

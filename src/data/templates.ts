@@ -238,6 +238,7 @@ export function showroomStore(id: TemplateId): LayoutStore {
       ...layout,
       select: (next) => setState({ selectedId: next && items.has(next) ? next : null }),
       rotateFurniture: () => {},
+      turnFurniture: () => {},
     });
     stores.set(id, store);
   }

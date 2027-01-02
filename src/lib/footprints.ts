@@ -1,17 +1,10 @@
 import { isFloorDecor, isRoundType, isTabletop } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, Point, Rect, Room } from '../types/layout';
 import { cornerDeskParts, vanityTop } from './furnitureSize';
-import { footprint } from './geometry';
+import { cornersOf, footprint, insideBox, isTilted, nearestPair, placeRect, spin, unitOf } from './geometry';
 import { doorPillars, doorSpan } from './innerDoor';
 
-/** 로컬 사각형(중심 원점)을 가구 위치·회전에 맞춰 방 좌표로 */
-export function placeRect(r: Rect, f: Furniture): Rect {
-  const cx = r.x + r.w / 2;
-  const cy = r.y + r.h / 2;
-  const [x, y] = f.rotation === 90 ? [-cy, cx] : f.rotation === 180 ? [-cx, -cy] : f.rotation === 270 ? [cy, -cx] : [cx, cy];
-  const [w, h] = f.rotation % 180 === 0 ? [r.w, r.h] : [r.h, r.w];
-  return { x: f.x + x - w / 2, y: f.y + y - h / 2, w, h };
-}
+export { placeRect };
 
 /**
  * 가구가 실제로 차지하는 바닥. 대부분 사각형 하나이고, ㄱ자 책상은 상판 두 개로 나눠
@@ -38,7 +31,7 @@ const EDGE = 0.01;
 /** 이 점이 가구의 상판 위인지 (원형 테이블은 원, ㄱ자 책상은 ㄱ자) */
 export function overTop(table: Furniture, { x, y }: Point): boolean {
   if (isRoundType(table.type)) return Math.hypot(x - table.x, y - table.y) <= table.w / 2 + EDGE;
-  return footprintParts(table).some((r) => x >= r.x - EDGE && x <= r.x + r.w + EDGE && y >= r.y - EDGE && y <= r.y + r.h + EDGE);
+  return footprintParts(table).some((r) => insideBox({ x, y }, r, EDGE));
 }
 
 /**
@@ -66,7 +59,7 @@ export function withoutRiders(furniture: Furniture[]): Furniture[] {
 /** 미니 화분을 올려 둘 수 있는 가구 */
 const SURFACES: FurnitureType[] = ['desk', 'cornerDesk', 'nightstand', 'drawers', 'tvStand', 'cafeTable', 'floorTable', 'bookshelf'];
 
-const contains = (o: Rect, r: Rect) => r.x >= o.x - 1 && r.y >= o.y - 1 && r.x + r.w <= o.x + o.w + 1 && r.y + r.h <= o.y + o.h + 1;
+const contains = (o: Rect, r: Rect) => cornersOf(r).every((p) => insideBox(p, o, 1));
 
 /** 상판 위에 올린 소품을 받치는 가구. 책상 스탠드는 중심이 상판 위에 있을 때, 미니 화분은 상판 안에 완전히 들어왔을 때 */
 export function surfaceUnder(f: Furniture, furniture: Furniture[]): Furniture | null {
@@ -81,12 +74,17 @@ export function surfaceUnder(f: Furniture, furniture: Furniture[]): Furniture | 
  * 러그는 가구 아래에 그려지므로 가운데에 둔 글자는 침대·책상에 잘려 보일 수 있다.
  */
 export function rugLabelSpot(rug: Furniture, furniture: Furniture[], w: number, h: number): Rect | null {
-  const { w: rw, h: rh } = footprint(rug);
+  const tilted = isTilted(rug);
+  const { w: rw, h: rh } = tilted ? { w: rug.w, h: rug.d } : footprint(rug);
   const size = { w: Math.min(w, rw - 12), h: Math.min(h, rh - 12) };
   const covers = furniture.filter((f) => !isFloorDecor(f.type)).flatMap(footprintParts);
-  const [dx, dy] = [(rw - size.w) / 2 - 10, (rh - size.h) / 2 - 10];
+  // 비스듬한 러그에서는 똑바로 쓴 글자가 러그의 가로·세로로 차지하는 폭
+  const { c, s } = unitOf(tilted ? rug.rotation : 0);
+  const [bw, bh] = [size.w * Math.abs(c) + size.h * Math.abs(s), size.w * Math.abs(s) + size.h * Math.abs(c)];
+  const [dx, dy] = [(rw - bw) / 2 - 10, (rh - bh) / 2 - 10];
   for (const [kx, ky] of [[0, 0], [0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-    const r = { x: kx * Math.max(0, dx) - size.w / 2, y: ky * Math.max(0, dy) - size.h / 2, ...size };
+    const at = spin({ x: kx * Math.max(0, dx), y: ky * Math.max(0, dy) }, tilted ? rug.rotation : 0);
+    const r = { x: at.x - size.w / 2, y: at.y - size.h / 2, ...size };
     if (covers.every((c) => rectGap(c, { ...r, x: r.x + rug.x, y: r.y + rug.y }) > 0)) return r;
   }
   return null;
@@ -100,7 +98,13 @@ export function sideLabelSpot(item: Furniture, furniture: Furniture[], room: Roo
   const { w: fw, h: fh } = footprint(item);
   const lying = fw >= fh;
   const covers = [...furniture.filter((f) => f.id !== item.id && !isFloorDecor(f.type)).flatMap(footprintParts), ...taken];
-  const spots: Rect[] = [1, -1].flatMap((side) =>
+  /** 비스듬한 몸체: 앞뒤 면에서 글자가 닿지 않을 만큼만 떨어진 자리 */
+  const leaning = () => {
+    const { c, s } = unitOf(item.rotation);
+    const off = item.d / 2 + gap + (w * Math.abs(s) + h * Math.abs(c)) / 2;
+    return [1, -1].flatMap((side) => [0, -1, 1].map((k) => spin({ x: (k * item.w) / 4, y: side * off }, item.rotation)).map((p) => ({ x: p.x - w / 2, y: p.y - h / 2, w, h })));
+  };
+  const spots: Rect[] = isTilted(item) ? leaning() : [1, -1].flatMap((side) =>
     [0, -1, 1].map((k) =>
       lying
         ? { x: -w / 2 + (k * Math.max(0, fw - w)) / 2, y: side > 0 ? fh / 2 + gap : -fh / 2 - gap - h, w, h }
@@ -114,8 +118,9 @@ export function sideLabelSpot(item: Furniture, furniture: Furniture[], room: Roo
   return spots.find(clear) ?? null;
 }
 
-/** 두 사각형 사이의 빈 거리 (겹치면 0) */
+/** 두 사각형 사이의 빈 거리 (겹치면 0). 비스듬한 것은 꼭짓점과 변 사이의 최단 거리 */
 export function rectGap(a: Rect, b: Rect): number {
+  if (a.corners || b.corners) return nearestPair(a, b).gap;
   const dx = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), 0);
   const dy = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h), 0);
   return Math.hypot(dx, dy);

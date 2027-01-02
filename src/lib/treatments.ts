@@ -1,7 +1,7 @@
 import { isStructure, takesFloor } from '../data/furnitureCatalog';
 import type { CurtainState, Furniture, Opening, Room, Wall, WindowOpening, WindowTreatment } from '../types/layout';
 import { footprintParts, placeRect, tableUnder, topOf } from './footprints';
-import { footprint, rectsOverlap, wallFrame } from './geometry';
+import { besideWall, footprint, partIn, rectsOverlap, wallFrame } from './geometry';
 import { treatmentOf } from './openings';
 
 /** 커튼·블라인드가 창을 덮는 모양 (순수 함수, 단위 cm · 벽 로컬 좌표) */
@@ -170,7 +170,9 @@ function neighbors(win: WindowOpening, span: [number, number], reach: number, wa
       ? []
       : [...footprintParts(f).map((r) => ({ r, h: reachUp(f, furniture) })), ...headboard(f)]
           .filter(({ r }) => rectsOverlap(r, strip))
-          .map(({ r, h }) => {
+          .map(({ r: whole, h }) => {
+            // 비스듬한 가구는 커튼 자리까지 들어온 모서리만
+            const r = partIn(whole, strip) ?? whole;
             const along = [r.x, r.x + r.w].flatMap((x) => [r.y, r.y + r.h].map((y) => (x - origin.x) * dir.x + (y - origin.y) * dir.y));
             const out = [r.x, r.x + r.w].flatMap((x) => [r.y, r.y + r.h].map((y) => (x - origin.x) * normal.x + (y - origin.y) * normal.y));
             const [a, b] = [Math.min(...along), Math.max(...along)];
@@ -268,14 +270,17 @@ export function curtainOver(item: Furniture, room: Room, openings: Opening[]): S
   for (const win of openings) {
     if (win.kind !== 'window' || !isCurtain(treatmentOf(win))) continue;
     const flat = win.wall === 'N' || win.wall === 'S';
-    const [a, b] = flat ? [r.x, r.x + r.w] : [r.y, r.y + r.h];
-    const gap = { N: r.y, W: r.x, S: room.depth - r.y - r.h, E: room.width - r.x - r.w }[win.wall];
     const layers = layersOf(win);
     // 주름이 흔들리는 만큼 여유
-    const over = reachOf(layers) + 1.5 - gap;
+    const reach = reachOf(layers) + 1.5;
+    const beside = besideWall(r, win.wall, room, reach);
+    if (!beside) continue;
+    const { gap, from: a, to: b } = beside;
+    const over = reach - gap;
     const length = flat ? room.width : room.depth;
     if (over <= 0 || !layers.some((l) => panelsOf(l.cover[curtainStateOf(win)], win.offset, win.offset + win.width, length).some((p) => p[0] < b && p[1] > a))) continue;
-    const side = (WALL_ORDER.indexOf(win.wall) - item.rotation / 90 + 4) % 4;
+    // 비스듬하면 그 벽을 가장 마주 보는 면
+    const side = (WALL_ORDER.indexOf(win.wall) - Math.round(item.rotation / 90) + 8) % 4;
     out[side] = Math.max(out[side], over);
   }
   return out;

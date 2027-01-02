@@ -1,7 +1,7 @@
 import type { Furniture, Point, Rect, Room } from '../types/layout';
 import { isBathroom, isTabletop, takesFloor } from '../data/furnitureCatalog';
 import { footprintParts, tableUnder } from './footprints';
-import { clamp, footprint, footprintSize, GRID, snap } from './geometry';
+import { clamp, cornersOf, footprint, footprintSize, GRID, snap, spanAt } from './geometry';
 
 /**
  * 2D 평면 이동 보조 (순수 함수): 정렬 스냅 · 정렬 가이드선 · 이격 거리.
@@ -173,18 +173,57 @@ export interface Clearance {
   nearest: boolean;
 }
 
+/** 비스듬한 가구가 끼었을 때 한 방향의 빈 거리: 꼭짓점이 지나는 줄마다 재서 가장 짧은 곳 */
+function slantedClearance(me: Rect, others: Rect[], axis: Axis, sign: 1 | -1, roomLen: number): Pick<Clearance, 'from' | 'to' | 'cross' | 'gap'> {
+  const cross: Axis = axis === 'x' ? 'y' : 'x';
+  const [c0, c1] = [startOf(me, cross), startOf(me, cross) + lenOf(me, cross)];
+  const edgeAt = (c: number) => spanAt(me, cross, c)?.[sign < 0 ? 0 : 1];
+  let best = { gap: Infinity, edge: 0, cross: 0 };
+  const measure = (lines: number[], facing: (c: number) => number | undefined) => {
+    const hits = lines.flatMap((c) => {
+      const [edge, far] = [edgeAt(c), facing(c)];
+      if (edge === undefined || far === undefined) return [];
+      const gap = (far - edge) * sign;
+      return gap < -EPS ? [] : [{ gap, edge, cross: c }];
+    });
+    if (!hits.length) return;
+    const gap = Math.min(...hits.map((h) => h.gap));
+    if (gap >= best.gap) return;
+    // 나란한 면이면 마주 본 구간의 가운데에서
+    const ties = hits.filter((h) => h.gap < gap + EPS);
+    const mid = (Math.min(...ties.map((h) => h.cross)) + Math.max(...ties.map((h) => h.cross))) / 2;
+    best = { gap, edge: edgeAt(mid) ?? ties[0].edge, cross: mid };
+  };
+  const mine = cornersOf(me).map((p) => p[cross]);
+  measure(mine, () => (sign < 0 ? 0 : roomLen));
+  for (const o of others) {
+    const [o0, o1] = [Math.max(c0, startOf(o, cross)), Math.min(c1, startOf(o, cross) + lenOf(o, cross))];
+    if (o1 - o0 <= EPS) continue;
+    const lines = [o0, o1, ...mine, ...cornersOf(o).map((p) => p[cross])].filter((c) => c >= o0 && c <= o1);
+    measure(lines, (c) => spanAt(o, cross, c)?.[sign < 0 ? 1 : 0]);
+  }
+  const { gap, edge } = best;
+  return { gap: Number.isFinite(gap) ? gap : 0, cross: best.cross, from: Math.min(edge, edge + sign * gap), to: Math.max(edge, edge + sign * gap) };
+}
+
 /** 가구 네 면에서 가장 먼저 만나는 벽·가구까지의 빈 거리 (붙어 있는 면은 제외) */
 export function clearances(item: Furniture, room: Room, furniture: Furniture[]): Clearance[] {
   const me = footprint(item);
   // 러그는 가구 밑에, 벽걸이 에어컨은 가구 위에 있으므로 벽까지의 거리만 잼
   const others = !takesFloor(item.type) ? [] : neighbours(item, furniture).flatMap(footprintParts);
   const list: Clearance[] = [];
+  const slanted = !!me.corners || others.some((o) => o.corners);
 
   for (const axis of ['x', 'y'] as Axis[]) {
     const cross: Axis = axis === 'x' ? 'y' : 'x';
     const c0 = startOf(me, cross);
     const c1 = c0 + lenOf(me, cross);
     for (const sign of [-1, 1] as const) {
+      if (slanted) {
+        const hit = slantedClearance(me, others, axis, sign, axis === 'x' ? room.width : room.depth);
+        if (hit.gap >= 0.5) list.push({ ...hit, axis, sign, nearest: false });
+        continue;
+      }
       const edge = sign < 0 ? startOf(me, axis) : startOf(me, axis) + lenOf(me, axis);
       let gap = sign < 0 ? edge : (axis === 'x' ? room.width : room.depth) - edge;
       let at = (c0 + c1) / 2;

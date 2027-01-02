@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, MeshBasicMaterial, ShapeUtils, Vector2, type Mesh } from 'three';
 import { isFloorDecor, isRoundType } from '../../data/furnitureCatalog';
 import { cornerDeskParts, isRoundRug } from '../../lib/furnitureSize';
-import { footprint, footprintSize } from '../../lib/geometry';
+import { footprint, footprintSize, spin } from '../../lib/geometry';
 import { toZone, zoneOf } from '../../lib/veranda';
 import { useLayoutStore } from '../../store/layoutStore';
 import type { Furniture, Room } from '../../types/layout';
@@ -36,10 +36,9 @@ function outline(item: Pick<Furniture, 'type' | 'w' | 'd' | 'h' | 'rotation'>, r
     const elbow = main.y + main.h;
     points = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [side.x, d / 2], [side.x, elbow], [-w / 2, elbow]];
   } else points = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
-  const turn = { 0: (x: number, y: number) => [x, y], 90: (x: number, y: number) => [-y, x], 180: (x: number, y: number) => [-x, -y], 270: (x: number, y: number) => [y, -x] }[item.rotation];
   return points.map(([x, y]) => {
-    const [a, b] = turn(x, y);
-    return new Vector2(M(a), M(b));
+    const p = spin({ x, y }, item.rotation);
+    return new Vector2(M(p.x), M(p.y));
   });
 }
 

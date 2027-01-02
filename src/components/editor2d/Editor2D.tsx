@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useCoaching } from '../../hooks/useCoaching';
 import { useConflicts } from '../../hooks/useConflicts';
 import { TOUCH_EDIT_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
-import { useRotateTap } from '../../hooks/useRotateTap';
 import { isBathroom, isBuilt, isFloorDecor, isTabletop, isWallMounted } from '../../data/furnitureCatalog';
 import { floorShownColor } from '../../data/interiorCatalog';
 import { bathPlan } from '../../lib/bathroom';
@@ -10,7 +9,7 @@ import { planFloorTint } from '../../lib/colors';
 import { BATH_DOORWAY } from '../../lib/diagnostics';
 import { isTable, rugLabelSpot, sideLabelSpot, surfaceUnder } from '../../lib/footprints';
 import { isThin } from '../../lib/furnitureSize';
-import { footprint, footprintSize } from '../../lib/geometry';
+import { footprint, isTilted } from '../../lib/geometry';
 import { innerDoorLabelSpot, innerSwings } from '../../lib/innerWalls';
 import { snapOffset } from '../../lib/openings';
 import { PLAN_SVG_ATTR, SCREEN_ONLY_ATTR } from '../../lib/planCapture';
@@ -27,6 +26,7 @@ import { besideRiders } from './plan/riderLabel';
 import { bathLabelSpot } from './plan/BathroomSymbol';
 import { FrameSymbol } from './plan/FrameSymbol';
 import { LockBadge } from './plan/LockBadge';
+import { RotateHandle } from './RotateHandle';
 import { MoveGuides } from './plan/MoveGuides';
 import { OpeningSymbol } from './plan/OpeningSymbol';
 import { PlanBase } from './plan/PlanBase';
@@ -40,8 +40,6 @@ import { VerandaPlan } from './plan/VerandaPlan';
 const WALL_SWITCH_HYSTERESIS = 15;
 /** 마우스는 4px 만 움직여도 드래그 시작 (손가락·펜은 TAP_SLOP_PX = 10px) */
 const DRAG_SLOP_MOUSE_PX = 4;
-/** 회전 핸들을 가구 모서리에서 대각선으로 띄우는 거리(화면 px): 44px 터치 원이 가구 몸체를 덮지 않게 (22/√2 ≈ 16) */
-const HANDLE_OFFSET_PX = 16;
 /** 방향키로 옮긴 뒤 정렬선·이격 거리를 보여 두는 시간 */
 const NUDGE_GUIDE_MS = 1500;
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -86,47 +84,11 @@ function pickWall(p: Point, current: Wall, room: Room, veranda: Veranda | null):
   return best !== current && dist[best] + WALL_SWITCH_HYSTERESIS < dist[current] ? best : current;
 }
 
-/**
- * 선택한 가구 오른쪽 위 모서리의 원형 회전 핸들 (휴대폰·터치 기기).
- * 화면 기준 지름 28px 아이콘 + 44px 터치 영역. 터치 원이 가구 몸체를 덮지 않게 모서리에서 띄워 두고,
- * 누르는 순간·클릭 모두 전파를 막아 드래그·선택 해제와 겹치지 않음 (겹친 클릭은 한 번만 회전).
- */
-function RotateHandle({ item, unit }: { item: Furniture; unit: number }) {
-  const tap = useRotateTap(item.id);
-  const rotateFurniture = useLayoutStore((s) => s.rotateFurniture);
-  const { fw, fd } = footprintSize(item);
-  const off = HANDLE_OFFSET_PX * unit;
-  const cx = item.x + fw / 2 + off;
-  const cy = item.y - fd / 2 - off;
-  return (
-    <g
-      transform={`translate(${cx} ${cy})`}
-      role="button"
-      tabIndex={0}
-      aria-label="90° 회전"
-      data-rotate-handle={item.id}
-      style={{ cursor: 'pointer' }}
-      onPointerDown={(e) => {
-        tap.onPointerDown(e);
-        e.preventDefault();
-      }}
-      onClick={tap.onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          rotateFurniture(item.id);
-        }
-      }}
-    >
-      <circle r={22 * unit} fill="transparent" pointerEvents="all" />
-      <g transform={`scale(${unit})`} pointerEvents="none">
-        <circle r={14} fill="#4f46e5" stroke="#ffffff" strokeWidth={2} />
-        <path d="M5.2 2.4A5.6 5.6 0 1 1 3.9 -4" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
-        <path d="M5.4 -7.2 L4.4 -3.1 L0.4 -4.4" fill="none" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </g>
-  );
-}
+/** 자물쇠를 걸 자리. 비스듬한 가구는 감싸는 네모가 아니라 가구의 모서리에 */
+const badgeRect = (f: Furniture): Rect => {
+  const r = footprint(f);
+  return isTilted(f) && r.corners ? { ...r.corners[0], w: 0, h: 0 } : r;
+};
 
 /** 손가락·펜으로 같은 자리를 곧바로 다시 누르면 직전에 탭한 가구 (화면이 밀렸거나 회전으로 모양이 바뀌었어도) */
 const repeatTarget = (e: PointerEvent<Element>) => (e.pointerType === 'mouse' ? null : repeatTapTarget(e));
@@ -155,7 +117,7 @@ export function Editor2D() {
   const coachIds = new Set(coaching.flatMap((c) => c.ids));
 
   const touchEdit = useMediaQuery(TOUCH_EDIT_QUERY);
-  const selectedItem = touchEdit ? furniture.find((f) => f.id === selectedId) ?? null : null;
+  const selectedItem = furniture.find((f) => f.id === selectedId) ?? null;
 
   const svgRef = useRef<SVGSVGElement>(null);
   const press = useRef<Press | null>(null);
@@ -523,13 +485,13 @@ export function Editor2D() {
 
       {/* 잠금 배지: 화면에만 보이고 4컷 시트에는 찍지 않음 */}
       <g pointerEvents="none" {...{ [SCREEN_ONLY_ATTR]: '' }}>
-        {furniture.map((f) => f.locked && <LockBadge key={f.id} id={f.id} rect={footprint(f)} unit={unit} />)}
+        {furniture.map((f) => f.locked && <LockBadge key={f.id} id={f.id} rect={badgeRect(f)} unit={unit} />)}
         {entryway?.locked && place && <LockBadge id={ENTRYWAY_ID} rect={place.rect} unit={unit} />}
         {veranda?.locked && zone && <LockBadge id={VERANDA_ID} rect={{ x: zone.x, y: zone.y, w: zone.room.width, h: zone.room.depth }} unit={unit} />}
       </g>
 
       {/* 회전 핸들·이동 보조선은 다른 가구에 가리지 않게 맨 위에 (핸들은 끄는 중에는 숨김) */}
-      {selectedItem && !selectedItem.locked && draggingId !== selectedItem.id && <RotateHandle item={selectedItem} unit={unit} />}
+      {selectedItem && !selectedItem.locked && draggingId !== selectedItem.id && <RotateHandle key={selectedItem.id} item={selectedItem} unit={unit} viewBox={viewBox} touch={touchEdit} />}
       {movingItem &&
         (movingZone ? (
           <g transform={`translate(${movingZone.x} ${movingZone.y})`}>

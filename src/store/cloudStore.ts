@@ -138,6 +138,7 @@ export const useCloudStore = create<CloudState>()((set, get) => ({
 
 const LOCKED = {
   item: '잠금을 해제한 뒤 수정할 수 있어요',
+  angle: '이 각도로는 방 안에 다 들어가지 않아요',
   door: '현관이 잠겨 있어요. 현관 잠금을 해제한 뒤 문을 수정할 수 있어요',
 };
 onLocked((why) => {

@@ -109,7 +109,8 @@ export function FloorShade({ item, room, at }: { item: Furniture; room: Room; at
     const r = placeRect(foot.rect, { ...item, ...at });
     // 그 바닥의 북·동·남·서쪽 끝까지 남은 거리를 가구에서 본 뒤·오른쪽·앞·왼쪽으로 바꿔 읽음
     const left = [r.y - zone.y, zone.x + zone.room.width - r.x - r.w, zone.y + zone.room.depth - r.y - r.h, r.x - zone.x];
-    const side = (k: number) => Math.max(0, Math.min(SPREAD, Math.round(left[(k + rotation / 90) % 4]) / 100));
+    // 비스듬하면 어느 면도 벽과 나란하지 않으므로, 가장 가까운 벽까지의 거리로 네 면을 똑같이 줄임
+    const side = (k: number) => Math.max(0, Math.min(SPREAD, Math.round(rotation % 90 === 0 ? left[(k + rotation / 90) % 4] : Math.min(...left)) / 100));
     return <Shade key={i} foot={foot} sides={[side(3), side(1), side(0), side(2)]} y={lifted ? ON_RUG : LIFT} />;
   });
 }

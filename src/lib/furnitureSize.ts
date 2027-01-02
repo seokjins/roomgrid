@@ -1,6 +1,6 @@
 import { FURNITURE_CATALOG, HALF_WALL_H, SCREEN_WALL_H, isBathroom, isBuilt, isFloorDecor, isPartition, isRoundType, isStructure, isTabletop } from '../data/furnitureCatalog';
 import type { Furniture, FurnitureType, PlantStyle, Rect, Room } from '../types/layout';
-import { clamp, footprint, footprintSize } from './geometry';
+import { clamp, fitsRoom, footprint, footprintSize, isTilted, unitOf } from './geometry';
 import { fitDoor } from './innerDoor';
 
 /** 개별 가구 치수(가로 w · 세로 d · 높이 h) 편집 규칙. 단위 cm */
@@ -395,9 +395,16 @@ export function defaultSize(type: FurnitureType): FurnitureSize {
 /**
  * 실제 입력 가능 범위: 종류별 범위 ∩ 방 크기.
  * 90°/270° 회전 상태면 가로(w)가 방의 세로 방향을 차지하므로 그쪽 길이로 제한.
+ * 비스듬하면 다른 쪽 치수(other)까지 더해 감싸는 크기가 방에 들어가는 만큼.
  */
-export function sizeRange(type: FurnitureType, key: SizeKey, rotation: Furniture['rotation'], room: Room): SizeRange {
+export function sizeRange(type: FurnitureType, key: SizeKey, rotation: Furniture['rotation'], room: Room, other = 0): SizeRange {
   const base = SIZE_LIMITS[type][key];
+  if (key !== 'h' && rotation % 90 !== 0 && !isRoundType(type)) {
+    const { c, s } = unitOf(rotation);
+    const [along, across] = key === 'w' ? [Math.abs(c), Math.abs(s)] : [Math.abs(s), Math.abs(c)];
+    const most = Math.floor(Math.min((room.width - other * across) / along, (room.depth - other * along) / across));
+    return { min: base.min, max: Math.max(base.min, Math.min(base.max, most)), byRoom: most < base.max };
+  }
   const sideways = rotation % 180 !== 0;
   const roomMax =
     key === 'h' ? room.wallHeight - (isBuilt(type) ? 0 : CEILING_GAP) : isRoundType(type) ? Math.min(room.width, room.depth) : key === 'w' ? (sideways ? room.depth : room.width) : sideways ? room.width : room.depth;
@@ -412,8 +419,8 @@ export const wallMode = (h: number): WallMode => (h < (HALF_WALL_H + SCREEN_WALL
 export const innerWallHeight = (h: number, room: Pick<Room, 'wallHeight'>): number => ({ half: HALF_WALL_H, screen: SCREEN_WALL_H, full: room.wallHeight })[wallMode(h)];
 
 /** 정수 cm 로 반올림 후 범위 제한 */
-export function clampSize(type: FurnitureType, key: SizeKey, value: number, rotation: Furniture['rotation'], room: Room): number {
-  const { min, max } = sizeRange(type, key, rotation, room);
+export function clampSize(type: FurnitureType, key: SizeKey, value: number, rotation: Furniture['rotation'], room: Room, other = 0): number {
+  const { min, max } = sizeRange(type, key, rotation, room, other);
   if (!Number.isFinite(value)) return clamp(defaultSize(type)[key], min, max);
   // 내부 벽은 세 가지 높이만: 완전 가벽은 천장고를 바꾸면 함께 따라감. 화장실 벽은 언제나 방 벽과 같은 높이
   if (key === 'h' && isStructure(type)) return innerWallHeight(value, room);
@@ -440,6 +447,13 @@ export function normalizeSize<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'h'
   return { ...rest, ...(door && { door }) } as T;
 }
 
+/** 비스듬한 가구의 가로·세로를 바꿀 때: 돌아간 채로 방에 들어가는 만큼만 키움. 그래도 들어가지 않으면 null */
+export function fitTurned<T extends Pick<Furniture, 'type' | 'w' | 'd' | 'rotation'>>(f: T, changed: ('w' | 'd')[], room: Room): T | null {
+  let next = f;
+  for (const k of changed) next = { ...next, [k]: clampSize(f.type, k, next[k], f.rotation, room, k === 'w' ? next.d : next.w) };
+  return fitsRoom(next, room) ? next : null;
+}
+
 /** 5cm 눈금으로 한 칸 올림/내림 (47 → 50 / 45) */
 export const stepUp = (v: number) => Math.floor(v / SIZE_STEP) * SIZE_STEP + SIZE_STEP;
 export const stepDown = (v: number) => Math.ceil(v / SIZE_STEP) * SIZE_STEP - SIZE_STEP;
@@ -460,7 +474,9 @@ const TOUCH = 1;
  */
 export function resizedPosition(base: Furniture, size: FurnitureSize, room: Room): Pick<Furniture, 'x' | 'y'> {
   const fp = footprint(base);
-  const { fw, fd } = footprintSize({ ...size, rotation: base.rotation });
+  const { fw, fd } = footprintSize({ ...size, type: base.type, rotation: base.rotation });
+  // 비스듬한 가구는 붙은 면이 없으므로 가운데를 지키며 커짐
+  if (isTilted(base)) return { x: clamp(base.x, fw / 2, Math.max(fw / 2, room.width - fw / 2)), y: clamp(base.y, fd / 2, Math.max(fd / 2, room.depth - fd / 2)) };
   const axis = (start: number, len: number, roomLen: number, newLen: number) => {
     const touchStart = start <= TOUCH;
     const touchEnd = start + len >= roomLen - TOUCH;

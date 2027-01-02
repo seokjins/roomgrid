@@ -1,5 +1,5 @@
 import { isBathroom } from '../data/furnitureCatalog';
-import { footprint, rectsOverlap } from './geometry';
+import { footprint, nearestQuarter, rectsOverlap } from './geometry';
 import type { Furniture, Rect, Room } from '../types/layout';
 
 /** 3D 에서 책상 아래에 자동으로 깔리는 러그의 자리. 2D 평면에는 그리지 않는 연출 요소 (단위 cm, 2D 평면 좌표) */
@@ -12,7 +12,8 @@ export function pickRugRect(room: Room, furniture: Furniture[]): Rect | null {
   const host = furniture.find((f) => f.type === 'desk');
   if (!host || furniture.some((f) => f.type === 'bed')) return null;
 
-  const t = (host.rotation * Math.PI) / 180;
+  // 비스듬한 책상 아래에서도 러그는 벽과 나란히. 1° 돌릴 때마다 무늬를 새로 만들지 않게 크기도 그대로
+  const t = (nearestQuarter(host.rotation) * Math.PI) / 180;
   // 가구 로컬: u = 폭 방향(→ 평면 (cos, sin)), v = 머리/정면 방향(→ 평면 (sin, -cos))
   const right = { x: Math.cos(t), y: Math.sin(t) };
   const head = { x: Math.sin(t), y: -Math.cos(t) };

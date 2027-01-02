@@ -1,4 +1,4 @@
-import { furnitureName, isBathroom, isStructure, isTabletop } from '../../data/furnitureCatalog';
+import { canTilt, furnitureName, isBathroom, isStructure, isTabletop } from '../../data/furnitureCatalog';
 import { useRotateTap } from '../../hooks/useRotateTap';
 import {
   SIZE_PRESETS,
@@ -12,6 +12,7 @@ import {
   type SizeKey,
 } from '../../lib/furnitureSize';
 import { furnitureTint, planFill } from '../../lib/colors';
+import { isTilted } from '../../lib/geometry';
 import { zoneOf } from '../../lib/veranda';
 import { useCloudStore } from '../../store/cloudStore';
 import { useLayoutStore } from '../../store/layoutStore';
@@ -24,11 +25,13 @@ import { NumberStepper } from './NumberStepper';
 import { CopyButton, LockButton, heldLook } from './ItemActions';
 import { LockedNote } from './LockedNote';
 import { PresetButton, RotateIcon } from './SizeParts';
+import { TurnControls } from './TurnControls';
 
 /** panel: 데스크톱 좌측 패널 · sheet: 하단 시트 · body: 모바일 미니 바에서 [크기]로 펼치는 본문(머리줄 없음) */
 type Variant = 'panel' | 'sheet' | 'body';
 
 /**
+ * 90° 단위로만 도는 것(내부 벽·벽걸이 에어컨)의 회전 칸과 태블릿 머리줄의 90° 버튼. 그 밖의 가구는 TurnControls.
  * 회전 칸: [↻ 90°] 버튼 + 현재 각도(0°·90°·180°·270°).
  * - chip: 모바일 치수 본문 (프리셋 줄 맨 앞에 고정, 높이 40~44px)
  * - header: 태블릿 하단 시트 머리줄 ([기본 크기] 옆)
@@ -120,15 +123,15 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const presets = SIZE_PRESETS[item.type];
   const activeId = activePresetId(item);
   const sheet = variant !== 'panel';
+  const free = canTilt(item.type);
 
   /** 프리셋·초기화: 방에 안 들어가면 줄여서 적용하고 알려 줌 */
   const applySize = (target: Partial<Pick<Furniture, 'w' | 'd' | 'h' | 'plantStyle'>>, label: string) => {
     resizeFurniture(item.id, target);
     if (item.locked) return;
-    const fitted = (['w', 'd', 'h'] as SizeKey[]).some(
-      (k) => target[k] !== undefined && clampSize(item.type, k, target[k] as number, item.rotation, room) !== target[k],
-    );
     const after = useLayoutStore.getState().furniture.find((f) => f.id === item.id);
+    // 비스듬한 채로 들어가지 않아 그대로 둔 것은 스토어가 이미 알림
+    const fitted = after !== item && (['w', 'd', 'h'] as SizeKey[]).some((k) => target[k] !== undefined && (isTilted(item) ? after?.[k] : clampSize(item.type, k, target[k] as number, item.rotation, room)) !== target[k]);
     if (fitted && after) {
       useCloudStore.getState().showToast('info', `${label}: 방 크기에 맞춰 ${after.w}×${after.d}×${after.h}cm로 조정했어요`);
     }
@@ -140,7 +143,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       name={sizeLabel(item.type, k).name}
       short={sizeLabel(item.type, k).short}
       value={item[k]}
-      range={sizeRange(item.type, k, item.rotation, room)}
+      range={sizeRange(item.type, k, item.rotation, room, k === 'w' ? item.d : k === 'd' ? item.w : 0)}
       step={SIZE_STEP}
       compact={sheet}
       onChange={(v) => resizeFurniture(item.id, { [k]: v })}
@@ -169,15 +172,20 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
   const resetLabel = structure ? `${def.w}×${def.d}` : `${def.w}×${def.d}×${def.h}`;
 
   if (variant === 'body') {
-    // 세로 공간 절약: 회전 칸을 별도 줄로 늘리지 않고 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
+    // 세로 공간 절약: 90° 단위로만 도는 것은 회전 칸을 프리셋 줄 맨 앞에 고정 (프리셋만 가로로 넘김)
     return (
       <div className={className}>
         <LockedNote locked={item.locked} />
         {steppers.length > 0 && <div className={`mb-1 grid ${cols} gap-x-2 gap-y-1.5`}>{steppers}</div>}
+        {free && <TurnControls item={item} className="mb-1.5" />}
         <div className="space-y-1.5">{colors}</div>
         <div className="mt-1 flex items-center gap-1.5">
-          <RotateButton item={item} look="chip" />
-          <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200" />
+          {!free && (
+            <>
+              <RotateButton item={item} look="chip" />
+              <span aria-hidden className="h-6 w-px shrink-0 bg-slate-200" />
+            </>
+          )}
           <div className="-mr-3 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-3 [scrollbar-width:none]">
             {!lamp && (
               <button
@@ -233,6 +241,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
         </div>
         {item.locked && <div className="mt-2"><LockedNote locked /></div>}
         {steppers.length > 0 && <div className={`mt-2 grid ${cols} gap-2`}>{steppers}</div>}
+        {free && <TurnControls item={item} quarter={false} className="mt-2" />}
         <div className="mt-1.5 space-y-1.5">{colors}</div>
         <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]">{presetButtons}</div>
       </section>
@@ -251,7 +260,7 @@ export function FurnitureInspector({ variant, className = '' }: { variant: Varia
       <LockedNote locked={item.locked} />
       <div className="space-y-1.5">
         {steppers}
-        <RotateButton item={item} look="row" />
+        {free ? <TurnControls item={item} narrow className="pt-1" /> : <RotateButton item={item} look="row" />}
       </div>
       {colors}
       <div>

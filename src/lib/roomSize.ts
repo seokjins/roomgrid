@@ -2,7 +2,7 @@ import { isBathroom, isWallMounted } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Room, Veranda, WallFrame } from '../types/layout';
 import { fitBathroom } from './bathroom';
 import { normalizeSize } from './furnitureSize';
-import { clamp, footprintSize, snap } from './geometry';
+import { clamp, fitsRoom, footprintSize, isTilted, nearestQuarter, snap } from './geometry';
 import { carryRiders } from './tabletop';
 import { EDGE_MARGIN, HEAD_MARGIN, fitOpenings, sanitizeOpening, wallLength } from './openings';
 import { canStandOut, fromZone, inVeranda, roomOpenings, seatOut, seatsOut, toZone, verandaZone } from './veranda';
@@ -93,7 +93,9 @@ export function fitOpening(op: Opening, from: Room, to: Room): Opening {
  * 다른 가구 모서리에 맞춰 둔 위치는 10cm 눈금이 아닐 수 있으므로 다시 스냅하지 않는다.
  */
 export function fitFurniture(f: Furniture, to: Room): Furniture {
-  const sized = normalizeSize(f, to);
+  let sized = normalizeSize(f, to);
+  // 비스듬한 채로는 들어가지 않는 좁은 방이면 가까운 90° 로 세움
+  if (isTilted(sized) && !fitsRoom(sized, to)) sized = normalizeSize({ ...sized, rotation: nearestQuarter(sized.rotation) }, to);
   const { fw, fd } = footprintSize(sized);
   const pos = {
     x: clamp(sized.x, fw / 2, Math.max(fw / 2, to.width - fw / 2)),

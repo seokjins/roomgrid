@@ -1,5 +1,5 @@
 import { placeRect, tableUnder } from '../../../lib/footprints';
-import { footprint, rectsOverlap } from '../../../lib/geometry';
+import { footprint, rectsOverlap, uprightInside } from '../../../lib/geometry';
 import type { Furniture, Rect } from '../../../types/layout';
 import { labelArea } from './FurnitureSymbol';
 
@@ -9,7 +9,7 @@ const HALO = 3;
 /** 상판 위의 스탠드가 가구 이름을 가릴 때, 글자 영역 가운데 스탠드를 비킨 가장 넓은 자리 (가구 중심 기준, 방 방향). 가리지 않으면 null */
 export function besideRiders(table: Furniture, furniture: Furniture[]): Rect | null {
   const riders = furniture.filter((f) => tableUnder(f, furniture)?.id === table.id).map(footprint).map((r) => ({ x: r.x - HALO, y: r.y - HALO, w: r.w + HALO * 2, h: r.h + HALO * 2 }));
-  let area = placeRect(labelArea(table), table);
+  let area = uprightInside(placeRect(labelArea(table), table), 2);
   let moved = false;
   for (const r of riders) {
     if (!rectsOverlap(r, area)) continue;

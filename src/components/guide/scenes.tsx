@@ -100,7 +100,7 @@ export function SceneRoom() {
 const GESTURES: { name: string; what: string; art: ReactNode }[] = [
   {
     name: '가구 톡',
-    what: '선택 → ↻ 90°',
+    what: '↻ 끌어서 회전',
     art: (
       <>
         <rect x="24" y="9" width="22" height="16" rx="2" fill={C.wood} stroke={C.accent} strokeWidth="1.8" />

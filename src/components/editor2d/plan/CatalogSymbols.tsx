@@ -30,6 +30,8 @@ export interface SymbolProps {
   /** 책상 스탠드의 전원·빛 색 */
   isOn?: boolean;
   lightTone?: LightTone;
+  /** 가구가 돌아간 각도: 심볼 속 글자를 똑바로 세우는 데만 씀 */
+  rotation?: number;
 }
 
 const LEAF = '#a9c79a';
@@ -201,7 +203,9 @@ function TvStand({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
   );
 }
 
-function Fridge({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
+function Fridge({ w, d, fill, stroke, strokeWidth, thin, rotation = 0 }: SymbolProps) {
+  // 글자는 가구가 돌아가도 늘 똑바로. 옆으로 서면 글자 폭만큼 뒷면에서 더 띄움
+  const ry = -d / 2 + 9 + 5 * Math.abs(Math.sin((rotation * Math.PI) / 180));
   const hw = w / 2;
   const hd = d / 2;
   // 문이 열리는 자리: 오른쪽 경첩, 45°까지 열린 선과 짧은 호
@@ -216,7 +220,7 @@ function Fridge({ w, d, fill, stroke, strokeWidth, thin }: SymbolProps) {
         <line x1={hw} y1={hd} x2={hw - k} y2={hd + k} />
         <path d={`M ${hw - r} ${hd} A ${r} ${r} 0 0 0 ${hw - k} ${hd + k}`} strokeDasharray="3 2.5" />
       </g>
-      <text x={0} y={-hd + 9} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(11, w * 0.2)} fontWeight={700} letterSpacing={1} fill={LINE}>
+      <text x={0} y={ry} transform={rotation ? `rotate(${-rotation} 0 ${ry})` : undefined} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(11, w * 0.2)} fontWeight={700} letterSpacing={1} fill={LINE}>
         REF
       </text>
     </>

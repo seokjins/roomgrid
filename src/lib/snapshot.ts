@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core';
-import { FURNITURE_CATALOG } from '../data/furnitureCatalog';
+import { FURNITURE_CATALOG, canTilt } from '../data/furnitureCatalog';
 import type { Furniture, LayoutSnapshot, PlantStyle, WallFinish } from '../types/layout';
 import { normalizeColor } from './colors';
+import { nearestQuarter, normalizeAngle } from './geometry';
 import { sanitizeDoor } from './innerDoor';
 import { lockField } from './lock';
 
@@ -16,8 +17,7 @@ function isFurniture(v: unknown): boolean {
     typeof v.id === 'string' &&
     typeof v.type === 'string' &&
     Object.prototype.hasOwnProperty.call(FURNITURE_CATALOG, v.type) &&
-    [v.x, v.y, v.w, v.d, v.h].every(isNum) &&
-    [0, 90, 180, 270].includes(v.rotation as number)
+    [v.x, v.y, v.w, v.d, v.h, v.rotation].every(isNum)
   );
 }
 
@@ -64,14 +64,30 @@ export const lampFields = ({ isOn, lightTone }: Pick<Furniture, 'isOn' | 'lightT
   ...(lightTone === 'cool' && { lightTone }),
 });
 
+/**
+ * 저장할 모양: 90° 단위가 아닌 각도는 가장 가까운 90° 단위(rotation)와 나머지(turn)로 나눠 적음.
+ * 자유 각도를 모르는 이전 버전(1.0.2)의 앱에서도 방이 열리고, 가구는 가까운 90° 로 보임
+ */
+export function packFurniture(f: Furniture): Furniture {
+  if (f.rotation % 90 === 0) return f;
+  const turn = ((f.rotation + 45) % 90) - 45;
+  return { ...f, rotation: nearestQuarter(f.rotation - turn), turn };
+}
+
+/** 저장본의 rotation + turn 을 0~359 의 각도 하나로. 벽에 맞춰 놓는 것은 90° 단위로 */
+function angleOf({ type, rotation, turn }: Pick<Furniture, 'type' | 'rotation' | 'turn'>) {
+  const angle = normalizeAngle(rotation + (isNum(turn) ? turn : 0));
+  return canTilt(type) ? angle : nearestQuarter(angle);
+}
+
 /** 이전 저장본에 없는 색·화분 종류는 비워 두고(기본값으로 그려짐), 잘못된 값은 버림 */
 export function sanitizeFurniture(f: Furniture): Furniture {
-  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, bath: _bath, isOn, lightTone, locked, ...rest } = f;
+  const { color: rawColor, plantStyle: rawStyle, finish: rawFinish, door: rawDoor, bath: _bath, turn, isOn, lightTone, locked, ...rest } = f;
   const color = normalizeColor(rawColor);
   const plantStyle = f.type === 'plant' && PLANT_STYLES.includes(rawStyle as PlantStyle) ? rawStyle : undefined;
   const finish = f.type === 'innerWall' && WALL_FINISHES.includes(rawFinish as WallFinish) ? rawFinish : undefined;
   const door = f.type === 'innerWall' ? sanitizeDoor(rawDoor) : undefined;
-  return { ...rest, ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }), ...(door && { door }), ...(f.type === 'deskLamp' && lampFields({ isOn, lightTone })), ...lockField(locked) };
+  return { ...rest, rotation: angleOf({ ...rest, turn }), ...(color && { color }), ...(plantStyle && { plantStyle }), ...(finish && { finish }), ...(door && { door }), ...(f.type === 'deskLamp' && lampFields({ isOn, lightTone })), ...lockField(locked) };
 }
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

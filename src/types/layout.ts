@@ -89,7 +89,10 @@ export interface BathDoor {
   hinge?: 'right';
 }
 
-export type Rotation = 0 | 90 | 180 | 270;
+/** 시계 방향 회전 각도: 0~359 의 정수 (lib/geometry 의 normalizeAngle) */
+export type Rotation = number;
+/** 벽에 맞춰 놓는 것(내부 벽·화장실·벽걸이 에어컨)이 쓰는 각도 */
+export type RightAngle = 0 | 90 | 180 | 270;
 
 export interface Furniture {
   id: string;
@@ -106,6 +109,11 @@ export interface Furniture {
   h: number;
   /** 시계 방향 회전 각도 */
   rotation: Rotation;
+  /**
+   * 저장본에만 있는 값: 90° 단위로 적은 rotation 에서 더 돌아간 각도 (-45~45, 없으면 0).
+   * 0·90·180·270 이 아닌 rotation 을 만나면 방 전체를 열지 못하는 이전 버전(1.0.2)에서도 방이 열리게 나눠 적음 (lib/snapshot)
+   */
+  turn?: number;
   /** 직접 고른 색 (#rrggbb). 없으면 가구 기본 색 */
   color?: string;
   /** 화분 종류 (type 이 plant 일 때만). 없으면 중형 */
@@ -336,4 +344,9 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+  /**
+   * 90° 단위가 아니게 돌아간 가구의 실제 네 꼭짓점 (뒤왼쪽 → 뒤오른쪽 → 앞오른쪽 → 앞왼쪽). 이때 x·y·w·h 는 꼭짓점을 감싸는 사각형.
+   * 겹침·거리는 rectsOverlap·rectGap 처럼 꼭짓점까지 보는 함수로 잰다. 자리를 옮길 때는 꼭짓점도 함께 옮길 것 (geometry 의 shiftBox)
+   */
+  corners?: readonly Point[];
 }

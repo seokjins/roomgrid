@@ -148,6 +148,9 @@ export const isBathroom = (type: FurnitureType) => type === 'bathroom';
 /** 방의 구조(내부 벽·화장실): 사는 물건이 아니므로 가구 수와 쇼핑 목록에 넣지 않음 */
 export const isBuilt = (type: FurnitureType) => isStructure(type) || isBathroom(type);
 
+/** 아무 각도로나 돌릴 수 있는 가구. 벽에 맞춰 놓는 내부 벽·화장실·벽걸이 에어컨은 90° 단위로만 */
+export const canTilt = (type: FurnitureType) => !isBuilt(type) && !isWallMounted(type);
+
 /** 배치한 가구·액자 수 (내부 벽과 화장실은 빼고) */
 export const countItems = (furniture: readonly Furniture[], frames: readonly WallFrame[] = []) => furniture.filter((f) => !isBuilt(f.type)).length + frames.length;
 

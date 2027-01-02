@@ -1,5 +1,5 @@
 import type { Furniture, Opening, Room, Wall } from '../types/layout';
-import { footprint } from './geometry';
+import { footprint, nearestQuarter } from './geometry';
 
 /** 벽을 "침대 · 창문 · 정면"처럼 방 안에서 알아보기 쉬운 이름으로 (순수 함수) */
 
@@ -12,7 +12,7 @@ const NEAR = 40;
 function bedWall(room: Room, furniture: Furniture[]): Wall | null {
   const bed = furniture.find((f) => f.type === 'bed') ?? furniture.find((f) => f.type === 'mattress' || f.type === 'sofabed');
   if (!bed) return null;
-  const head = HEADS[(((bed.rotation / 90) % 4) + 4) % 4];
+  const head = HEADS[nearestQuarter(bed.rotation) / 90];
   const r = footprint(bed);
   const gap = { N: r.y, S: room.depth - r.y - r.h, W: r.x, E: room.width - r.x - r.w }[head];
   return gap <= NEAR ? head : null;

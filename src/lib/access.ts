@@ -1,5 +1,5 @@
 import type { DoorOpening, Furniture, Opening, Rect, Room } from '../types/layout';
-import { doorwayRect } from './geometry';
+import { doorwayRect, spanAt, swell } from './geometry';
 import { footprintParts, surfaceUnder } from './footprints';
 import { isMovableSeat, takesFloor } from '../data/furnitureCatalog';
 
@@ -26,7 +26,16 @@ export function blocksWalkway(item: Furniture, room: Room, openings: Opening[], 
     if (from >= to) return;
     for (let cy = Math.max(0, Math.floor(y0 / CELL - 0.5) + 1); cy < end; cy++) cells.fill(value, cy * nx + from, cy * nx + to);
   };
-  const cover = (cells: Uint8Array, rects: Rect[], value: number) => rects.forEach((r) => fill(cells, r.x - BODY, r.x + r.w + BODY, r.y - BODY, r.y + r.h + BODY, value));
+  const cover = (cells: Uint8Array, rects: Rect[], value: number) =>
+    rects.forEach((r) => {
+      if (!r.corners) return fill(cells, r.x - BODY, r.x + r.w + BODY, r.y - BODY, r.y + r.h + BODY, value);
+      // 비스듬한 가구는 넓힌 모양 그대로 줄마다 칠함
+      const wide = swell(r, BODY);
+      for (let cy = Math.max(0, Math.floor(wide.y / CELL)); cy < ny && cy * CELL < wide.y + wide.h; cy++) {
+        const span = spanAt(wide, 'y', (cy + 0.5) * CELL);
+        if (span) fill(cells, span[0], span[1], cy * CELL, (cy + 1) * CELL, value);
+      }
+    });
 
   // 큰 방은 칸이 1만 개라, 칸마다 가구를 묻지 않고 가구마다 덮는 칸을 칠함
   const open = new Uint8Array(nx * ny);

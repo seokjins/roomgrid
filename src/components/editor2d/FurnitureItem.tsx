@@ -3,7 +3,7 @@ import { isStructure, isTabletop, planName } from '../../data/furnitureCatalog';
 import type { BathPlan } from '../../lib/bathroom';
 import { planFill } from '../../lib/colors';
 import { isThin } from '../../lib/furnitureSize';
-import { footprintSize } from '../../lib/geometry';
+import { footprintSize, isTilted, placeRect, spin, tiltNote, uprightInside } from '../../lib/geometry';
 import type { Furniture, Rect } from '../../types/layout';
 import { BathroomSymbol } from './plan/BathroomSymbol';
 import { FurnitureSymbol, labelArea } from './plan/FurnitureSymbol';
@@ -85,18 +85,23 @@ export function fitLabel(name: string, size: string, areaW: number, h: number, u
   return [];
 }
 
-/** 로컬 좌표를 시계 방향 90° 단위로 회전 */
-function turn(x: number, y: number, rotation: Furniture['rotation']) {
-  switch (rotation) {
-    case 90:
-      return { x: -y, y: x };
-    case 180:
-      return { x: -x, y: -y };
-    case 270:
-      return { x: y, y: -x };
-    default:
-      return { x, y };
-  }
+/** 비스듬한 가구의 글자 영역 안에 똑바로 쓸 자리: 납작한 것부터 네모난 것까지 대 보고 글자가 가장 잘 들어가는 것 */
+function tiltedArea(item: Furniture, unit: number): Rect {
+  const name = planName(item);
+  const area = placeRect(labelArea(item), { x: 0, y: 0, rotation: item.rotation });
+  const score = (r: Rect) => {
+    const size = tiltedSize(item, r, unit);
+    const lines = fitLabel(name, size, r.w - 2 * unit, r.h - unit, unit);
+    const whole = lines.some((l) => l.sub || l.tail) ? size.length * 100 : 0;
+    return lines.length ? whole + lines[0].font / unit : 0;
+  };
+  return [5, 3.5, 2.6, 2, 1.5, 1.1].map((aspect) => uprightInside(area, aspect)).reduce((a, b) => (score(b) > score(a) ? b : a));
+}
+
+/** 비스듬한 가구의 이름 아래에 쓸 글자: 치수와 각도, 좁으면 각도만 */
+function tiltedSize(item: Furniture, r: Rect, unit: number): string {
+  const full = `${item.w}×${item.d}${tiltNote(item)}`;
+  return fitLabel(planName(item), full, r.w - 2 * unit, r.h - unit, unit).some((l) => l.sub || l.tail) ? full : `${item.rotation}°`;
 }
 
 export const FurnitureItem = memo(function FurnitureItem({
@@ -112,24 +117,29 @@ export const FurnitureItem = memo(function FurnitureItem({
   onPointerDown,
   onDoubleClick,
 }: Props) {
-  const { fw, fd } = footprintSize(item);
+  // 비스듬하면 둘레 표시도 가구와 함께 돌려 그림
+  const { fw, fd } = isTilted(item) ? { fw: item.w, fd: item.d } : footprintSize(item);
   const stroke = conflict ? DANGER : selected ? ACCENT : '#334155';
   const fill = conflict ? '#fee2e2' : planFill(item);
 
   // 글자는 회전하지 않고, 놓을 영역만 가구와 함께 회전
-  const area = labelSpot ?? labelArea(item);
-  const center = turn(area.x + area.w / 2, area.y + area.h / 2, labelSpot ? 0 : item.rotation);
-  const sideways = !labelSpot && item.rotation % 180 !== 0;
+  const tilted = isTilted(item);
+  const name = planName(item);
+  const upright = labelSpot ?? (tilted ? tiltedArea(item, unit) : null);
+  const size = tilted && upright ? tiltedSize(item, upright, unit) : `${item.w}×${item.d}`;
+  const area = upright ?? labelArea(item);
+  const center = spin({ x: area.x + area.w / 2, y: area.y + area.h / 2 }, upright ? 0 : item.rotation);
+  const sideways = !upright && item.rotation % 180 !== 0;
   const aw = sideways ? area.h : area.w;
   const ah = sideways ? area.w : area.h;
-  const name = planName(item);
-  const lines = labelSpot === null ? [] : fitLabel(name, `${item.w}×${item.d}`, aw - 2 * unit, ah - 1 * unit, unit, bath && 13);
+  const lines = labelSpot === null ? [] : fitLabel(name, size, aw - 2 * unit, ah - 1 * unit, unit, bath && 13);
   const maskW = Math.min(aw, Math.max(0, ...lines.map((l) => textEm(l.text + (l.tail ?? '')) * l.font)) + 5 * unit);
   const maskH = Math.min(ah, lines.reduce((sum, l) => sum + l.font * 1.16, 0) + 2 * unit);
   const pen = { fill, stroke, strokeWidth: (selected || conflict ? 2 : 1.3) * Math.max(unit, 0.8), thin: Math.max(0.75 * unit, 0.6) };
   const small = isTabletop(item.type);
   const reach = (small ? TOP_GRAB_PX : MIN_GRAB_PX) * unit;
   const grab = { w: Math.max(fw, reach), h: Math.max(fd, reach) };
+  const around = tilted ? `rotate(${item.rotation})` : undefined;
 
   return (
     <g
@@ -139,12 +149,12 @@ export const FurnitureItem = memo(function FurnitureItem({
       style={{ cursor: item.locked ? 'pointer' : dragging ? 'grabbing' : 'grab' }}
       data-furniture={item.id}
     >
-      {(small || isThin(item)) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" />}
+      {(small || isThin(item)) && <rect x={-grab.w / 2} y={-grab.h / 2} width={grab.w} height={grab.h} fill="transparent" transform={around} />}
       <g transform={`rotate(${item.rotation})`}>
         {bath ? (
           <BathroomSymbol item={item} plan={bath} {...pen} blocked={doorBlocked} selected={selected} />
         ) : (
-          <FurnitureSymbol type={item.type} w={item.w} d={item.d} h={item.h} plantStyle={item.plantStyle} door={item.door} isOn={item.isOn} lightTone={item.lightTone} doorBlocked={doorBlocked} {...pen} />
+          <FurnitureSymbol type={item.type} w={item.w} d={item.d} h={item.h} plantStyle={item.plantStyle} door={item.door} isOn={item.isOn} lightTone={item.lightTone} rotation={item.rotation} doorBlocked={doorBlocked} {...pen} />
         )}
       </g>
       {coached && !conflict && (
@@ -153,6 +163,7 @@ export const FurnitureItem = memo(function FurnitureItem({
           y={-fd / 2 - 2}
           width={fw + 4}
           height={fd + 4}
+          transform={around}
           rx={3}
           fill="none"
           stroke="#f59e0b"
@@ -167,6 +178,7 @@ export const FurnitureItem = memo(function FurnitureItem({
           y={-fd / 2 - 4}
           width={fw + 8}
           height={fd + 8}
+          transform={around}
           rx={4}
           fill="none"
           stroke="#6366f1"

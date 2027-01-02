@@ -5,7 +5,7 @@ import { bathPlan } from '../bathroom';
 import { entrywayPlace } from '../entryway';
 import { footprintParts, placeRect } from '../footprints';
 import { isThin } from '../furnitureSize';
-import { doorSwing, openingSegment, wallFrame } from '../geometry';
+import { beam, doorSwing, nearestPair, openingSegment, wallFrame } from '../geometry';
 import { doorSpan } from '../innerDoor';
 import { innerSwings } from '../innerWalls';
 import { WALLS, wallLength } from '../openings';
@@ -90,7 +90,7 @@ export function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, left: num
   const { scale: s, wallT, reach, rows } = frame;
   const o = { x: left + frame.origin.x, y: top + frame.origin.y };
   const px = (p: Point): Point => ({ x: o.x + p.x * s, y: o.y + p.y * s });
-  const box = (r: Rect): Rect => ({ x: o.x + r.x * s, y: o.y + r.y * s, w: r.w * s, h: r.h * s });
+  const box = (r: Rect): Rect => ({ x: o.x + r.x * s, y: o.y + r.y * s, w: r.w * s, h: r.h * s, ...(r.corners && { corners: r.corners.map(px) }) });
   const floor = box({ x: 0, y: 0, w: room.width, h: room.depth });
   /** 글자가 벗어나면 안 되는 바닥: 방 안, 베란다에 둔 것이면 베란다 안 */
   const zone = veranda ? verandaZone(room, veranda) : null;
@@ -250,19 +250,23 @@ export function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, left: num
   });
   pickLanes(room, furniture, openings, (lane, tidy) => {
     // 번호와 글자는 늘 피하고, 열린 문짝은 다른 자리가 있으면 피함
-    const [a, b] = lane.across ? [px({ x: lane.from, y: lane.at }), px({ x: lane.to, y: lane.at })] : [px({ x: lane.at, y: lane.from }), px({ x: lane.at, y: lane.to })];
+    const [a, b] = lane.line ? lane.line.map(px) : lane.across ? [px({ x: lane.from, y: lane.at }), px({ x: lane.to, y: lane.at })] : [px({ x: lane.at, y: lane.from }), px({ x: lane.at, y: lane.to })];
     // 좁은 틈에는 숫자만
     const words = tidy ? [`통로 ${lane.width}`, String(lane.width)] : [`통로 ${lane.width}`];
     const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const shaft: Rect = lane.across ? { x: a.x + 4, y: a.y - 12, w: b.x - a.x - 8, h: 24 } : { x: a.x - 12, y: a.y + 4, w: 24, h: b.y - a.y - 8 };
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    /** 화살표의 방향과, 숫자를 옆에 놓을 때 비키는 방향 */
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const shaft: Rect = lane.line ? beam(a, b, 12, 4) : lane.across ? { x: a.x + 4, y: a.y - 12, w: b.x - a.x - 8, h: 24 } : { x: a.x - 12, y: a.y + 4, w: 24, h: b.y - a.y - 8 };
     if (taken.some((t) => hits(t, shaft)) || (tidy < 2 && leaves.some((t) => hits(t, shaft)))) return false;
     const blocks = solids();
     for (const [text, size] of words.flatMap((t) => [34, 30, 26].map((v) => [t, v] as const))) {
       const [w, h] = [pen.measure(text, size, 700) + 16, size * 1.25];
       // 선 위에 얹거나, 좁으면 선 옆에
-      const onLine = (lane.across ? b.x - a.x - w : b.y - a.y - h) > 56;
+      const onLine = len - w * Math.abs(u.x) - h * Math.abs(u.y) > 56;
       if (!tidy && !onLine) continue;
-      const spots = [...(onLine ? [c] : []), ...(!tidy ? [] : lane.across ? [{ x: c.x, y: c.y - h / 2 - 14 }, { x: c.x, y: c.y + h / 2 + 14 }] : [{ x: c.x + w / 2 + 14, y: c.y }, { x: c.x - w / 2 - 14, y: c.y }])];
+      const off = (w * Math.abs(u.y) + h * Math.abs(u.x)) / 2 + 14;
+      const spots = [...(onLine ? [c] : []), ...(tidy ? [off, -off].map((v) => ({ x: c.x + u.y * v, y: c.y - u.x * v })) : [])];
       const pill = spots.map((p) => around(p, w, h)).find((r) => inside(r, floor) && ![...taken, ...blocks].some((t) => hits(t, r, 2)));
       if (!pill) continue;
       drawArrow(pen, a, b);
@@ -321,7 +325,7 @@ export function drawPlan(pen: Pen, input: PlanInput, frame: PlanFrame, left: num
     if (spot) {
       // 가구 안쪽 가장자리까지만 그어, 가운데에 있는 다른 번호를 가리지 않게
       const edge = shrink(body, Math.min(10, body.w / 2, body.h / 2));
-      const m = { x: Math.min(Math.max(c.x, edge.x), edge.x + edge.w), y: Math.min(Math.max(c.y, edge.y), edge.y + edge.h) };
+      const m = edge.corners ? nearestPair(around(c, 1, 1), edge).to : { x: Math.min(Math.max(c.x, edge.x), edge.x + edge.w), y: Math.min(Math.max(c.y, edge.y), edge.y + edge.h) };
       pen.line(c, m, 2.4, INK);
       pen.ctx.beginPath();
       pen.ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
@@ -454,10 +458,11 @@ function drawFrameBar(pen: Pen, w: WallFrame, room: Room, px: (p: Point) => Poin
 }
 
 function drawArrow(pen: Pen, a: Point, b: Point) {
-  const flat = a.y === b.y;
+  const long = Math.hypot(b.x - a.x, b.y - a.y);
+  const [ux, uy] = [(b.x - a.x) / long, (b.y - a.y) / long];
   const [len, half] = [20, 9];
-  pen.line(flat ? { x: a.x + len, y: a.y } : { x: a.x, y: a.y + len }, flat ? { x: b.x - len, y: b.y } : { x: b.x, y: b.y - len }, 4, LANE);
-  for (const [tip, k] of [[a, 1], [b, -1]] as const) {
-    pen.path([tip, flat ? { x: tip.x + len * k, y: tip.y - half } : { x: tip.x - half, y: tip.y + len * k }, flat ? { x: tip.x + len * k, y: tip.y + half } : { x: tip.x + half, y: tip.y + len * k }], { fill: LANE, close: true });
-  }
+  /** tip 에서 화살표를 따라 along, 옆으로 side 떨어진 점 */
+  const at = (tip: Point, along: number, side = 0) => ({ x: tip.x + ux * along - uy * side, y: tip.y + uy * along + ux * side });
+  pen.line(at(a, len), at(b, -len), 4, LANE);
+  for (const [tip, k] of [[a, 1], [b, -1]] as const) pen.path([tip, at(tip, len * k, -half), at(tip, len * k, half)], { fill: LANE, close: true });
 }

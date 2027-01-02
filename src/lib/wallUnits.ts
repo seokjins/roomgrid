@@ -1,8 +1,8 @@
 import { isWallMounted, takesFloor } from '../data/furnitureCatalog';
-import type { Furniture, Opening, Point, Room, Rotation, Wall, WallFrame } from '../types/layout';
+import type { Furniture, Opening, Point, RightAngle, Room, Wall, WallFrame } from '../types/layout';
 import { footprintParts } from './footprints';
 import { normalizeSize } from './furnitureSize';
-import { GRID, clamp, footprint, footprintSize, rectsOverlap, snap } from './geometry';
+import { GRID, clamp, footprint, footprintSize, nearestQuarter, rectsOverlap, snap } from './geometry';
 import { HEAD_MARGIN, WALLS, wallLength } from './openings';
 
 /**
@@ -17,12 +17,12 @@ const SWITCH = 15;
 /** 벽 가운데·모서리에 끌려가는 거리 */
 const SNAP = 5;
 
-const WALL_BY_ROTATION: Record<Rotation, Wall> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
-const ROTATION_BY_WALL: Record<Wall, Rotation> = { N: 0, E: 90, S: 180, W: 270 };
+const WALL_BY_ROTATION: Record<RightAngle, Wall> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
+const ROTATION_BY_WALL: Record<Wall, RightAngle> = { N: 0, E: 90, S: 180, W: 270 };
 
 type Place = Pick<Furniture, 'x' | 'y' | 'rotation'>;
 
-export const wallOf = (f: Pick<Furniture, 'rotation'>): Wall => WALL_BY_ROTATION[f.rotation];
+export const wallOf = (f: Pick<Furniture, 'rotation'>): Wall => WALL_BY_ROTATION[nearestQuarter(f.rotation)];
 
 /** 설치 높이: 천장이 낮으면 천장 바로 아래까지 내림 */
 export const mountHeight = (f: Pick<Furniture, 'h'>, room: Room) => Math.max(0, Math.min(MOUNT, room.wallHeight - HEAD_MARGIN - f.h));
@@ -59,7 +59,7 @@ export function moveOnWall(f: Furniture, cx: number, cy: number, room: Room): Fu
 /** 90° 회전 = 시계 방향 다음 벽으로 (벽에서의 상대 위치는 유지) */
 export function turnToNextWall(f: Furniture, room: Room): Furniture {
   const from = wallOf(f);
-  const to = WALL_BY_ROTATION[((f.rotation + 90) % 360) as Rotation];
+  const to = WALL_BY_ROTATION[nearestQuarter(f.rotation + 90)];
   return hang(f, to, (along(from, f) / wallLength(from, room)) * wallLength(to, room), room);
 }
 

@@ -1,7 +1,7 @@
 import { isBuilt, isWallMounted, takesFloor } from '../data/furnitureCatalog';
 import type { Furniture, Opening, Point, Rect, Room, Veranda, VerandaDoorAlign, Wall, WindowOpening } from '../types/layout';
 import { normalizeSize } from './furnitureSize';
-import { clamp, footprint, footprintSize, rectsOverlap, wallFrame } from './geometry';
+import { clamp, footprint, footprintSize, isTilted, rectsOverlap, shiftBox, wallFrame } from './geometry';
 import { lockField } from './lock';
 import { EDGE_MARGIN, HEAD_MARGIN, WALLS, dressingOf, isHorizontalWall, sanitizeDressing, wallLength } from './openings';
 import { mainWindow } from './sun';
@@ -163,8 +163,8 @@ export const inVeranda = (f: Point, room: Room) => f.x < 0 || f.y < 0 || f.x > r
 export const roomItems = (furniture: Furniture[], room: Room): Furniture[] => (furniture.some((f) => inVeranda(f, room)) ? furniture.filter((f) => !inVeranda(f, room)) : furniture);
 
 /** 도면 좌표 ↔ 베란다를 방으로 본 좌표 */
-export const toZone = <T extends Point>(p: T, zone: Zone): T => ({ ...p, x: p.x - zone.x, y: p.y - zone.y });
-export const fromZone = <T extends Point>(p: T, zone: Zone): T => ({ ...p, x: p.x + zone.x, y: p.y + zone.y });
+export const toZone = <T extends Point>(p: T, zone: Zone): T => shiftBox(p, -zone.x, -zone.y);
+export const fromZone = <T extends Point>(p: T, zone: Zone): T => shiftBox(p, zone.x, zone.y);
 
 /** 이 가구가 놓인 구역. 방 안에 있으면 null */
 export const zoneOf = (f: Point, room: Room, veranda: Veranda | null): Zone | null => (veranda && inVeranda(f, room) ? verandaZone(room, veranda) : null);
@@ -216,7 +216,8 @@ export function zoneSpot(f: Furniture, zone: Zone, taken: Furniture[], near: Poi
       const p = { x: left + fw / 2, y: top + fd / 2 };
       const away = Math.hypot(p.x - near.x, p.y - near.y);
       if (best && best.away <= away) continue;
-      if (walls.some((r) => rectsOverlap({ x: left, y: top, w: fw, h: fd }, r))) continue;
+      const mine = isTilted(f) ? footprint({ ...f, ...p }) : { x: left, y: top, w: fw, h: fd };
+      if (walls.some((r) => rectsOverlap(mine, r))) continue;
       best = { p, away };
     }
   }
